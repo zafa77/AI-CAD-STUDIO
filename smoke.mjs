@@ -61,7 +61,7 @@ try{
  const p2=await page.evaluate(()=>window.__cadAudit.screen(1));await page.mouse.click(...p2);
  assert.equal(await page.locator('#bodySelect').inputValue(),'1');
  await page.locator('#pieceColor').fill('#ff3355');await page.locator('#pieceColor').dispatchEvent('change');await wait();
- await page.locator('.precise summary').click();await page.locator('#pose0').fill('70');await page.locator('#pose1').fill('15');await page.locator('#pose2').fill('25');await page.locator('#pose5').fill('45');await page.locator('#poseApply').click();await wait();
+ await page.locator('aside.right .precise summary').filter({hasText:'Exact position / rotation'}).click();await page.locator('#pose0').fill('70');await page.locator('#pose1').fill('15');await page.locator('#pose2').fill('25');await page.locator('#pose5').fill('45');await page.locator('#poseApply').click();await wait();
  const pos=await page.evaluate(()=>window.__cadAudit.pose());
  assert.equal(pos[0].color,'#b6cfbe');assert.equal(pos[1].color,'#ff3355');assert.ok(Math.abs(pos[1].rotation[2]-Math.sin(Math.PI/8))<.0001);
  await page.locator('#fit').click();await page.locator('#moveTool').click();await page.screenshot({path:'audit-artifacts/move-gizmo.png'});
