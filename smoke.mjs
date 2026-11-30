@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.3/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.4/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -113,6 +113,19 @@ try{
  await page.locator('#prompt').fill('Design a custom industrial bearing assembly');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#generationState').textContent==='Answer needed — previous model shown');
  assert.equal(await page.locator('#partTitle').textContent(),'Rhombus prism');assert.equal(await page.locator('#message').textContent(),'What is the outer diameter?');
  console.log('Direct generation audit: text proposal auto-applied, reported rhombus replaced gear, clarification retains labeled old model.');
+ // DEL removes the current solid, keeps inputs safe, and supports empty history.
+ await page.locator('#prompt').fill('fa un romb');await page.locator('#generate').click();await wait();
+ await page.locator('#prompt').focus();await page.keyboard.press('Delete');assert.equal(await page.locator('#partTitle').textContent(),'Rhombus prism');
+ await page.locator('#moveTool').click();await page.keyboard.press('Delete');await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Empty workspace');
+ assert.ok(await page.locator('[data-format="step"]').isDisabled());assert.ok(await page.locator('#apply').isDisabled());await page.screenshot({path:'audit-artifacts/empty-workspace.png'});
+ await page.locator('#undo').click();await wait();assert.equal(await page.locator('#partTitle').textContent(),'Rhombus prism');
+ await page.locator('#redo').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Empty workspace');
+ const emptyD=page.waitForEvent('download');await page.locator('#save').click();const emptyFile=await emptyD;await emptyFile.saveAs('audit-artifacts/empty-project.json');assert.equal(JSON.parse(await readFile(await emptyFile.path(),'utf8')).spec,null);
+ await page.locator('#prompt').fill('vreau doua cuburi');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='2 independent bodies');await wait();
+ await page.locator('#bodySelect').selectOption('0');await page.locator('#deleteBody').click();await wait();assert.match(await page.locator('#stats').textContent(),/50\.00 × 50\.00 × 50\.00 mm/);assert.equal(await page.locator('#bodySelect option').count(),1);
+ await page.locator('#undo').click();await wait();assert.equal(await page.locator('#bodySelect option').count(),2);
+ await page.locator('#projectFile').setInputFiles('audit-artifacts/empty-project.json');await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Empty workspace');
+ console.log('Delete audit: actual DEL key, protected text input, empty scene, disabled export, undo/redo, individual body deletion, save/reopen empty project.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));

@@ -1,3 +1,4 @@
+import {removeSelected,projectSpec} from './delete-094.mjs';
 import {planarRequest,profileTitle,meaningfulQuestion} from './profiles-093.mjs';
 import {geometricCar,conceptualRequest} from './concept-092.mjs';
 import {decodeCompletion,completionBudget} from './compact-093.mjs';
@@ -118,4 +119,8 @@ check("unknown additional features not silently dropped",()=>planarRequest("fa u
 check("unsupported units not silently dropped",()=>planarRequest("fa un romb cu diagonalele 8 si 4 cm")===null);
 check("reject restated request",()=>!meaningfulQuestion("Create a rhombus in CAD with specified dimensions."));
 check("accept specific question",()=>meaningfulQuestion("What is the outer diameter?"));
+check("delete sole model",()=>removeSelected(defaults('cube'),0)===null);
+check("delete one independent body",()=>{const r=removeSelected(parseLocal('doua cuburi').spec,0);return r.ops.length===1&&r.ops[0].op==='base'&&r.ops[0].x===30&&r.placements.length===1});
+check("empty project roundtrip",()=>projectSpec(null)===null);
+check("no selection rejected",()=>reject(()=>removeSelected(defaults('cube'),-1)));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

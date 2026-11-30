@@ -53,3 +53,6 @@ CI run 46460335343 passed all 104 logical tests and Chromium regression with act
 
 ## v0.9.3 candidate
 121/121 deterministic assertions passed. Browser audit expanded to verify automatic replacement after text AI preflight with mocked provider, reported rhombus request replacing previous gear, STEP export, and labeled clarification. Live AI inference remains experimental.
+
+## v0.9.4 candidate
+Added deletion of selected body or full solid, true empty workspace with kernel clear, history restoration and empty-project persistence. Browser audit required.
