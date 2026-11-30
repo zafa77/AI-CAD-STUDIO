@@ -15,4 +15,13 @@ check("unsupported feature",()=>!!parseLocal("adauga un canal de pana",defaults(
 check("unsupported edit",()=>!!parseLocal("make it stronger",defaults("gear")).question);
 check("unsupported hole count",()=>!!parseLocal("placa 100x60x10 5 gauri diametru gauri 8 margine 12").question);
 check("gear polygon radii",()=>{const p=defaults("gear").params,r=gearPoints(p).map(q=>Math.hypot(...q));return Math.abs(Math.max(...r)-p.module*(p.teeth+2)/2)<1e-8&&Math.abs(Math.min(...r)-p.module*(p.teeth-2.5)/2)<1e-8});
+check("Romanian cone defaults",()=>parseLocal("vreu un con",defaults("gear")).spec.type==="cone");
+check("cone explicit dimensions",()=>parseLocal("con diametru 80 inaltime 120",defaults("gear")).spec.params.height===120);
+check("cone missing dimensions labeled",()=>!!parseLocal("vreau un con").notes);
+check("sphere",()=>parseLocal("sfera diametru 30").spec.params.diameter===30);
+check("frustum",()=>parseLocal("trunchi de con diametru 60 diametru superior 30 inaltime 40").spec.type==="frustum");
+check("custom two operations",()=>validate(defaults("custom")).ops.length===2);
+check("bad operation rejected",()=>{try{validate({type:"custom",params:{},ops:[{op:"cut",shape:"box",params:{length:1,width:1,height:1}}]});return false}catch{return true}});
+check("unknown shape rejected",()=>{try{validate({type:"custom",params:{},ops:[{op:"base",shape:"javascript",params:{}}]});return false}catch{return true}});
+check("out of range translation rejected",()=>{try{const d=defaults("custom");d.ops[0].z=2001;validate(d);return false}catch{return true}});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
