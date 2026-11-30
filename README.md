@@ -61,3 +61,8 @@ Adaptive tracing compares up to 16 local CPU passes at different line darkness a
 
 ## v0.9.10
 Analytic curve reconstruction of traced drawings. Fit full circles and bounded circular arcs; simplify near-collinear segments. Geometry uses Replicad circular arcs and exact cylinder cuts, with polygon fallback for unsupported fitting. User can disable arc fitting in trace and model parameters. Old saved projects without the curved flag retain polygon behavior. Fitted radii are estimates, not dimension constraints; tangency and multi-view depth remain unsupported. Synthetic rule calibration and held-out report in curve-calibration-report-0910.json; external dataset research in DRAWING-DATASETS.md.
+
+## v0.9.11
+Tangent straight-slot recognition uses full raster boundary samples, fits orientation and linked length/width/angle. Mathematical circles and capsules use analytic CAD curves. Manual recovery of missed openings with two/three clicks. No neural model training. Ambiguous annotations and unseen depth remain unresolved.
+
+Precision drawing adds an exact capsule cut from linked parameters and a calibrated, conservative slot/ellipse comparison. See `drawing-benchmark-report-0911.json` for synthetic test metrics; these do not certify manufacturing accuracy. Manual corrections show live point markers and a cancel action.

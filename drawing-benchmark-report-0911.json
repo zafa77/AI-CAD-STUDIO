@@ -1,0 +1,39 @@
+{
+  "scope": "synthetic complete raster drawings, not real-world reconstruction accuracy",
+  "fullDrawings": {
+    "count": 48,
+    "old": {
+      "correctCount": 48,
+      "valid": 48,
+      "iou": 0.9469,
+      "correctCircle": 40,
+      "expectedCircle": 40
+    },
+    "new": {
+      "correctCount": 48,
+      "valid": 48,
+      "iou": 0.9469,
+      "correctCircle": 40,
+      "expectedCircle": 40,
+      "correctSlot": 29,
+      "expectedSlot": 38
+    },
+    "failed": []
+  },
+  "slotClassification": {
+    "calibration": {
+      "tp": 39,
+      "fp": 1,
+      "fn": 9,
+      "tn": 47,
+      "missing": 0
+    },
+    "evaluation": {
+      "tp": 36,
+      "fp": 1,
+      "fn": 12,
+      "tn": 47,
+      "missing": 0
+    }
+  }
+}
