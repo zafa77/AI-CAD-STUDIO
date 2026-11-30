@@ -1,6 +1,6 @@
-import {examples,validateProgram,step,checkProgramIntent,parseProgramOutput} from './program-080.mjs';
+import {examples,validateProgram,step,checkProgramIntent,parseProgramOutput} from './program-090.mjs';
 const reject=fn=>{try{fn();return false}catch{return true}};
-import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-080.mjs';
+import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-090.mjs';
 const checks=[];
 function check(name,fn){try{if(!fn())throw Error("assertion failed");checks.push([name,true])}catch(e){checks.push([name,false,String(e)])}}
 for(const type of Object.keys(schema))check("defaults "+type,()=>validate(defaults(type)).type===type);
@@ -78,4 +78,13 @@ check("program JSON output",()=>parseProgramOutput(JSON.stringify({question:'',s
 check("program clarification",()=>parseProgramOutput('{"question":"Specify thickness","steps":[],"result":"","notes":""}').question==='Specify thickness');
 check("requested fillet cannot be silently omitted",()=>reject(()=>checkProgramIntent('bracket with fillet',examples.bracket.spec)));
 check("known cube cannot be replaced by program",()=>reject(()=>validateIntent('vreau un cub',examples.bracket.spec)));
+
+check("bare gear screenshot route",()=>parseLocal("roata dintata",{type:"program",params:{}}).spec.type==="gear");
+check("bare Romanian gear diacritics",()=>parseLocal("vreau o roată dințată").spec.params.teeth===24);
+check("partial gear clarification not AI",()=>parseLocal("gear 24 teeth").blocked===true);
+check("bare flange no AI",()=>parseLocal("flansa").spec.type==="flange");
+check("tube generic plan",()=>{const r=parseLocal("tub diametru exterior 50 diametru interior 30 lungime 60");return r.route==="smart"&&r.spec.steps[1].args[0]===30});
+check("tube invalid bore rejected",()=>parseLocal("tub diametru exterior 50 diametru interior 60 lungime 60").blocked===true);
+check("tube missing dimensions",()=>parseLocal("vreau un tub").blocked===true);
+check("expanded nested patterns rejected",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','cube',[10]),step('s2','linearPattern',[12,20,0,0],['s1']),step('s3','linearPattern',[12,0,20,0],['s2'])],result:'s3'})));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

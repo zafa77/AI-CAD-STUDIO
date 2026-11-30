@@ -14,7 +14,14 @@ jobs:
         with:
           node-version: '22'
       - run: node test.mjs
-      - run: node --check app-080.mjs && node --check kernel-080.mjs && node --check ai-local-080.mjs && node --check ai-worker-080.mjs && node --check program-080.mjs && node --check agent-080.mjs
+      - run: node --check app-090.mjs && node --check kernel-090.mjs && node --check ai-local-090.mjs && node --check ai-worker-090.mjs && node --check program-090.mjs && node --check agent-090.mjs
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: node smoke.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cad-browser-audit
+          path: audit-artifacts/
+          if-no-files-found: warn

@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import assert from 'node:assert/strict';
 const root=resolve('.');
@@ -10,9 +10,9 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{
  browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({acceptDownloads:true});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
- await page.goto('http://127.0.0.1:'+server.address().port);
+ await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port);
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.8\.0/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.0/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -23,10 +23,10 @@ try{
  await page.locator('#prompt').fill('vreu un con');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Cone',null,{timeout:125000});assert.equal(await page.locator('#p-height').inputValue(),'60');
  await page.locator('#prompt').fill('vreu un cub');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Cube',null,{timeout:125000});assert.equal(await page.locator('#p-side').inputValue(),'50');assert.match(await page.locator('#stats').textContent(),/50\.00 × 50\.00 × 50\.00 mm/);
  await page.locator('#prompt').fill('cub cu latura de 30 mm');await page.locator('#generate').click();await wait();assert.equal(await page.locator('#p-side').inputValue(),'30');
- await page.locator('#prompt').fill('vreau doua cuburi');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='2 independent bodies',null,{timeout:125000});assert.equal(await page.locator('#f-0-side').inputValue(),'50');assert.equal(await page.locator('#f-1-side').inputValue(),'50');assert.match(await page.locator('#stats').textContent(),/110\.00 × 50\.00 × 50\.00 mm/);
- await page.locator('#prompt').fill('vreau un ou');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Egg / ovoid',null,{timeout:125000});assert.equal(await page.locator('#p-height').inputValue(),'60');
+ await page.screenshot({path:'audit-artifacts/cube.png'});await page.locator('#prompt').fill('vreau doua cuburi');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='2 independent bodies',null,{timeout:125000});assert.equal(await page.locator('#f-0-side').inputValue(),'50');assert.equal(await page.locator('#f-1-side').inputValue(),'50');assert.match(await page.locator('#stats').textContent(),/110\.00 × 50\.00 × 50\.00 mm/);
+ await page.screenshot({path:'audit-artifacts/two-cubes.png'});await page.locator('#prompt').fill('roata dintata');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Spur gear',null,{timeout:125000});assert.match(await page.locator('#aiStatus').textContent(),/no AI download/);await page.locator('#prompt').fill('vreau un ou');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Egg / ovoid',null,{timeout:125000});assert.equal(await page.locator('#p-height').inputValue(),'60');
  for(const type of ['frustum','sphere','egg','ellipsoid','custom']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.ok(await page.locator('#loading').isHidden())}
  await page.locator('#f-0-length').fill('100');await page.locator('#apply').click();await wait();assert.match(await page.locator('#stats').textContent(),/100\.00 mm/);
- await page.locator('#examples button').first().click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Generative CAD plan',null,{timeout:125000});assert.match(await page.locator('#programEdit').inputValue(),/extrude/);await page.locator('#imageMode').click();await page.locator('#generate').click();assert.match(await page.locator('#message').textContent(),/Enter a design brief|Attach a reference/);
+ await page.locator('#examples button').first().click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Generative CAD plan',null,{timeout:125000});assert.match(await page.locator('#programEdit').inputValue(),/extrude/);await page.screenshot({path:'audit-artifacts/bracket.png'});await page.locator('#prompt').fill('tub diametru exterior 50 diametru interior 30 lungime 60');await page.locator('#generate').click();await wait();assert.match(await page.locator('#stats').textContent(),/50\.00 × 50\.00 × 60\.00 mm/);await page.screenshot({path:'audit-artifacts/tube.png'});await page.locator('#imageMode').click();await page.locator('#generate').click();assert.match(await page.locator('#message').textContent(),/Enter a design brief|Attach a reference/);
  assert.deepEqual(errors,[]);console.log('Browser smoke: templates, cone, custom boolean features, editable geometry, exports and image mode checks.');
 }finally{await browser?.close();server.close()}
