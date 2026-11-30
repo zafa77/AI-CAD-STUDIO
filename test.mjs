@@ -1,4 +1,4 @@
-import {traceDrawing} from './drawing-geometry-098.mjs';
+import {traceDrawing} from './drawing-geometry-099.mjs';
 import {createDrawing,compileDrawing,calibrationWidth,parseDimensions} from './drawing-model-098.mjs';
 import {flatSchema,decodeFlatPlan,decodeFlatCompletion} from './flat-plan-097.mjs';
 import {evaluateCandidate,rankCandidates,overallDimensions} from './ensemble-097.mjs';
@@ -159,4 +159,9 @@ check("trace yields CAD plan with cuts",()=>{const p=compileDrawing(createDrawin
 check("empty raster rejected",()=>reject(()=>traceDrawing(new Uint8Array(64*64).fill(255),64,64)));
 check("two point inch calibration",()=>Math.abs(calibrationWidth(traced,[0,0],[100,0],2,'in')-traced.box.w*.508)<1e-8);
 check("OCR technical label parser",()=>{const d=parseDimensions("2x R.625 Ø1.125 40° 5.804");return d.some(x=>x.kind==='radius'&&x.count===2&&x.value===.625)&&d.some(x=>x.kind==='diameter'&&x.value===1.125)&&d.some(x=>x.kind==='angle'&&x.value===40)});
+const faint=Uint8Array.from(raster,v=>v===0?175:255);
+check("adaptive trace faint lines and concentric holes",()=>{const p=traceDrawing(faint,rasterW,rasterH);return p.holes.length===2&&p.threshold>175&&p.holes.some(h=>h.circle)});
+check("manual fixed contrast remains available",()=>reject(()=>traceDrawing(faint,rasterW,rasterH,120,2,false)));
+check("adaptive trace preserves original silhouette",()=>Math.abs(traceDrawing(faint,rasterW,rasterH).box.w-traced.box.w)<3);
+check("adaptive variants are valid CAD plans",()=>{const p=traceDrawing(faint,rasterW,rasterH);return compileDrawing(createDrawing(p)).steps.filter(s=>s.op==='cut').length===2});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

@@ -55,3 +55,6 @@ Free local ensemble (Qwen2.5-Coder 3B, Qwen3 4B and 1.7B) sequentially loads bro
 
 ## v0.9.8 Image to Drawing
 Upload a clear single-view line drawing, click Trace 2D drawing, inspect green outer boundary and red candidate openings, disable false openings, set outer width and thickness, then Build 3D. Use two known dimension endpoints to calibrate (mm/inch). Optional local OCR reads labels without automatically associating them. No GPU or API required for raster tracing. Closed circular holes become cylinders; other outlines are simplified polylines, not exact tangent arcs. Concentric outer lines may be boss/recess outlines and are not inferred as separate height features. Multiple views, photographs, hidden lines, tolerances, thickness and unknown depth are not automatically reconstructed. Dimensions and openings remain editable in the right panel. User-provided image is not committed.
+
+## v0.9.9
+Adaptive tracing compares up to 16 local CPU passes at different line darkness and gap repair settings. Prefers coherent outlines and stable openings without maximizing false annotation regions. Review contour alternatives before building. Manual threshold remains available. Not a guarantee of correct topology; use clean single-view drawings, especially when annotations overlap. No new API or model weights.

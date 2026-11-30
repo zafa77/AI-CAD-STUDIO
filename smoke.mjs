@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.8/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.9/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -155,6 +155,11 @@ try{
  await page.screenshot({path:'audit-artifacts/drawing-traced-solid.png'});
  const drawnD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const drawn=await drawnD;await drawn.saveAs('audit-artifacts/drawing-traced.step');assert.ok((await readFile(await drawn.path(),'utf8')).includes('ISO-10303-21'));
  console.log('Drawing audit: uploaded real raster, automatic outer and two openings, no text prompt, real CAD build, linked thickness edit and STEP export.');
+ // A different low-contrast technical drawing, two concentric circular holes and a central slot.
+ const faintPng=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=440;c.height=340;const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,440,340);g.strokeStyle='#aaa';g.lineWidth=3;g.beginPath();g.moveTo(60,150);g.quadraticCurveTo(220,-10,380,150);g.lineTo(380,200);g.quadraticCurveTo(340,230,290,220);g.lineTo(290,280);g.lineTo(150,280);g.lineTo(150,220);g.quadraticCurveTo(100,230,60,200);g.closePath();g.stroke();for(const x of [100,340]){for(const r of [18,30]){g.beginPath();g.arc(x,174,r,0,2*Math.PI);g.stroke()}}g.beginPath();g.roundRect(202,132,36,92,18);g.stroke();g.strokeStyle='#eee';g.lineWidth=1;g.beginPath();g.moveTo(20,174);g.lineTo(420,174);g.stroke();return c.toDataURL('image/png').split(',')[1]});
+ await page.locator('#image').setInputFiles({name:'faint-drawing.png',mimeType:'image/png',buffer:Buffer.from(faintPng,'base64')});await page.locator('#preview').waitFor({state:'visible'});await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#drawingTraceStatus').textContent.includes('3 candidate openings'),null,{timeout:30000});assert.equal(await page.locator('#traceHoles input').count(),3);assert.ok(await page.locator('#drawingVariants option').count()>=1);
+ await page.locator('#drawingBuild').click();await wait();assert.equal(await page.locator('#parameters details').count(),3);await page.screenshot({path:'audit-artifacts/adaptive-faint-drawing.png'});
+ console.log('Adaptive drawing audit: faint curved silhouette, two concentric circular holes and central slot, three cuts built in real Chromium.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));
