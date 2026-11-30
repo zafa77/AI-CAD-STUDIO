@@ -62,3 +62,6 @@ Added deletion of selected body or full solid, true empty workspace with kernel 
 
 ## v0.9.6 candidate
 Text-only schema forbids clarification and requires nonempty CAD steps. External AI import is an explicit fallback (not local inference); new helmet and spool plans test unseen geometries without new templates. Live neural inference and cloud not verified. Browser audit required.
+
+## v0.9.7 candidate
+Flat operation vectors eliminate extraneous `points` fields; fixed Qwen3 extra_body.enable_thinking option; local sequential ensemble of existing WebLLM models, measured geometry checks and candidate inspection. No dedicated CAD-specialist weights or neural inference validated. Browser regression uses mock local worker and actual CAD solids.

@@ -1,3 +1,5 @@
+import {flatSchema,decodeFlatPlan,decodeFlatCompletion} from './flat-plan-097.mjs';
+import {evaluateCandidate,rankCandidates,overallDimensions} from './ensemble-097.mjs';
 import {textSchema,decodeTextPlan,decodeTextCompletion,externalBrief} from './text-plan-096.mjs';
 import {specialFields,editSpecial} from './dimensions-095.mjs';
 import {removeSelected,projectSpec} from './delete-094.mjs';
@@ -137,4 +139,13 @@ check("novel helmet imported",()=>decodeTextPlan("{\"s\":[{\"o\":\"sphere\",\"a\
 check("novel spool imported",()=>decodeTextPlan("{\"s\":[{\"o\":\"revolve\",\"a\":[],\"r\":[],\"p\":[[6,0],[30,0],[30,6],[15,6],[15,34],[30,34],[30,40],[6,40]]}],\"n\":\"Spool: 60 mm flanges, 30 mm core, 40 mm length, 12 mm axial hole.\"}").spec.steps[0].op==='revolve');
 check("truncated text plan rejected",()=>reject(()=>decodeTextCompletion({finish_reason:'length',message:{content:'{}'}})));
 check("external prompt preserves request",()=>externalBrief('fa o casca').endsWith('fa o casca'));
+check("flat schema excludes points field",()=>!Object.hasOwn(flatSchema.properties.s.items.properties,'p'));
+check("flat steering wheel plan",()=>decodeFlatPlan("{\"s\":[{\"o\":\"revolve\",\"v\":[130,0,150,0,150,20,130,20]},{\"o\":\"cylinder\",\"v\":[70,20]},{\"o\":\"box\",\"v\":[110,18,20]},{\"o\":\"translate\",\"v\":[3,82,0,0]},{\"o\":\"rotate\",\"v\":[4,120,0,0,0,0,0,1]},{\"o\":\"rotate\",\"v\":[4,240,0,0,0,0,0,1]},{\"o\":\"add\",\"v\":[1,4]},{\"o\":\"add\",\"v\":[7,5]},{\"o\":\"add\",\"v\":[8,6]},{\"o\":\"add\",\"v\":[9,2]}],\"n\":\"Demonstration steering wheel, three spokes; not for vehicle use.\"}").spec.steps.length===10);
+check("flat extra values on cut rejected",()=>reject(()=>decodeFlatPlan('{"s":[{"o":"cube","v":[10]},{"o":"cube","v":[5]},{"o":"cut","v":[1,2,7]}],"n":""}')));
+check("flat closure normalized without losing geometry",()=>decodeFlatPlan('{"s":[{"o":"extrude","v":[10,0,0,20,0,0,20,0,0]}],"n":""}').spec.steps[0].points.length===3);
+check("flat forward reference rejected",()=>reject(()=>decodeFlatPlan('{"s":[{"o":"translate","v":[2,0,0,0]}],"n":""}')));
+check("explicit overall dimensions",()=>overallDimensions("gabarit 300 x 300 x 20 mm").join(",")==="300,300,20");
+check("wrong measured dimensions rejected",()=>reject(()=>evaluateCandidate("overall 300x300x20 mm",{bounds:[30,30,20],volume:100,topology:"passed"})));
+check("candidate with unknown semantics not overclaimed",()=>evaluateCandidate("gripper",{bounds:[40,30,20],volume:100,topology:"unavailable"}).checked.includes("not certified"));
+check("candidate ranking deterministic",()=>rankCandidates([{evaluation:{score:0},order:0},{evaluation:{score:10},order:1}])[0].order===1);
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

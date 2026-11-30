@@ -49,3 +49,6 @@ Demo-first text generation. Bare prism defaults to equilateral triangular base, 
 
 ## v0.9.6
 Text-only structured CAD contract removes the question field. Optional Import AI plan accepts JSON from an external AI, validates CAD operations and builds actual geometry locally. No executable code accepted, no API key required for manual import. Local model remains experimental; configured cloud service needs provider credentials, quota and compliance with service terms. No new shape-specific templates.
+
+## v0.9.7
+Free local ensemble (Qwen2.5-Coder 3B, Qwen3 4B and 1.7B) sequentially loads browser-compatible weights and compares CAD-validated proposals; users can choose alternatives or a single model in AI setup. First use may download multiple GB. No paid services are required. Scoring checks positive geometry and explicit overall XYZ dimensions, not object recognition or certified engineering. Text2CAD, CAD-Coder and FutureCAD require conversion and execution adapters; they are not integrated. No live model benchmark has been run.
