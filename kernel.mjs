@@ -10,8 +10,31 @@ async function init(){
  }
  throw new Error('CAD kernel failed to initialize: '+String(last));
 }
+function cone(d,h,top=0){
+ const pts=[[0,0],[d/2,0],[top/2,h]];if(top>0)pts.push([0,h]);
+ let pen=R.draw(pts[0]);for(const pt of pts.slice(1))pen=pen.lineTo(pt);
+ return pen.close().sketchOnPlane("XZ").revolve([0,0,1]);
+}
+function primitive(kind,p){
+ if(kind==="box")return R.drawRectangle(p.length,p.width).sketchOnPlane().extrude(p.height);
+ if(kind==="cylinder")return R.drawCircle(p.diameter/2).sketchOnPlane().extrude(p.height);
+ if(kind==="cone"||kind==="frustum")return cone(p.diameter,p.height,p.top||0);
+ if(kind==="sphere")return R.makeSphere(p.diameter/2);
+ throw Error("Unsupported primitive");
+}
+function features(ops){
+ let solid;
+ for(const o of ops){
+  const piece=primitive(o.shape,o.params).translate([o.x,o.y,o.z]);
+  if(o.op==="base"){solid=piece;continue}
+  try{const next=o.op==="add"?solid.fuse(piece):o.op==="cut"?solid.cut(piece):solid.intersect(piece);solid.delete?.();solid=next;}finally{piece.delete?.()}
+ }
+ return solid;
+}
 function make(spec){
- const {type,params:p}=validate(spec);
+ const {type,params:p,ops}=validate(spec);
+ if(type==='custom')return features(ops);
+ if(['cone','frustum','sphere'].includes(type))return primitive(type,p);
  const circle=(d,h)=>R.drawCircle(d/2).sketchOnPlane().extrude(h);
  const box=(l,w,h)=>R.drawRectangle(l,w).sketchOnPlane().extrude(h);
  const cut=(s,d,x=0,y=0)=>{if(!d)return s;const tool=circle(d,p.height+2).translate([x,y,-1]);const out=s.cut(tool);s.delete?.();tool.delete?.();return out};
