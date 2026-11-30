@@ -31,3 +31,6 @@ New declarative CAD graph (not a template list): arbitrary closed polygon extrus
 
 ## v0.9 release candidate (not deployed)
 Fast/Smart route handles bare gear and incomplete known dimensions, generic concentric tube, no unnecessary AI download. Local AI defaults to smaller WebGPU model; explicit model selection and one recovery reload, optional Cloud endpoint (not deployed). To use Cloud, deploy ai/gemini-worker.mjs with ALLOWED_ORIGIN, TESTER_TOKEN, GEMINI_API_KEY, GEMINI_MODEL; choose a current free-tier supported model in an unbilled project, enforce quotas. Never put API key in frontend. Cloud images/prompts leave device. No account or payment configured by this change. Browser smoke saves screenshots. Release only after real browser and actual AI tests; separate native OpenCascade reference test is not a browser test.
+
+## v0.9.1 — Direct manipulation
+Select a solid by click or body selector; Move (G) uses XYZ arrows, Rotate (R) uses rings. Snap 1 mm / 15°, precise world center coordinates and Euler XYZ degrees, reset pose, color. Independent custom bodies selectable separately; fused/program geometry treated as one body. Rigid transforms committed to CAD shape for STEP/OBJ/STL. Appearance retained in project JSON, not in current export formats. No AI changes. Real browser and export tests gate promotion.

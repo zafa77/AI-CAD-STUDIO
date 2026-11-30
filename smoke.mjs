@@ -10,9 +10,9 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{
  browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
- await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port);
+ await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.0/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.1/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -55,6 +55,43 @@ try{
  assert.equal(calls,3);assert.match(await page.locator('#message').textContent(),/CAD preflight passed/);await page.locator('#acceptProposal').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/80\.00 × 40\.00 × 8\.00 mm/);await page.screenshot({path:'audit-artifacts/repair-preflight.png'});
  const v=await page.locator('#viewport').boundingBox();assert.ok(v.y>=0&&v.y+v.height<=720&&v.height>100,'Viewport clipped');
+ // Actual independent body selection, color, exact coordinates, rotation and pointer drag.
+ await page.locator('#prompt').fill('vreau doua cuburi');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='2 independent bodies');
+ await page.locator('#selectTool').click();
+ const p2=await page.evaluate(()=>window.__cadAudit.screen(1));await page.mouse.click(...p2);
+ assert.equal(await page.locator('#bodySelect').inputValue(),'1');
+ await page.locator('#pieceColor').fill('#ff3355');await page.locator('#pieceColor').dispatchEvent('change');await wait();
+ await page.locator('.precise summary').click();await page.locator('#pose0').fill('70');await page.locator('#pose1').fill('15');await page.locator('#pose2').fill('25');await page.locator('#pose5').fill('45');await page.locator('#poseApply').click();await wait();
+ const pos=await page.evaluate(()=>window.__cadAudit.pose());
+ assert.equal(pos[0].color,'#b6cfbe');assert.equal(pos[1].color,'#ff3355');assert.ok(Math.abs(pos[1].rotation[2]-Math.sin(Math.PI/8))<.0001);
+ await page.locator('#fit').click();await page.locator('#moveTool').click();await page.screenshot({path:'audit-artifacts/move-gizmo.png'});
+ // Find X-axis handle by hovering projected axis positions (actual TransformControls pointer events).
+ const center=await page.evaluate(()=>window.__cadAudit.screen(1));const endpoint=await page.evaluate(()=>window.__cadAudit.screen(1,[50,0,0]));let handle=null;
+ for(let j=10;j<200;j+=3){const q=[center[0]+(endpoint[0]-center[0])*j/100,center[1]+(endpoint[1]-center[1])*j/100];await page.mouse.move(...q);if(await page.evaluate(()=>window.__cadAudit.axis())==='X'){handle=q;break}}
+ assert.ok(handle,'X gizmo axis not pickable');await page.mouse.down();await page.mouse.move(handle[0]+(endpoint[0]-center[0])*.4,handle[1]+(endpoint[1]-center[1])*.4,{steps:10});await page.mouse.up();await wait();
+ const moved=await page.evaluate(()=>window.__cadAudit.pose());assert.ok(Math.abs(moved[1].offset[0]-pos[1].offset[0])>1,'Drag must move selected body');assert.ok(Math.abs(moved[1].offset[1]-pos[1].offset[1])<.001);
+ await page.locator('#rotateTool').click();await page.screenshot({path:'audit-artifacts/rotate-gizmo.png'});
+ for(const format of ['step','obj','stl']){const d=page.waitForEvent('download');await page.locator('[data-format="'+format+'"]').click();const dl=await d;await dl.saveAs('audit-artifacts/placed.'+format)}
+ const projectD=page.waitForEvent('download');await page.locator('#save').click();const project=await projectD;const saved=JSON.parse(await readFile(await project.path(),'utf8'));assert.equal(saved.spec.placements[1].color,'#ff3355');await project.saveAs('audit-artifacts/placed.json');
+ await page.locator('#undo').click();await wait();assert.ok(Math.abs((await page.evaluate(()=>window.__cadAudit.pose()))[1].offset[0]-pos[1].offset[0])<.001);
+ await page.locator('#redo').click();await wait();assert.ok(Math.abs((await page.evaluate(()=>window.__cadAudit.pose()))[1].offset[0]-moved[1].offset[0])<.001);
+ await page.locator('#projectFile').setInputFiles('audit-artifacts/placed.json');await wait();assert.equal(await page.locator('#pieceColor').inputValue(),'#ff3355');
+
+ // Rotate by actually dragging a colored rotation ring, not only entering an angle.
+ await page.locator('#fit').click();await page.locator('#rotateTool').click();
+ const ringCenter=await page.evaluate(()=>window.__cadAudit.screen(1));let ring=null;
+ const beforeRot=(await page.evaluate(()=>window.__cadAudit.pose()))[1];
+ for(let rad=24;rad<=94&&!ring;rad+=5)for(let angle=0;angle<360;angle+=15){
+  const ang=angle*Math.PI/180,q=[ringCenter[0]+Math.cos(ang)*rad,ringCenter[1]+Math.sin(ang)*rad];await page.mouse.move(...q);
+  if(['X','Y','Z'].includes(await page.evaluate(()=>window.__cadAudit.axis()))){ring={q,ang};break}
+ }
+ assert.ok(ring,'Colored rotation ring not pickable');await page.mouse.down();await page.mouse.move(ring.q[0]-Math.sin(ring.ang)*36,ring.q[1]+Math.cos(ring.ang)*36,{steps:10});await page.mouse.up();await wait();
+ const afterRot=(await page.evaluate(()=>window.__cadAudit.pose()))[1];
+ const dot=Math.abs(beforeRot.rotation.reduce((s,x,i)=>s+x*afterRot.rotation[i],0));assert.ok(dot<.99999,'Rotation ring drag did not rotate body');
+ const ringCenterAfter=await page.evaluate(()=>window.__cadAudit.screen(1));assert.ok(Math.hypot(ringCenterAfter[0]-ringCenter[0],ringCenterAfter[1]-ringCenter[1])<.1,'Rotation must keep center fixed');
+ await page.screenshot({path:'audit-artifacts/rotated-by-drag.png'});
+ const rotD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const rotFile=await rotD;await rotFile.saveAs('audit-artifacts/rotated-by-drag.step');
+ console.log('Placement audit: selection, color, numeric rotation, actual translation AND rotation pointer drags, undo/redo, save/reopen, CAD exports.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));

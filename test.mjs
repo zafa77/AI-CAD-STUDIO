@@ -1,3 +1,4 @@
+import {validatePlaced,defaultPose,poses,cleanPose,transformPoint,axisAngle} from './placement-091.mjs';
 import {examples,validateProgram,step,checkProgramIntent,parseProgramOutput} from './program-090.mjs';
 const reject=fn=>{try{fn();return false}catch{return true}};
 import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-090.mjs';
@@ -87,4 +88,12 @@ check("tube generic plan",()=>{const r=parseLocal("tub diametru exterior 50 diam
 check("tube invalid bore rejected",()=>parseLocal("tub diametru exterior 50 diametru interior 60 lungime 60").blocked===true);
 check("tube missing dimensions",()=>parseLocal("vreau un tub").blocked===true);
 check("expanded nested patterns rejected",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','cube',[10]),step('s2','linearPattern',[12,20,0,0],['s1']),step('s3','linearPattern',[12,0,20,0],['s2'])],result:'s3'})));
+check("old projects remain valid",()=>!validatePlaced(defaults('cube')).placements);
+check("pose persists",()=>validatePlaced({...defaults('cube'),placements:[{...defaultPose(),offset:[20,-5,2],color:'#ff3355'}]}).placements[0].offset[0]===20);
+check("invalid color rejected",()=>reject(()=>validatePlaced({...defaults('cube'),placements:[{...defaultPose(),color:'url(x)'}]})));
+check("invalid quaternion rejected",()=>reject(()=>cleanPose({...defaultPose(),rotation:[0,0,0,0]})));
+check("wrong pose count rejected",()=>reject(()=>validatePlaced({...defaults('cube'),placements:[]})));
+check("independent body poses",()=>poses(parseLocal('doua cuburi').spec).length===2);
+check("rotation and translation agree",()=>{const p=transformPoint([10,0,0],[0,0,Math.SQRT1_2,Math.SQRT1_2],[4,2,0]);return Math.abs(p[0]-4)<1e-9&&Math.abs(p[1]-12)<1e-9});
+check("axis angle",()=>Math.abs(axisAngle([0,0,Math.SQRT1_2,Math.SQRT1_2]).angle-90)<1e-9);
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
