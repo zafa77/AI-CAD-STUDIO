@@ -18,3 +18,5 @@ Re-fetched committed files from main. All 19 persisted deterministic tests passe
 
 ## v0.7 — free local inference and composable features
 32/32 deterministic assertions passed in JS runtime; 4/4 additional AI JSON parsing checks passed (cone, question, custom features, invalid dimensions). Static syntax and HTML ID checks passed. Added actual local Qwen text and SmolVLM vision adapters, not a remote paid service; first-run model download, WebGPU/CPU compatibility and inference quality not executed here. Image observations require user review, explicit dimensions and proposal acceptance. Added cone/frustum via XZ profile revolution, sphere and sequential boolean features; new kernel geometry and STEP exports need real browser testing. Updated smoke harness. No claim of arbitrary geometry or fully accurate image reconstruction.
+
+Final pass: 34/34 deterministic assertions passed, including composite prompts routed away from simple parser; locked mode/template controls during inference; static app syntax passed. AI model download/inference and actual cone/boolean solid construction still not independently tested. No paid API in active client.
