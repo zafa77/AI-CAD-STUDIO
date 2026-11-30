@@ -24,4 +24,6 @@ check("custom two operations",()=>validate(defaults("custom")).ops.length===2);
 check("bad operation rejected",()=>{try{validate({type:"custom",params:{},ops:[{op:"cut",shape:"box",params:{length:1,width:1,height:1}}]});return false}catch{return true}});
 check("unknown shape rejected",()=>{try{validate({type:"custom",params:{},ops:[{op:"base",shape:"javascript",params:{}}]});return false}catch{return true}});
 check("out of range translation rejected",()=>{try{const d=defaults("custom");d.ops[0].z=2001;validate(d);return false}catch{return true}});
+check("cone with hole routes to AI",()=>!!parseLocal("con diametru 50 inaltime 60 cu gaura 10").question);
+check("compound routes to AI",()=>!!parseLocal("bloc 80x40x10 si cilindru diametru 10").question);
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
