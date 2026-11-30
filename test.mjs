@@ -1,4 +1,4 @@
-import {schema,defaults,validate,gearPoints,parseLocal} from './spec.mjs';
+import {schema,defaults,validate,gearPoints,parseLocal} from './spec-071.mjs';
 const checks=[];
 function check(name,fn){try{if(!fn())throw Error("assertion failed");checks.push([name,true])}catch(e){checks.push([name,false,String(e)])}}
 for(const type of Object.keys(schema))check("defaults "+type,()=>validate(defaults(type)).type===type);

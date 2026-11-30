@@ -1,0 +1,231 @@
+export const schema={
+  "gear": {
+    "label": "Spur gear",
+    "fields": {
+      "teeth": [
+        24,
+        12,
+        80,
+        1,
+        "Teeth"
+      ],
+      "module": [
+        2,
+        0.5,
+        20,
+        0.1,
+        "Module (mm)"
+      ],
+      "pressure": [
+        20,
+        15,
+        30,
+        1,
+        "Pressure angle (°)"
+      ],
+      "height": [
+        12,
+        1,
+        200,
+        0.5,
+        "Thickness (mm)"
+      ],
+      "bore": [
+        12,
+        0,
+        500,
+        0.5,
+        "Bore Ø (mm)"
+      ]
+    }
+  },
+  "plate": {
+    "label": "Mounting plate",
+    "fields": {
+      "length": [
+        100,
+        2,
+        1000,
+        1,
+        "Length (mm)"
+      ],
+      "width": [
+        60,
+        2,
+        1000,
+        1,
+        "Width (mm)"
+      ],
+      "height": [
+        10,
+        0.5,
+        200,
+        0.5,
+        "Thickness (mm)"
+      ],
+      "hole": [
+        8,
+        0,
+        100,
+        0.5,
+        "Hole Ø (mm)"
+      ],
+      "margin": [
+        12,
+        0,
+        500,
+        0.5,
+        "Hole centre inset (mm)"
+      ]
+    }
+  },
+  "cylinder": {
+    "label": "Cylinder / shaft",
+    "fields": {
+      "diameter": [
+        40,
+        1,
+        1000,
+        0.5,
+        "Diameter (mm)"
+      ],
+      "height": [
+        60,
+        0.5,
+        1000,
+        0.5,
+        "Height (mm)"
+      ]
+    }
+  },
+  "washer": {
+    "label": "Ring / washer",
+    "fields": {
+      "diameter": [
+        50,
+        2,
+        1000,
+        0.5,
+        "Outer Ø (mm)"
+      ],
+      "bore": [
+        25,
+        0.5,
+        999,
+        0.5,
+        "Bore Ø (mm)"
+      ],
+      "height": [
+        8,
+        0.5,
+        200,
+        0.5,
+        "Thickness (mm)"
+      ]
+    }
+  },
+  "flange": {
+    "label": "Bolt flange",
+    "fields": {
+      "diameter": [
+        90,
+        5,
+        1000,
+        1,
+        "Outer Ø (mm)"
+      ],
+      "bore": [
+        25,
+        0,
+        900,
+        0.5,
+        "Bore Ø (mm)"
+      ],
+      "height": [
+        12,
+        0.5,
+        200,
+        0.5,
+        "Thickness (mm)"
+      ],
+      "holes": [
+        6,
+        3,
+        16,
+        1,
+        "Bolt count"
+      ],
+      "hole": [
+        8,
+        0.5,
+        100,
+        0.5,
+        "Bolt hole Ø (mm)"
+      ],
+      "pcd": [
+        65,
+        1,
+        900,
+        0.5,
+        "Pitch circle Ø (mm)"
+      ]
+    }
+  },
+  "block": {
+    "label": "Rectangular block",
+    "fields": {
+      "length": [
+        70,
+        1,
+        1000,
+        1,
+        "Length (mm)"
+      ],
+      "width": [
+        40,
+        1,
+        1000,
+        1,
+        "Width (mm)"
+      ],
+      "height": [
+        25,
+        0.5,
+        1000,
+        0.5,
+        "Height (mm)"
+      ]
+    }
+  }
+};
+Object.assign(schema,{
+ cone:{label:"Cone",fields:{diameter:[50,1,1000,0.5,"Base Ø (mm)"],height:[60,0.5,1000,0.5,"Height (mm)"]}},
+ frustum:{label:"Truncated cone",fields:{diameter:[60,1,1000,0.5,"Base Ø (mm)"],top:[30,0.5,1000,0.5,"Top Ø (mm)"],height:[40,0.5,1000,0.5,"Height (mm)"]}},
+ sphere:{label:"Sphere",fields:{diameter:[50,1,1000,0.5,"Diameter (mm)"]}},
+ custom:{label:"Feature model",fields:{}}
+});
+export const primitiveFields={
+ box:{length:[1,1000],width:[1,1000],height:[0.5,1000]},
+ cylinder:{diameter:[1,1000],height:[0.5,1000]},
+ cone:{diameter:[1,1000],height:[0.5,1000]},
+ frustum:{diameter:[1,1000],top:[0.5,1000],height:[0.5,1000]},
+ sphere:{diameter:[1,1000]}
+};
+export function validateFeatures(spec){
+ if(!Array.isArray(spec.ops)||spec.ops.length<1||spec.ops.length>24)throw Error("Feature model requires 1–24 operations");
+ const ops=spec.ops.map((o,i)=>{
+  if(!o||!Object.hasOwn(primitiveFields,o.shape)||!["base","add","cut","intersect"].includes(o.op)||(i===0?o.op!=="base":o.op==="base"))throw Error("Invalid operation "+(i+1));
+  if(Object.keys(o).some(k=>!["op","shape","params","x","y","z"].includes(k)))throw Error("Unknown operation field");
+  const fields=primitiveFields[o.shape],p={};
+  if(!o.params||Object.keys(o.params).some(k=>!Object.hasOwn(fields,k)))throw Error("Invalid primitive parameters");
+  for(const [k,[min,max]] of Object.entries(fields)){const v=o.params[k];if(typeof v!=="number"||!Number.isFinite(v)||v<min||v>max)throw Error("Invalid "+k+" at feature "+(i+1));p[k]=v}
+  const out={op:o.op,shape:o.shape,params:p};
+  for(const k of ["x","y","z"]){const v=o[k]??0;if(typeof v!=="number"||!Number.isFinite(v)||Math.abs(v)>2000)throw Error("Invalid translation");out[k]=v}
+  return out;
+ });
+ return {type:"custom",params:{},ops};
+}
+export function defaults(type){if(!Object.hasOwn(schema,type))throw Error("Unsupported part type");if(type==="custom")return {type,params:{},ops:[{op:"base",shape:"box",params:{length:80,width:50,height:12},x:0,y:0,z:0},{op:"cut",shape:"cylinder",params:{diameter:15,height:14},x:0,y:0,z:-1}]};return {type,params:Object.fromEntries(Object.entries(schema[type].fields).map(([k,v])=>[k,v[0]]))}}
+export function validate(spec){if(!spec||!Object.hasOwn(schema,spec.type)||!spec.params||typeof spec.params!=="object")throw Error("Unknown or incomplete part specification");if(spec.type==="custom")return validateFeatures(spec);const p={},fields=schema[spec.type].fields;for(const [k,v] of Object.entries(fields)){const n=spec.params[k];if(typeof n!=="number"||!Number.isFinite(n)||n<v[1]||n>v[2]||(["teeth","holes"].includes(k)&&!Number.isInteger(n)))throw Error(v[4]+" must be "+v[1]+"–"+v[2]);p[k]=n}if(Object.keys(spec.params).some(k=>!Object.hasOwn(fields,k)))throw Error("Unsupported parameter");if(spec.type==="gear"&&p.bore>=p.module*(p.teeth-2.5))throw Error("Bore must be smaller than the root diameter");if(["washer","flange"].includes(spec.type)&&p.bore>=p.diameter)throw Error("Bore must be smaller than outer diameter");if(spec.type==="plate"&&p.hole>0&&(p.margin<=p.hole/2||Math.min(p.length,p.width)-2*p.margin<=p.hole))throw Error("Plate holes overlap or cross the edge");if(spec.type==="flange"&&(p.pcd+p.hole>=p.diameter||p.pcd-p.hole<=p.bore||p.pcd*Math.sin(Math.PI/p.holes)<=p.hole))throw Error("Bolt holes overlap the bore, rim or one another");return {type:spec.type,params:p}}
+export function gearPoints(p){const z=p.teeth,m=p.module,a=p.pressure*Math.PI/180,r=m*z/2,rb=r*Math.cos(a),rf=r-1.25*m,ra=r+m,rs=Math.max(rb,rf),pitch=2*Math.PI/z,inv=x=>Math.tan(x)-x,half=x=>Math.PI/(2*z)+inv(a)-inv(Math.acos(Math.min(1,rb/x))),lo=half(rs),hi=half(ra);if(!(hi>0&&lo<pitch/2))throw Error("Unsupported involute geometry");const pts=[],add=(radius,angle)=>pts.push([radius*Math.cos(angle),radius*Math.sin(angle)]);for(let i=0;i<z;i++){const c=i*pitch;add(rf,c-lo);if(rs>rf+1e-8)add(rs,c-lo);for(let j=1;j<=6;j++){const v=rs+(ra-rs)*j/6;add(v,c-half(v))}add(ra,c);add(ra,c+hi);for(let j=5;j>=0;j--){const v=rs+(ra-rs)*j/6;add(v,c+half(v))}if(rs>rf+1e-8)add(rf,c+lo);add(rf,c+pitch/2)}return pts}
+export function parseLocal(input,current){const s=input.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/(\d),(\d)/g,"$1.$2");if(/-\s*\d/.test(s))return {question:"Negative dimensions are not supported."};if(/fillet|chamfer|keyway|thread|rotunj|tesit|filet|canal de pana|elicoidal|helical/.test(s))return {question:"This feature is outside the current parametric library. Use a supported part without that feature."};const patterns=[["frustum",/\b(?:truncated cone|frustum|con trunchiat|trunchi de con)\b/],["cone",/\b(?:cone|con)\b/],["sphere",/\b(?:sphere|sfera|bila)\b/],["gear",/gear|roata dintata|roti dintate/],["flange",/flange|flansa/],["washer",/washer|ring|saiba|inel/],["plate",/plate|placa/],["cylinder",/cylinder|cilindru|shaft|arbore/],["block",/block|bloc|cub/]];const matches=patterns.filter(x=>x[1].test(s));const selected=matches[0]?.[0];const compound=matches.filter(x=>!(selected==="frustum"&&x[0]==="cone")).length>1||/\b(?:union|subtract|intersect|fuse|combina|combina[țt]ie|decupaj|suprapus|adaug[ae]|taie|scobeste|hollow|cut out)\b/.test(s)||(["cone","frustum","sphere","cylinder","block"].includes(selected||current?.type)&&/\b(?:hole|holes|bore|gaura|gauri|alezaj)\b/.test(s));if(compound)return {question:"This request combines features. Use local AI for a complete feature proposal."};const type=selected||current?.type;if(type==="custom")return {question:"Use Local AI or edit the feature parameters."};if(!type)return {question:"Choose a supported part: gear, plate, cylinder, washer, flange or block."};const fields=schema[type].fields;const p={};let recognized=0;if(current?.type===type&&!patterns.some(x=>x[1].test(s)))Object.assign(p,current.params);const read=(k,re)=>{if(!Object.hasOwn(fields,k))return;const a=s.match(re);if(a){p[k]=Number(a[1]);recognized++}};const n="([0-9]+(?:\\.[0-9]+)?)";const after=(w)=>new RegExp("(?:"+w+")\\s*(?:de|la|to|of|=|:|ø)?\\s*"+n);read("teeth",new RegExp(n+"\\s*(?:teeth|dinti)"));read("teeth",after("teeth|dinti|numar de dinti"));read("module",after("module|modul"));read("pressure",after("pressure angle|unghi de presiune"));read("height",after("thickness|grosime|height|inaltime"));read("length",after("length|lungime"));read("width",after("width|latime"));read("diameter",after("outer diameter|diametru exterior|diameter|diametru"));read("top",after("top diameter|diametru superior|diametru mic|top"));read("bore",after("bore|alezaj|gaura centrala"));read("hole",after("hole diameter|bolt hole diameter|diametrul gaurilor|diametru gauri"));read("margin",after("margin|inset|margine"));read("holes",new RegExp(n+"\\s*(?:bolt holes|gauri)"));read("pcd",after("pcd|pitch circle|cerc de dispunere"));const dims=s.match(new RegExp(n+"\\s*[x×]\\s*"+n+"\\s*[x×]\\s*"+n));if(dims&&["plate","block"].includes(type)){p.length=+dims[1];p.width=+dims[2];p.height=+dims[3];recognized++}if(type==="gear"&&p.teeth){const outer=s.match(after("outer diameter|diametru exterior")),pitch=s.match(after("pitch diameter|diametru de divizare"));if(outer||pitch){const d=Number((outer||pitch)[1]),m=d/(p.teeth+(outer?2:0));if(p.module!==undefined&&Math.abs(p.module-m)>1e-6)return {question:"Diameter and module are inconsistent."};p.module=m}if(!outer&&!pitch&&/diameter|diametru/.test(s)&&p.module===undefined)return {question:"Specify outer diameter or pitch diameter, not just diameter."}}if(type==="plate"){const count=s.match(new RegExp(n+"\\s*(?:holes|gauri)"));if(count&&+count[1]!==4&&+count[1]!==0)return {question:"Plate supports four holes or no holes."};if(count&&+count[1]===0){p.hole=0;recognized++}}if(!recognized&&!patterns.some(x=>x[1].test(s)))return {question:"No supported parameter change recognized. Specify a dimension or choose a template."};if(["cone","sphere","frustum"].includes(type)&&patterns.some(x=>x[0]===type&&x[1].test(s))){const missing=Object.keys(fields).filter(k=>p[k]===undefined);for(const k of missing)p[k]=fields[k][0];return {spec:validate({type,params:p}),notes:missing.length?"Example dimensions assumed: "+missing.map(k=>fields[k][4]+" = "+p[k]).join(", ")+". Edit them on the right.":""}}const missing=Object.keys(fields).filter(k=>p[k]===undefined);if(missing.length)return {question:"Missing: "+missing.map(k=>fields[k][4]).join(", ")+". Enter these or use the manual template."};return {spec:validate({type,params:p})}}

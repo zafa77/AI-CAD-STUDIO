@@ -1,4 +1,4 @@
-# AI CAD Studio — v0.7 preview
+# AI CAD Studio — v0.7.1 preview
 Free browser-based parametric CAD research prototype. https://zafa77.github.io/AI-CAD-STUDIO/
 
 ## Local AI — no paid API or account
@@ -13,3 +13,6 @@ Nine primitive/specialized templates (gear, plate, cylinder, washer, flange, blo
 Example: "vreu un con" creates example diameter 50 mm and height 60 mm, clearly labeled as assumed. "con diametru 80 inaltime 120" uses explicit values. Use Local AI mode for complex combinations.
 ## Audit and research
 Run node test.mjs and npm install / npx playwright install chromium / node smoke.mjs. See AUDIT.md. Local AI downloads/inference and new CAD operations require live browser checks; no completed live inference test here. Independent STEP import and image accuracy validation are required. Compare manual CAD vs AI-assisted time, dimensional errors and failed attempts using experiment logs.
+
+## v0.7.1
+Version-specific module filenames and worker protocol handshake prevent mixed cached releases. Status footer identifies CAD 0.7.1. Browser smoke checks this handshake.

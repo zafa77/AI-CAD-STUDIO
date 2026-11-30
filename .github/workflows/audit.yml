@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: '22'
       - run: node test.mjs
-      - run: node --check app.mjs && node --check kernel.mjs && node --check ai/worker.mjs && node --check ai-local.mjs && node --check ai-worker.mjs
-      - run: npm install --ignore-scripts
+      - run: node --check app-071.mjs && node --check kernel-071.mjs && node --check ai-local-071.mjs && node --check ai-worker-071.mjs
+      - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: node smoke.mjs
