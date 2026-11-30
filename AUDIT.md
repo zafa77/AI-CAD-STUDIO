@@ -65,3 +65,6 @@ Text-only schema forbids clarification and requires nonempty CAD steps. External
 
 ## v0.9.7 candidate
 Flat operation vectors eliminate extraneous `points` fields; fixed Qwen3 extra_body.enable_thinking option; local sequential ensemble of existing WebLLM models, measured geometry checks and candidate inspection. No dedicated CAD-specialist weights or neural inference validated. Browser regression uses mock local worker and actual CAD solids.
+
+## v0.9.8 candidate
+Generic closed-region raster tracing, contour simplification, circular cut recognition, optional local Tesseract OCR, manual scale calibration, persistent numerical drawing parameters and STEP build. Browser audit uses a synthetic raster; source user drawing not published. OCR accuracy and non-orthographic photos are not certified.
