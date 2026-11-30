@@ -1,42 +1,35 @@
-# AI CAD Studio
+# AI CAD Studio — v0.6 preview
+A browser-based, multimodal, parametric CAD research prototype for a master's dissertation. Original Design Lab interface with student challenges, geometry viewport, editable dimensions, revision history and experiment logs.
 
-Browser-based multimodal parametric CAD research prototype for a master's dissertation.
+## Publish the web app (no installation)
+1. Open https://github.com/zafa77/AI-CAD-STUDIO/settings/pages
+2. Under Build and deployment select Deploy from a branch, main, / (root), Save.
+3. After GitHub reports deployment complete, use https://zafa77.github.io/AI-CAD-STUDIO/ and share the link. The app uses pinned external CDN dependencies and WebGL; use a recent desktop browser and an internet connection.
+4. Check the Actions tab for the CAD audit workflow if present. A successful Pages deployment does not establish CAD correctness.
 
-## Goal
-Convert Romanian or English natural-language requests and reference images into editable, dimensioned mechanical CAD solids. Use a deterministic geometry kernel, not AI-generated mesh geometry, for the engineering CAD workflow.
+## Included
+Six parametric templates: spur gear, plate, cylinder/shaft, washer, flange, block. Local deterministic RO/EN parser (not an LLM), actual AI integration adapter, image attachment, parameter validation, CAD worker using Replicad/OpenCascade WASM, Three.js viewport, STEP/OBJ/STL downloads, JSON project history, student lab and experiment log. The gear's involute flank is sampled and root/tip are approximate; not a certified manufacturing gear. No arbitrary geometry generation, imported STEP editing or general free-form 3D reconstruction yet.
 
-## Architecture
-- Web UI: 3D viewport, prompt panel, image attachment, parameter editor, feature history.
-- Multimodal AI adapter: text and image interpretation into a versioned, validated CAD specification. No arbitrary AI-generated code execution.
-- Validation: units in mm, explicit missing/assumed values, dimensional and topology constraints.
-- Geometry kernel: Replicad / OpenCascade.js (WebAssembly); use a web worker for expensive operations.
-- Viewer: Three.js; tessellation is only for visualization and mesh exports.
-- Exports: STEP for B-rep solids, OBJ/STL for tessellated meshes, JSON for editable project parameters.
-- Hosting: GitHub Pages for the static research frontend; AI requests require a separate protected service or supported local model. Never commit API keys.
+## Connect real multimodal AI
+The Pages frontend has no secrets or backend. Deploy ai/worker.mjs with a Cloudflare Workers account using the included Wrangler config (from the repo root, after npm install):
+- npx wrangler secret put OPENAI_API_KEY
+- npx wrangler secret put TESTER_TOKEN
+- Set OPENAI_MODEL in wrangler.toml to an available vision-capable OpenAI chat-completions model supporting JSON output. Set ALLOWED_ORIGIN to your Pages origin (no trailing slash).
+- npx wrangler deploy
+- In the app, select AI setup and enter the deployed HTTPS endpoint and the tester token. Share the token privately with authorized testers. The provider key stays server-side. Do not share production secrets. Configure provider spend limits and rate limits before wider testing; tokens can incur costs and should be rotated. The worker is a reference implementation, not a hardened public SaaS backend. It is not deployed or tested against a live provider yet.
+- For Image mode, attach a JPEG/PNG/WebP under 5 MB. Only send non-sensitive images. For an unscaled image or hidden geometry the assistant should ask for measurements. A model is generated only for one of the six supported types with validated parameters.
 
-## Research scope
-1. Establish a CAD kernel and manual parametric editor; test cylinders, washers, plates and spur gears.
-2. Integrate real text-to-CAD via structured model output. Ask for clarification if required parameters are missing.
-3. Integrate image-to-CAD: prioritize dimensioned technical drawings and then photographs with a scale reference or multiple views. Mark unknown or occluded geometry. A single unscaled photograph cannot establish true dimensions.
-4. Add constrained AI-assisted edits and model history.
-5. Evaluate with a held-out test set of mechanical components.
+## Run locally
+Serve this directory over HTTP (e.g. python -m http.server 8000). Open http://localhost:8000. Do not open index.html via file://.
+Run node test.mjs. For browser tests run npm install, npx playwright install chromium, node smoke.mjs. The smoke test uses a mock AI response; live multimodal accuracy requires real provider evaluation.
 
-For gears, distinguish pitch and outside diameters; validate module, tooth count, pressure angle and bore. A standard unshifted external spur gear uses d=m*z and da=m*(z+2). An approximate tooth outline is not a validated manufacturing profile.
-
-## Evaluation
-Compare manual modeling and AI-assisted modeling on the same specified parts:
-- generation time and time to an acceptable model;
-- dimensional error in mm against reference measurements;
-- valid solid/export success and independent STEP import in CATIA or FreeCAD;
-- clarification count and correction count;
-- image-based reconstruction accuracy, separating dimensioned drawings from unscaled photographs.
-
-Record prompt, input type, ground truth, model/provider version, parameters, assumptions, validation result, elapsed time and export result. Report failures as well as successes. Do not claim manufacturing suitability without engineering verification.
+## Dissertation evaluation
+Compare traditional CATIA modeling with this tool on the same held-out mechanical parts. Record time to acceptable model, dimensional error against independently measured reference dimensions, solid/export success and independent STEP import, clarification count, correction count, and image reconstruction accuracy separated by image type. Save experiment logs with consent; logs contain prompts and dimensions, not image bytes. Report failures as well as successes. Verify gear geometry, material, tolerance and engineering suitability independently. Do not treat mesh extents as a certified dimensional inspection.
 
 ## Status
-Project initialization. The application, AI integration, deployment and empirical validation are not yet completed.
+Code preview, not a verified production release. See AUDIT.md for executed checks and outstanding validations. The browser test is supplied but was not executed in the development environment; network access to npm/CDNs was unavailable. No claim that STEP imported successfully in CATIA, AI provider requests succeed, or Pages is live.
 
-## Technical references
-- https://replicad.pages.dev/docs/use-as-a-library/
-- https://replicad.pages.dev/docs/api/classes/3DShape/
-- https://ocjs.org/docs/about
+## Dependencies
+Replicad and OpenCascade.js: https://replicad.pages.dev/docs/use-as-a-library/ — Replicad MIT, replicad-opencascadejs LGPL-2.1-only (OCCT exception applies to OCCT).
+Three.js: https://threejs.org/ — MIT.
+External dependencies are loaded from their pinned CDN packages; review upstream license notices before redistribution. Playwright and Wrangler are development tools.

@@ -5,3 +5,10 @@
 
 ## v0.3–0.5 — interface, kernel and export
 Static inspection: unique HTML IDs, all literal JS element references resolve, all three export controls are wired. JavaScript syntax checked in isolated runtime if supported. Geometry API reviewed against Replicad docs. Worker, CDN, WebGL, actual solid validity and STEP import not executed in this environment (network disabled). No claim of browser or manufacturing validation.
+
+## v0.6 — AI adapter, project history and release audit
+8 additional isolated JS assertions executed and passed: negative values, unsupported operations, unsupported edits, unsupported plate hole count, Romanian prompt, dimension edit, gear diameter conversion and sampled polygon area/radii. The local parser is explicitly labeled rule-based.
+Static source inspection: token kept in session memory, server-side API key, exact allowed origin, bounded prompt/image sizes, no executable AI output, allowlisted specification and server/client validation, user-initiated image sending. This is not a security penetration test.
+Added project history restoration, AI disconnect and status feedback, dirty-state save guard, student exercises, experiment log, and reference AI worker. The AI backend requires separate deployment and secrets. Real model/vision accuracy is not tested.
+Added executable Playwright smoke test for six shapes, editing, exports, undo/redo, image upload and mocked AI response. NOT RUN here: npm DNS unavailable; browser runtime, CDN loading and WebGL must be checked. Independent CATIA/FreeCAD STEP import and dimensional comparison are still required.
+Release gate: publish Pages via Settings; verify browser smoke and live AI; test with at least two independent users; independently import STEP and measure. Do not label v0.6 as fully validated until these checks pass.
