@@ -58,3 +58,6 @@ Upload a clear single-view line drawing, click Trace 2D drawing, inspect green o
 
 ## v0.9.9
 Adaptive tracing compares up to 16 local CPU passes at different line darkness and gap repair settings. Prefers coherent outlines and stable openings without maximizing false annotation regions. Review contour alternatives before building. Manual threshold remains available. Not a guarantee of correct topology; use clean single-view drawings, especially when annotations overlap. No new API or model weights.
+
+## v0.9.10
+Analytic curve reconstruction of traced drawings. Fit full circles and bounded circular arcs; simplify near-collinear segments. Geometry uses Replicad circular arcs and exact cylinder cuts, with polygon fallback for unsupported fitting. User can disable arc fitting in trace and model parameters. Old saved projects without the curved flag retain polygon behavior. Fitted radii are estimates, not dimension constraints; tangency and multi-view depth remain unsupported. Synthetic rule calibration and held-out report in curve-calibration-report-0910.json; external dataset research in DRAWING-DATASETS.md.

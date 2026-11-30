@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.9/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.10/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -160,6 +160,13 @@ try{
  await page.locator('#image').setInputFiles({name:'faint-drawing.png',mimeType:'image/png',buffer:Buffer.from(faintPng,'base64')});await page.locator('#preview').waitFor({state:'visible'});await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#drawingTraceStatus').textContent.includes('3 candidate openings'),null,{timeout:30000});assert.equal(await page.locator('#traceHoles input').count(),3);assert.ok(await page.locator('#drawingVariants option').count()>=1);
  await page.locator('#drawingBuild').click();await wait();assert.equal(await page.locator('#parameters details').count(),3);await page.screenshot({path:'audit-artifacts/adaptive-faint-drawing.png'});
  console.log('Adaptive drawing audit: faint curved silhouette, two concentric circular holes and central slot, three cuts built in real Chromium.');
+ // Capsule has no holes: exported circles must come from its outer arcs.
+ const capsulePng=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=480;c.height=280;const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,480,280);g.strokeStyle='black';g.lineWidth=3;g.beginPath();g.roundRect(55,70,370,140,70);g.stroke();return c.toDataURL('image/png').split(',')[1]});
+ await page.locator('#image').setInputFiles({name:'capsule-profile.png',mimeType:'image/png',buffer:Buffer.from(capsulePng,'base64')});await page.locator('#preview').waitFor({state:'visible'});await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#drawingTraceStatus').textContent.includes('0 candidate openings'),null,{timeout:30000});
+ const curveSummary=await page.locator('#drawingCurveSummary').textContent();assert.match(curveSummary,/[1-9][0-9]* fitted arcs/);
+ await page.locator('#drawingBuild').click();await wait();assert.equal(await page.locator('#drawing-dim-curved').isChecked(),true);await page.screenshot({path:'audit-artifacts/analytic-capsule.png'});
+ const curveD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const curveFile=await curveD;await curveFile.saveAs('audit-artifacts/analytic-capsule.step');assert.match(await readFile(await curveFile.path(),'utf8'),/CIRCLE\s*\(/);
+ console.log('Analytic curve audit: '+curveSummary+' STEP contains actual CIRCLE entities in outer profile without holes.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));
