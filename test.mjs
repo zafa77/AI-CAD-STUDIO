@@ -1,4 +1,4 @@
-import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile} from './spec-072.mjs';
+import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent} from './spec-073.mjs';
 const checks=[];
 function check(name,fn){try{if(!fn())throw Error("assertion failed");checks.push([name,true])}catch(e){checks.push([name,false,String(e)])}}
 for(const type of Object.keys(schema))check("defaults "+type,()=>validate(defaults(type)).type===type);
@@ -32,4 +32,19 @@ check("ellipsoid",()=>parseLocal("elipsoid diametru 50 inaltime 80").spec.type==
 check("ovoid profile extent",()=>{const p=defaults("egg").params,q=ovoidProfile(p);return q.start[0]===0&&q.segments[0].end[0]===p.diameter/2&&q.segments[1].end[1]===p.height});
 check("ovoid profile controls finite",()=>ovoidProfile(defaults("egg").params).segments.every(s=>[...s.end,...s.c1,...s.c2].every(Number.isFinite)));
 check("centered hole via operations",()=>parseLocal("bloc 80x40x10 cu gaura 12 in centru").spec.ops[1].params.diameter===12);
+
+check("cube new request after cone",()=>{const p=parseLocal("vreu un cub",defaults("cone")).spec;return p.type==="cube"&&p.params.side===50});
+check("cube exact edge",()=>parseLocal("vreau un cub cu latura de 30 mm",defaults("cone")).spec.params.side===30);
+check("cube xyz equal",()=>parseLocal("cub 25x25x25").spec.params.side===25);
+check("cube unequal rejected",()=>parseLocal("cub 25x20x25").blocked===true);
+check("cube edit",()=>parseLocal("latura la 40",defaults("cube")).spec.params.side===40);
+check("new unsupported object never edits old",()=>!parseLocal("vreau un avion cu inaltime 20",defaults("cone")).spec);
+check("cube AI cone rejection",()=>{try{validateIntent("vreau un cub",{type:"cone",params:{diameter:3,height:4}},defaults("cone"));return false}catch{return true}});
+check("cube AI wrong edge rejected",()=>{try{validateIntent("cub cu latura 30",{type:"cube",params:{side:3}});return false}catch{return true}});
+check("cube intent accepts correct",()=>validateIntent("cub cu latura 30",{type:"cube",params:{side:30}}).type==="cube");
+check("new cube recognized despite typo",()=>classifyIntent("vreu un cub").type==="cube");
+check("unknown new request has no edit context",()=>!classifyIntent("vreau un avion").edit);
+check("unit ambiguity blocked",()=>parseLocal("cub cu latura 5 cm").blocked);
+check("cone explicit rejected as cube",()=>{try{validateIntent("vreau un con",defaults("cube"));return false}catch{return true}});
+check("missing cut rejected",()=>{try{validateIntent("cub cu gaura",defaults("cube"));return false}catch{return true}});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

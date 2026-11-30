@@ -1,4 +1,4 @@
-# AI CAD Studio — v0.7.2 preview
+# AI CAD Studio — v0.7.3 preview
 Free browser-based parametric CAD research prototype. https://zafa77.github.io/AI-CAD-STUDIO/
 
 ## Local AI — no paid API or account
@@ -19,3 +19,6 @@ Version-specific module filenames and worker protocol handshake prevent mixed ca
 
 ## v0.7.2
 Fast CAD first; unsupported text requests offer an explicit local AI button. Adds smooth educational ovoid and ellipsoid (revolved Bézier profiles) and centered through-hole parser. Viewer renders on demand at capped pixel ratio. Local AI progress throttled, WASM single-threaded, worker released after 45s idle; one repair attempt for invalid output. Audit workflow now manual or PR-triggered to avoid email spam on each push. Real inference/STEP and performance still need browser checks.
+
+## v0.7.3
+Always parse known geometry before neural inference, independent of AI mode. New prompts are isolated from previous models; only recognized edits use previous parameters. Cube has one edge parameter. Explicit shape/parameter intent guard rejects conflicting AI proposals before preview or acceptance. Optional stronger local Qwen2.5 1.5B model (WebGPU only; 1.79 GB q4 weights); not independently benchmarked. Complex unknown requests still require AI review and are not guaranteed. No paid services.
