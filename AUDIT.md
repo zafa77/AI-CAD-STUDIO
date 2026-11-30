@@ -68,3 +68,6 @@ Flat operation vectors eliminate extraneous `points` fields; fixed Qwen3 extra_b
 
 ## v0.9.8 candidate
 Generic closed-region raster tracing, contour simplification, circular cut recognition, optional local Tesseract OCR, manual scale calibration, persistent numerical drawing parameters and STEP build. Browser audit uses a synthetic raster; source user drawing not published. OCR accuracy and non-orthographic photos are not certified.
+
+## v0.9.9 candidate
+Adaptive multi-threshold contour tracing, bounded pre-flood gap repair, agreement-based silhouette selection, user-selectable alternatives and manual mode. Tests use synthetic low-contrast drawings; screenshot crop tested locally, not committed. OCR and exact arcs unchanged.
