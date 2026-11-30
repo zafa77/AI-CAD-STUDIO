@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.4/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.5/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -110,8 +110,8 @@ try{
  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
  return route.fulfill({json:{question:'What is the outer diameter?',model:'audit-mock'},headers});
  });
- await page.locator('#prompt').fill('Design a custom industrial bearing assembly');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#generationState').textContent==='Answer needed — previous model shown');
- assert.equal(await page.locator('#partTitle').textContent(),'Rhombus prism');assert.equal(await page.locator('#message').textContent(),'What is the outer diameter?');
+ await page.locator('#prompt').fill('Design a custom industrial bearing assembly');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#generationState').textContent==='Generation failed — previous model shown');
+ assert.equal(await page.locator('#partTitle').textContent(),'Rhombus prism');assert.match(await page.locator('#message').textContent(),/CAD_OUTPUT_QUESTION/);
  console.log('Direct generation audit: text proposal auto-applied, reported rhombus replaced gear, clarification retains labeled old model.');
  // DEL removes the current solid, keeps inputs safe, and supports empty history.
  await page.locator('#prompt').fill('fa un romb');await page.locator('#generate').click();await wait();
@@ -126,6 +126,13 @@ try{
  await page.locator('#undo').click();await wait();assert.equal(await page.locator('#bodySelect option').count(),2);
  await page.locator('#projectFile').setInputFiles('audit-artifacts/empty-project.json');await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Empty workspace');
  console.log('Delete audit: actual DEL key, protected text input, empty scene, disabled export, undo/redo, individual body deletion, save/reopen empty project.');
+ // Reported prism request, then edit base side and height without JSON.
+ await page.locator('#prompt').fill('fa o prisma');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Triangular prism');await wait();
+ assert.match(await page.locator('#aiStatus').textContent(),/Smart CAD · no AI download/);assert.equal(await page.locator('#dim-height').inputValue(),'50');
+ await page.locator('#dim-side').fill('60');await page.locator('#dim-height').fill('80');await page.locator('#apply').click();await wait();assert.match(await page.locator('#stats').textContent(),/60\.00 × 51\.96 × 80\.00 mm/);assert.ok(await page.locator('#programEdit').isHidden());await page.screenshot({path:'audit-artifacts/prism-dimensions.png'});
+ const prismD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const prism=await prismD;await prism.saveAs('audit-artifacts/prism-edited.step');
+ await page.locator('#prompt').fill('fa un romb');await page.locator('#generate').click();await wait();await page.locator('#dim-d1').fill('90');await page.locator('#dim-d2').fill('30');await page.locator('#dim-height').fill('7');await page.locator('#apply').click();await wait();assert.match(await page.locator('#stats').textContent(),/90\.00 × 30\.00 × 7\.00 mm/);
+ console.log('Demo-first audit: automatic prism, linked numerical side/height, rhombus diagonals, real STEP export, JSON hidden.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));

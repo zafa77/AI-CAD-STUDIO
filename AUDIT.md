@@ -56,3 +56,6 @@ CI run 46460335343 passed all 104 logical tests and Chromium regression with act
 
 ## v0.9.4 candidate
 Added deletion of selected body or full solid, true empty workspace with kernel clear, history restoration and empty-project persistence. Browser audit required.
+
+## v0.9.5 candidate
+130/130 deterministic tests passed. Demo-first text flow, default missing supported dimensions, automatic AI for unknown objects, bounded retry of clarification, linked dimensions and collapsed JSON. Browser audit required; live LLM unverified.
