@@ -1,4 +1,4 @@
-# AI CAD Studio — v0.7.1 preview
+# AI CAD Studio — v0.7.2 preview
 Free browser-based parametric CAD research prototype. https://zafa77.github.io/AI-CAD-STUDIO/
 
 ## Local AI — no paid API or account
@@ -16,3 +16,6 @@ Run node test.mjs and npm install / npx playwright install chromium / node smoke
 
 ## v0.7.1
 Version-specific module filenames and worker protocol handshake prevent mixed cached releases. Status footer identifies CAD 0.7.1. Browser smoke checks this handshake.
+
+## v0.7.2
+Fast CAD first; unsupported text requests offer an explicit local AI button. Adds smooth educational ovoid and ellipsoid (revolved Bézier profiles) and centered through-hole parser. Viewer renders on demand at capped pixel ratio. Local AI progress throttled, WASM single-threaded, worker released after 45s idle; one repair attempt for invalid output. Audit workflow now manual or PR-triggered to avoid email spam on each push. Real inference/STEP and performance still need browser checks.

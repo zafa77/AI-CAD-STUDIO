@@ -1,4 +1,4 @@
-import {schema,defaults,validate,gearPoints,parseLocal} from './spec-071.mjs';
+import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile} from './spec-072.mjs';
 const checks=[];
 function check(name,fn){try{if(!fn())throw Error("assertion failed");checks.push([name,true])}catch(e){checks.push([name,false,String(e)])}}
 for(const type of Object.keys(schema))check("defaults "+type,()=>validate(defaults(type)).type===type);
@@ -26,4 +26,10 @@ check("unknown shape rejected",()=>{try{validate({type:"custom",params:{},ops:[{
 check("out of range translation rejected",()=>{try{const d=defaults("custom");d.ops[0].z=2001;validate(d);return false}catch{return true}});
 check("cone with hole routes to AI",()=>!!parseLocal("con diametru 50 inaltime 60 cu gaura 10").question);
 check("compound routes to AI",()=>!!parseLocal("bloc 80x40x10 si cilindru diametru 10").question);
+check("Romanian egg",()=>parseLocal("vreau un ou",defaults("cone")).spec.type==="egg");
+check("egg exact diametrul and inaltimea",()=>{const p=parseLocal("vreau un ou cu diametrul de 45 mm si inaltimea de 62 mm").spec.params;return p.diameter===45&&p.height===62});
+check("ellipsoid",()=>parseLocal("elipsoid diametru 50 inaltime 80").spec.type==="ellipsoid");
+check("ovoid profile extent",()=>{const p=defaults("egg").params,q=ovoidProfile(p);return q.start[0]===0&&q.segments[0].end[0]===p.diameter/2&&q.segments[1].end[1]===p.height});
+check("ovoid profile controls finite",()=>ovoidProfile(defaults("egg").params).segments.every(s=>[...s.end,...s.c1,...s.c2].every(Number.isFinite)));
+check("centered hole via operations",()=>parseLocal("bloc 80x40x10 cu gaura 12 in centru").spec.ops[1].params.diameter===12);
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

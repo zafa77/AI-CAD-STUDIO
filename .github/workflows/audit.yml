@@ -1,7 +1,5 @@
 name: CAD audit
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -16,7 +14,7 @@ jobs:
         with:
           node-version: '22'
       - run: node test.mjs
-      - run: node --check app-071.mjs && node --check kernel-071.mjs && node --check ai-local-071.mjs && node --check ai-worker-071.mjs
+      - run: node --check app-072.mjs && node --check kernel-072.mjs && node --check ai-local-072.mjs && node --check ai-worker-072.mjs
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: node smoke.mjs
