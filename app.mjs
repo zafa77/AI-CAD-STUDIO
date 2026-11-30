@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {schema,defaults,validate,parseLocal} from './spec.mjs';
-import {primitiveFields} from './spec.mjs';
 const $=id=>document.getElementById(id);
-let current=defaults('gear'),history=[],cursor=-1,revision=null,busy=false,dirty=false,wire=false,mode='text',attached=null,ai=null,logs=[],requestId=0,worker,pending=new Map(),model=null,view=null;
+let current=defaults('gear'),history=[],cursor=-1,revision=null,busy=false,dirty=false,wire=false,mode='text',attached=null,logs=[],requestId=0,worker,pending=new Map(),model=null,view=null;
 let localWorker=null,localPending=null,localSeq=0,observation=null,proposal=null;let engineMode='auto';
 const icon={cone:'△',frustum:'⏢',sphere:'●',custom:'◈',gear:'⚙',plate:'▦',cylinder:'◉',washer:'◎',flange:'⊛',block:'◇'};
 function msg(s,err=false){$('message').textContent=s;$('message').classList.toggle('error',err)}
 function log(event,detail={}){logs.push({event,at:new Date().toISOString(),...detail});if(logs.length>500)logs.shift()}
-function controls(){const disabled=busy||!revision||dirty;document.querySelectorAll('[data-format]').forEach(x=>x.disabled=disabled);['apply','generate'].forEach(x=>$(x).disabled=busy);$('cancelAI').disabled=!busy;$('undo').disabled=busy||cursor<1;$('redo').disabled=busy||cursor>=history.length-1}
+function controls(){document.querySelectorAll('[data-type],#textMode,#imageMode,#image,#clearImage,#settings,#open,#acceptProposal,#rejectProposal').forEach(x=>x.disabled=busy);const disabled=busy||!revision||dirty;document.querySelectorAll('[data-format]').forEach(x=>x.disabled=disabled);['apply','generate'].forEach(x=>$(x).disabled=busy);$('cancelAI').disabled=!busy;$('undo').disabled=busy||cursor<1;$('redo').disabled=busy||cursor>=history.length-1}
 function info(){const p=current.params;let t='Parametric dimensions · mm';if(current.type==='gear')t='Pitch Ø = m × z = '+(p.module*p.teeth).toFixed(2)+' mm\nOutside Ø = m × (z + 2) = '+(p.module*(p.teeth+2)).toFixed(2)+' mm\nRoot Ø = '+(p.module*(p.teeth-2.5)).toFixed(2)+' mm\nSampled involute; approximate root/tip. Educational use.';if(current.type==='plate')t=p.hole?'4 through-holes · centre inset '+p.margin+' mm':'Solid plate, no holes';if(current.type==='washer')t='Radial wall = '+((p.diameter-p.bore)/2).toFixed(2)+' mm';if(current.type==='flange')t=p.holes+' holes on Ø '+p.pcd+' mm pitch circle';$('insight').textContent=t;$('insight').style.whiteSpace='pre-line'}
 function localRequest(payload){return new Promise((resolve,reject)=>{
  if(!localWorker){localWorker=new Worker(new URL('./ai-worker.mjs',import.meta.url),{type:'module'});localWorker.onmessage=e=>{const d=e.data;if(d.kind==='status'){msg(d.message);return}if(!localPending||d.id!==localPending.id)return;const p=localPending;localPending=null;clearTimeout(p.timer);d.ok?p.resolve(d.result):p.reject(Error(d.error))};localWorker.onerror=e=>{const p=localPending;localPending=null;if(p){clearTimeout(p.timer);p.reject(Error(e.message||'Local AI worker crashed'))}localWorker?.terminate();localWorker=null}}
@@ -37,7 +36,7 @@ async function generate(){
   if(mode==='text'&&engineMode==='auto'){
    try{response=parseLocal(prompt,current)}catch(e){response={question:e.message}}
    // Fast deterministic commands do not need a neural model. Missing known dimensions remain visible.
-   if(response.spec){busy=false;await build(response.spec,true,null,source,{prompt,inputType:mode,totalBeforeKernelMs:Math.round(performance.now()-began),notes:response.notes||''});if(response.notes)msg(response.notes);return}
+   if(response.spec){busy=false;await build(response.spec,true,null,source,{prompt,inputType:mode,totalBeforeKernelMs:Math.round(performance.now()-began),notes:response.notes||''});if(response.notes&&revision)msg(response.notes);return}
   }
   source='local-ai';
   if(mode==='image'&&!observation){
@@ -58,7 +57,7 @@ async function generate(){
 }
 $('acceptProposal').onclick=async()=>{if(!proposal||busy)return;const p=proposal;resetProposal();await build(p.spec,true,null,'local-ai',p.context)};
 $('rejectProposal').onclick=()=>{resetProposal();msg('Proposal rejected. Refine the brief and try again.')};
-for(const type of Object.keys(schema)){const b=document.createElement('button');b.dataset.type=type;const s=document.createElement('span');s.textContent=icon[type];b.append(s,document.createTextNode(schema[type].label));b.onclick=()=>build(defaults(type));$('templates').append(b)}
+for(const type of Object.keys(schema)){const b=document.createElement('button');b.dataset.type=type;const s=document.createElement('span');s.textContent=icon[type];b.append(s,document.createTextNode(schema[type].label));b.onclick=()=>{resetProposal();build(defaults(type))};$('templates').append(b)}
 $('parameters').onsubmit=e=>{e.preventDefault();$('apply').click()};$('apply').onclick=()=>{try{build(fromForm())}catch(e){msg(e.message,true)}};$('generate').onclick=generate;
 $('undo').onclick=()=>cursor>0&&build(history[cursor-1],false,cursor-1,'undo');$('redo').onclick=()=>cursor<history.length-1&&build(history[cursor+1],false,cursor+1,'redo');
 $('iso').onclick=()=>fit();$('fit').onclick=()=>fit();$('top').onclick=()=>fit([0,0,1]);$('front').onclick=()=>fit([0,-1,0]);$('wire').onclick=()=>{wire=!wire;$('wire').setAttribute('aria-pressed',String(wire));if(model)model.material.wireframe=wire};
