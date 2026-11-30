@@ -1,0 +1,18 @@
+import {OPS,validateProgram} from './program-090.mjs';
+export const flatGuide='Return only JSON {"s":[{"o":"box","v":[60,40,8]},{"o":"cylinder","v":[10,10]},{"o":"translate","v":[2,0,0,-1]},{"o":"cut","v":[1,3]}],"n":"Demonstration dimensions in mm"}. Build requested geometry, not an explanation. Choose sensible dimensions where missing. The last operation is the result. Each operation is {"o":name,"v":[numbers]}. References are integer 1-based indices of earlier steps. Signatures (in exact order): box[L,W,H]; cube[S]; cylinder[D,H]; sphere[D]; cone[D,H]; frustum[D,topD,H]; extrude[H,x1,y1,x2,y2,x3,y3,...]; revolve[r1,z1,r2,z2,r3,z3,...]; loft[d1,z1,x1,y1,d2,z2,x2,y2,...]; translate[ref,x,y,z]; rotate[ref,angle,pivotX,pivotY,pivotZ,axisX,axisY,axisZ]; add[base,tool]; cut[base,tool]; intersect[base,tool]; fillet[ref,radius]; chamfer[ref,distance]; compound[ref1,ref2,...]; linearPattern[ref,count,dx,dy,dz]; circularPattern[ref,count,totalAngle]. Polygon closure is automatic. Do not repeat the first point. Box/cylinder center XY and bottom Z=0, sphere centered origin. Dimensions mm, angle degrees. For holes subtract solid tools that intersect material. For distinct parts use compound; join intersecting material with add. Use 1–30 operations, every step must contribute to last step. Preserve explicitly requested features and dimensions. No questions or Python code. List assumptions in n.';
+export const flatSchema={type:'object',properties:{s:{type:'array',minItems:1,maxItems:30,items:{type:'object',properties:{o:{type:'string',enum:Object.keys(OPS)},v:{type:'array',items:{type:'number'},minItems:1,maxItems:121}},required:['o','v'],additionalProperties:false}},n:{type:'string'}},required:['s','n'],additionalProperties:false};
+export function decodeFlatPlan(raw){
+ if(typeof raw!=='string'||raw.length>100000)throw Error('CAD_OUTPUT_INVALID: missing/oversized plan');
+ let p;try{p=JSON.parse(raw.trim().replace(/^<think>[\s\S]*?<\/think>\s*/,'').replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,''))}catch{throw Error('CAD_OUTPUT_JSON: incomplete or invalid JSON')};
+ if(!p||Object.keys(p).some(k=>!['s','n'].includes(k))||!Array.isArray(p.s)||p.s.length<1||p.s.length>30||typeof p.n!=='string')throw Error('CAD_OUTPUT_PLAN: need s and n, with 1–30 steps');
+ const steps=p.s.map((s,i)=>{
+  if(!s||Object.keys(s).some(k=>!['o','v'].includes(k))||!Object.hasOwn(OPS,s.o)||!Array.isArray(s.v)||s.v.some(x=>typeof x!=='number'||!Number.isFinite(x)))throw Error('Step '+(i+1)+': invalid operation/vector');
+  const rule=OPS[s.o],v=s.v,rc=rule.r===-1?v.length:rule.r,refs=v.slice(0,rc),args=v.slice(rc,rc+rule.n),tail=v.slice(rc+rule.n);
+  if(refs.some(x=>!Number.isInteger(x)||x<1||x>i)||refs.length!==rc||args.length!==rule.n)throw Error('Step '+(i+1)+' '+s.o+': invalid reference/argument count');
+  let points=[];if(rule.points){const width=rule.points===2?4:2;if(tail.length%width)throw Error('Step '+(i+1)+': incomplete profile coordinates');for(let j=0;j<tail.length;j+=width)points.push(tail.slice(j,j+width));if(rule.points===1&&points.length>3&&points[0].every((x,k)=>x===points.at(-1)[k]))points.pop();}
+  else if(tail.length)throw Error('Step '+(i+1)+' '+s.o+': expected exactly '+(rc+rule.n)+' values');
+  return {id:'s'+(i+1),op:s.o,args,refs:refs.map(x=>'s'+x),points};
+ });
+ return {spec:validateProgram({type:'program',params:{},steps,result:steps.at(-1).id}),notes:p.n.slice(0,1000),format:'flat-v1'};
+}
+export function decodeFlatCompletion(choice){if(choice?.finish_reason==='length')throw Error('CAD_OUTPUT_LIMIT: shorten the complete plan; use patterns');try{return decodeFlatPlan(choice?.message?.content)}catch(e){e.message+='; use exact signature for each operation';throw e}}
