@@ -34,3 +34,6 @@ Fast/Smart route handles bare gear and incomplete known dimensions, generic conc
 
 ## v0.9.1 — Direct manipulation
 Select a solid by click or body selector; Move (G) uses XYZ arrows, Rotate (R) uses rings. Snap 1 mm / 15°, precise world center coordinates and Euler XYZ degrees, reset pose, color. Independent custom bodies selectable separately; fused/program geometry treated as one body. Rigid transforms committed to CAD shape for STEP/OBJ/STL. Appearance retained in project JSON, not in current export formats. No AI changes. Real browser and export tests gate promotion.
+
+## v0.9.2
+Compact model output with implicit sequential IDs, explicit completion length/JSON detection and bounded retry token budget. Context 4096, initial 1600 tokens, 2400 on truncation. No partial plan accepted. A deliberately labeled deterministic conceptual car uses a chassis, cabin and four cylinders on the Y axis; exact simple Romanian/English briefs only. Detailed requests remain AI-dependent. Live local inference remains unverified.

@@ -47,3 +47,6 @@ CI run 46455288785: Chromium successfully executed actual browser CAD regression
 104/104 deterministic assertions passed; browser tests added for independent selection, color, rigid translation/rotation, actual pointer drag, undo/redo and project/geometry export. Real CI results required before promotion. Local AI live inference and configured Cloud still not validated.
 
 CI run 46460335343 passed all 104 logical tests and Chromium regression with actual click selection, axis drag, numerical rotation, undo/redo, color and project/export. Independently reimported exported placed.step using CadQuery/OCCT: 2 valid solids, total 250000 mm³, second body rotated 45° and centered at (90.58765,15,25) mm; OBJ extents agree within 0.00001 mm. Increased gizmo size after inspecting real screenshots and added actual rotation-ring drag regression. Color is stored in project JSON only.
+
+## v0.9.2 candidate
+114/114 deterministic assertions passed including reported car request, compact decoding, incomplete JSON, output truncation, references and retry budget. Actual browser car construction/export test added. Live LLM output not validated; no claim of general generation reliability.

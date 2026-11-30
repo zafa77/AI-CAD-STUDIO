@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.1/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.2/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -92,6 +92,11 @@ try{
  await page.screenshot({path:'audit-artifacts/rotated-by-drag.png'});
  const rotD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const rotFile=await rotD;await rotFile.saveAs('audit-artifacts/rotated-by-drag.step');
  console.log('Placement audit: selection, color, numeric rotation, actual translation AND rotation pointer drags, undo/redo, save/reopen, CAD exports.');
+ // Exact reported request. Conceptual car is deterministic, not live inference.
+ await page.locator('#prompt').fill('genereaza o masina din forme geometrice');await page.locator('#generate').click();await wait();
+ assert.equal(await page.locator('#partTitle').textContent(),'Generative CAD plan');assert.match(await page.locator('#aiStatus').textContent(),/Smart CAD · no AI download/);assert.match(await page.locator('#stats').textContent(),/120\.00 × 82\.00 × 58\.00 mm/);
+ assert.match(await page.locator('#message').textContent(),/Conceptual car, not AI output/);await page.locator('#selectTool').click();await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/geometric-car.png'});
+ const carD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const carFile=await carD;await carFile.saveAs('audit-artifacts/geometric-car.step');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));

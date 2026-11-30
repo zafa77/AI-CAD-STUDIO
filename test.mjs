@@ -1,7 +1,9 @@
+import {geometricCar,conceptualRequest} from './concept-092.mjs';
+import {decodeCompletion,completionBudget} from './compact-092.mjs';
 import {validatePlaced,defaultPose,poses,cleanPose,transformPoint,axisAngle} from './placement-091.mjs';
 import {examples,validateProgram,step,checkProgramIntent,parseProgramOutput} from './program-090.mjs';
 const reject=fn=>{try{fn();return false}catch{return true}};
-import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-090.mjs';
+import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-092.mjs';
 const checks=[];
 function check(name,fn){try{if(!fn())throw Error("assertion failed");checks.push([name,true])}catch(e){checks.push([name,false,String(e)])}}
 for(const type of Object.keys(schema))check("defaults "+type,()=>validate(defaults(type)).type===type);
@@ -96,4 +98,16 @@ check("wrong pose count rejected",()=>reject(()=>validatePlaced({...defaults('cu
 check("independent body poses",()=>poses(parseLocal('doua cuburi').spec).length===2);
 check("rotation and translation agree",()=>{const p=transformPoint([10,0,0],[0,0,Math.SQRT1_2,Math.SQRT1_2],[4,2,0]);return Math.abs(p[0]-4)<1e-9&&Math.abs(p[1]-12)<1e-9});
 check("axis angle",()=>Math.abs(axisAngle([0,0,Math.SQRT1_2,Math.SQRT1_2]).angle-90)<1e-9);
+check("exact car screenshot",()=>parseLocal("genereaza o masina din forme geometrice",defaults('cube')).spec.steps.at(-1).op==='compound');
+check("car diacritics",()=>parseLocal("Generează o mașină din forme geometrice").route==='smart');
+check("no substitution for detailed car",()=>conceptualRequest("masina cu 6 roti si lungimea de 200 mm")===null);
+check("car four wheel positions",()=>geometricCar().steps.filter(s=>s.op==='translate'&&s.refs[0]==='s7').length===4);
+const choice=(obj,reason='stop')=>({finish_reason:reason,message:{content:JSON.stringify(obj)}});
+const compact={q:'',s:[{o:'cube',a:[20],r:[],p:[]},{o:'translate',a:[10,0,0],r:[1],p:[]}],n:'test'};
+check("compact plan decodes",()=>decodeCompletion(choice(compact)).spec.steps[1].refs[0]==='s1');
+check("truncated output rejected even when valid JSON",()=>reject(()=>decodeCompletion(choice(compact,'length'))));
+check("unterminated string rejected",()=>reject(()=>decodeCompletion({message:{content:'{"q":"","s":[{"o":"box'}})));
+check("forward references rejected",()=>reject(()=>decodeCompletion(choice({q:'',s:[{o:'translate',a:[1,0,0],r:[2],p:[]}],n:''}))));
+check("compact plan clarification",()=>decodeCompletion(choice({q:'Specify diameter',s:[],n:''})).question==='Specify diameter');
+check("output limit retry budget",()=>completionBudget('CAD_OUTPUT_LIMIT')>completionBudget(''));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
