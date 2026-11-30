@@ -25,7 +25,7 @@ function tracePass(gray,w,h,threshold=120,gap=2,repair=0){if(!Number.isInteger(w
  const rawOuter=outline(parts.labels,main.id,w,h,main),outer=simplify(rawOuter,Math.max(.8,Math.max(w,h)/650)),box=bounds2(outer);if(outer.length<3||box.w<10||box.h<10)throw Error('Outer contour is too small');
  const profiles=enclosed.filter(r=>r.X>=box.x&&r.x<=box.x+box.w&&r.Y>=box.y&&r.y<=box.y+box.h).map(r=>{const loop=outline(labels,r.id,w,h,r);return {loop,poly:simplify(loop,.85),a:area(loop),pixels:r.count}}).filter(r=>r.poly.length>=3&&r.a>=min);
  const candidates=profiles.filter(r=>r.a<area(outer)*.65&&r.poly.every(p=>inside(outer,p)&&edgeDist(p,outer)>Math.max(2,gap))&&!profiles.some(q=>q!==r&&q.a<r.a*.95&&inside(r.poly,q.poly[0])));
- const holes=candidates.sort((a,b)=>b.a-a.a).slice(0,10).map(r=>{const circle=circleFit(r.loop);const stride=Math.max(1,Math.floor(r.loop.length/120));return {points:r.poly,circle,slot:circle?null:fitSlot(r.loop.filter((_,i)=>i%stride===0),1)}});
+ const holes=candidates.sort((a,b)=>b.a-a.a).slice(0,10).map(r=>{const circle=circleFit(r.loop);const stride=Math.max(1,Math.floor(r.loop.length/120));return {points:r.poly,circle,sample:circle?null:r.loop.filter((_,i)=>i%stride===0)}});
  const warnings=[];if(parts.regions.slice(1).some(r=>r.count>main.count*.08))warnings.push('Multiple disconnected profiles: only the largest is traced. Crop individual parts.');
  if(candidates.length>10)warnings.push('More than ten candidate openings; only the largest ten are shown.');
  return {width:w,height:h,outer,box,holes,threshold,gap,warnings,repair};
@@ -34,8 +34,9 @@ function tracePass(gray,w,h,threshold=120,gap=2,repair=0){if(!Number.isInteger(w
  // Compare multiple line thresholds and bounded gap repairs. Favor repeatable silhouettes and compact, supported openings.
 function agreement(a,b){const x=Math.max(a.box.x,b.box.x),y=Math.max(a.box.y,b.box.y),X=Math.min(a.box.x+a.box.w,b.box.x+b.box.w),Y=Math.min(a.box.y+a.box.h,b.box.y+b.box.h);return Math.max(0,X-x)*Math.max(0,Y-y)/(a.box.w*a.box.h+b.box.w*b.box.h-Math.max(0,X-x)*Math.max(0,Y-y))}
 function similarHole(a,b){const A=bounds2(a.points),B=bounds2(b.points);return Math.hypot(A.x+A.w/2-B.x-B.w/2,A.y+A.h/2-B.y-B.h/2)<Math.max(2,Math.min(A.w,A.h,B.w,B.h)*.22)&&Math.abs(area(a.points)-area(b.points))/Math.max(area(a.points),area(b.points))<.32}
+function recognizeOpenings(q){q.holes=q.holes.map(({sample,...h})=>({...h,slot:h.circle||!sample?null:fitSlot(sample,1)}));return q}
 export function traceDrawing(gray,w,h,threshold=120,gap=2,auto=true){
- if(!auto)return tracePass(gray,w,h,threshold,gap,0);
+ if(!auto)return recognizeOpenings(tracePass(gray,w,h,threshold,gap,0));
  const thresholds=[...new Set([threshold,85,120,150,180,200,210,220])];const results=[];
  for(const t of thresholds)for(const repair of [0,1]){try{const q=tracePass(gray,w,h,t,gap,repair);results.push(q)}catch{}}
  if(!results.length)throw Error('No closed profile found. Crop to a single view, adjust line darkness or use manual mode.');
@@ -49,5 +50,5 @@ export function traceDrawing(gray,w,h,threshold=120,gap=2,auto=true){
  const best=preferred[0];results.sort((a,b)=>b.support-a.support||a.threshold-b.threshold||a.repair-b.repair);
  best.warnings=[...best.warnings];if(best.support<2)best.warnings.push('Contour has limited agreement across thresholds. Inspect before building.');if(!best.holes.length)best.warnings.push('No openings detected: verify or adjust the trace.');
  best.alternatives=results.filter(q=>q!==best).filter((q,i,a)=>a.findIndex(p=>agreement(q,p)>.96&&q.holes.length===p.holes.length)===i).slice(0,5).map(({outer,box,holes,threshold,gap,repair,warnings,support,stableHoles})=>({outer,box,holes,threshold,gap,repair,warnings,support,stableHoles}));
- return best;
+ best.alternatives.forEach(recognizeOpenings);return recognizeOpenings(best);
 }

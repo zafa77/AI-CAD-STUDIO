@@ -64,3 +64,5 @@ Analytic curve reconstruction of traced drawings. Fit full circles and bounded c
 
 ## v0.9.11
 Tangent straight-slot recognition uses full raster boundary samples, fits orientation and linked length/width/angle. Mathematical circles and capsules use analytic CAD curves. Manual recovery of missed openings with two/three clicks. No neural model training. Ambiguous annotations and unseen depth remain unresolved.
+
+Precision drawing adds an exact capsule cut from linked parameters and a calibrated, conservative slot/ellipse comparison. See `drawing-benchmark-report-0911.json` for synthetic test metrics; these do not certify manufacturing accuracy. Manual corrections show live point markers and a cancel action.

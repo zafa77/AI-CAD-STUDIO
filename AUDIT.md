@@ -77,3 +77,6 @@ Analytic arc fit calibrated on 100,000 synthetic labelled curve segments, indepe
 
 ## v0.9.11 candidate
 Rotated capsule fitting and manual opening recovery. Browser gate includes actual clicking and CAD rebuild. Synthetic reference geometry is not neural training.
+
+### Precision drawing benchmark
+Reproducible synthetic benchmark: `node drawing-benchmark-run-0911.mjs`. Measured 48 complete test drawings and 192 classification drawings. Calibration (96) and evaluation (96) use separate index ranges and raster offsets; not an external real-world dataset. See `drawing-benchmark-report-0911.json`. Slot fitting thresholds selected using the calibration set; evaluation is descriptive, not a guarantee of field accuracy. Geometry selection now classifies only selected trace and alternatives, not all contrast passes.
