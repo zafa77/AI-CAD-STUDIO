@@ -40,7 +40,7 @@ function selectBody(i){
 function chooseTool(mode){if(busy||dragging)return;toolMode=mode;for(const [id,m] of [['selectTool','select'],['moveTool','translate'],['rotateTool','rotate']])$(id).setAttribute('aria-pressed',String(m===mode));if(mode!=='select')view.gizmo.setMode(mode);selectBody(selection)}
 function setupManipulation(){
  const {scene,camera,renderer,orbit,invalidate}=view;
- const gizmo=new TransformControls(camera,renderer.domElement);view.gizmo=gizmo;gizmo.setSize(1.05);gizmo.setSpace('world');gizmo.setMode('translate');gizmo.setColors?.(0xff515b,0x55df75,0x529bff,0xffdb70);scene.add(gizmo.getHelper());
+ const gizmo=new TransformControls(camera,renderer.domElement);view.gizmo=gizmo;gizmo.setSize(1.45);gizmo.setSpace('world');gizmo.setMode('translate');gizmo.setColors?.(0xff515b,0x55df75,0x529bff,0xffdb70);scene.add(gizmo.getHelper());
  gizmo.addEventListener('change',invalidate);gizmo.addEventListener('objectChange',()=>{selectionUI();invalidate()});
  let startPose=null;
  gizmo.addEventListener('dragging-changed',e=>{
@@ -51,7 +51,7 @@ function setupManipulation(){
  const canvas=renderer.domElement,ray=new THREE.Raycaster();
  canvas.addEventListener('pointerdown',e=>{if(e.button!==0||busy||dirty||gizmo.dragging||gizmo.axis)return;down=[e.clientX,e.clientY]});
  canvas.addEventListener('pointerup',e=>{const d=down;down=null;if(!d||busy||dragging||dirty||Math.hypot(e.clientX-d[0],e.clientY-d[1])>5)return;const b=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1),camera);const hit=ray.intersectObjects(view.parts.map(g=>g.children[0]),false)[0];selectBody(hit?view.parts.indexOf(hit.object.parent):-1)});
- canvas.addEventListener('pointercancel',()=>{down=null;if(dragging)gizmo.reset()});
+ canvas.addEventListener('pointercancel',()=>{down=null;if(dragging){gizmo.reset();gizmo.pointerUp?.(null)}});
  $('selectTool').onclick=()=>chooseTool('select');$('moveTool').onclick=()=>chooseTool('translate');$('rotateTool').onclick=()=>chooseTool('rotate');
  $('snapTool').onclick=()=>{const enabled=$('snapTool').getAttribute('aria-pressed')!=='true';$('snapTool').setAttribute('aria-pressed',String(enabled));gizmo.setTranslationSnap(enabled?1:null);gizmo.setRotationSnap(enabled?Math.PI/12:null)};
  $('bodySelect').onchange=()=>selectBody(Number($('bodySelect').value));

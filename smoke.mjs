@@ -76,7 +76,22 @@ try{
  await page.locator('#undo').click();await wait();assert.ok(Math.abs((await page.evaluate(()=>window.__cadAudit.pose()))[1].offset[0]-pos[1].offset[0])<.001);
  await page.locator('#redo').click();await wait();assert.ok(Math.abs((await page.evaluate(()=>window.__cadAudit.pose()))[1].offset[0]-moved[1].offset[0])<.001);
  await page.locator('#projectFile').setInputFiles('audit-artifacts/placed.json');await wait();assert.equal(await page.locator('#pieceColor').inputValue(),'#ff3355');
- console.log('Placement audit: individual selection, color, numeric rotation, pointer drag, undo/redo, save/reopen, real CAD exports.');
+
+ // Rotate by actually dragging a colored rotation ring, not only entering an angle.
+ await page.locator('#fit').click();await page.locator('#rotateTool').click();
+ const ringCenter=await page.evaluate(()=>window.__cadAudit.screen(1));let ring=null;
+ const beforeRot=(await page.evaluate(()=>window.__cadAudit.pose()))[1];
+ for(let rad=24;rad<=94&&!ring;rad+=5)for(let angle=0;angle<360;angle+=15){
+  const ang=angle*Math.PI/180,q=[ringCenter[0]+Math.cos(ang)*rad,ringCenter[1]+Math.sin(ang)*rad];await page.mouse.move(...q);
+  if(['X','Y','Z'].includes(await page.evaluate(()=>window.__cadAudit.axis()))){ring={q,ang};break}
+ }
+ assert.ok(ring,'Colored rotation ring not pickable');await page.mouse.down();await page.mouse.move(ring.q[0]-Math.sin(ring.ang)*36,ring.q[1]+Math.cos(ring.ang)*36,{steps:10});await page.mouse.up();await wait();
+ const afterRot=(await page.evaluate(()=>window.__cadAudit.pose()))[1];
+ const dot=Math.abs(beforeRot.rotation.reduce((s,x,i)=>s+x*afterRot.rotation[i],0));assert.ok(dot<.99999,'Rotation ring drag did not rotate body');
+ const ringCenterAfter=await page.evaluate(()=>window.__cadAudit.screen(1));assert.ok(Math.hypot(ringCenterAfter[0]-ringCenter[0],ringCenterAfter[1]-ringCenter[1])<.1,'Rotation must keep center fixed');
+ await page.screenshot({path:'audit-artifacts/rotated-by-drag.png'});
+ const rotD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const rotFile=await rotD;await rotFile.saveAs('audit-artifacts/rotated-by-drag.step');
+ console.log('Placement audit: selection, color, numeric rotation, actual translation AND rotation pointer drags, undo/redo, save/reopen, CAD exports.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));
