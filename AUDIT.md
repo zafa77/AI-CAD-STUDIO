@@ -74,3 +74,6 @@ Adaptive multi-threshold contour tracing, bounded pre-flood gap repair, agreemen
 
 ## v0.9.10 candidate
 Analytic arc fit calibrated on 100,000 synthetic labelled curve segments, independently evaluated on 20,000 segments. Not full drawing-level ML training. Browser audit checks actual STEP circular outer curves on a capsule without holes. External public datasets reviewed only. Exact dimensions, tangent constraints and arbitrary 3D reconstruction remain out of scope.
+
+## v0.9.11 candidate
+Rotated capsule fitting and manual opening recovery. Browser gate includes actual clicking and CAD rebuild. Synthetic reference geometry is not neural training.

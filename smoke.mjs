@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.10/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.11/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -167,6 +167,11 @@ try{
  await page.locator('#drawingBuild').click();await wait();assert.equal(await page.locator('#drawing-dim-curved').isChecked(),true);await page.screenshot({path:'audit-artifacts/analytic-capsule.png'});
  const curveD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const curveFile=await curveD;await curveFile.saveAs('audit-artifacts/analytic-capsule.step');assert.match(await readFile(await curveFile.path(),'utf8'),/CIRCLE\s*\(/);
  console.log('Analytic curve audit: '+curveSummary+' STEP contains actual CIRCLE entities in outer profile without holes.');
+ // Manually recover an opening missing from the source image, then build.
+ await page.locator('#drawingAddCircle').evaluate(el=>el.closest('details').open=true);
+ await page.locator('#drawingAddCircle').click();const rect=await page.locator('#drawingOverlay').boundingBox();await page.locator('#drawingOverlay').click({position:{x:rect.width*.5,y:rect.height*.5}});await page.locator('#drawingOverlay').click({position:{x:rect.width*.55,y:rect.height*.5}});
+ assert.equal(await page.locator('#traceHoles input').count(),1);await page.locator('#drawingBuild').click();await wait();assert.ok(await page.locator('#drawing-hole-0-w').count());await page.screenshot({path:'audit-artifacts/manual-hole-recovery.png'});
+ console.log('Precision drawing audit: manual circular opening recovered through two actual clicks, CAD rebuild passed.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));

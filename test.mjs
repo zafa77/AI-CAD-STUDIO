@@ -1,6 +1,7 @@
+import {fitSlot,slotPoints,fitProfile} from './profile-primitives-0911.mjs';
 import {fitCurvePath,fitFullCircle,sampleCurve} from './curve-fit-0910.mjs';
-import {traceDrawing} from './drawing-geometry-0910.mjs';
-import {createDrawing,compileDrawing,calibrationWidth,parseDimensions} from './drawing-model-0910.mjs';
+import {traceDrawing} from './drawing-geometry-0911.mjs';
+import {createDrawing,compileDrawing,calibrationWidth,parseDimensions} from './drawing-model-0911.mjs';
 import {flatSchema,decodeFlatPlan,decodeFlatCompletion} from './flat-plan-097.mjs';
 import {evaluateCandidate,rankCandidates,overallDimensions} from './ensemble-097.mjs';
 import {textSchema,decodeTextPlan,decodeTextCompletion,externalBrief} from './text-plan-096.mjs';
@@ -172,4 +173,8 @@ check("circle fitted to mathematical center and radius",()=>{const p=Array.from(
 check("square is not a circle",()=>fitFullCircle([[0,0],[10,0],[10,10],[0,10]])===null);
 check("trace persists arc reconstruction preference",()=>compileDrawing(createDrawing(traced)).drawing.curved===true);
 check("legacy traces preserve polygon option",()=>{const d=createDrawing(traced);delete d.curved;return compileDrawing(d).drawing.curved===false});
+check("rotated tangent slot recognized",()=>{const p=slotPoints([20,30],80,18,.73),s=fitSlot(p,.7);return s&&Math.abs(s.length-80)<1&&Math.abs(s.width-18)<1&&fitProfile(p,.7).arcs===2});
+check("ellipse not classified as tangent slot",()=>fitSlot(Array.from({length:64},(_,i)=>[40*Math.cos(i*Math.PI/32),12*Math.sin(i*Math.PI/32)]),.5)===null);
+check("raster slot has linked parameters",()=>createDrawing(traced).holes.some(h=>h.kind==='slot'));
+check("invalid slot aspect rejected",()=>{const d=createDrawing(traced),h=d.holes.find(h=>h.kind==='slot');if(!h)return false;h.width=h.height;return reject(()=>compileDrawing(d))});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
