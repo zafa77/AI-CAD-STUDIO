@@ -1,4 +1,4 @@
-import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent} from './spec-073.mjs';
+import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-074.mjs';
 const checks=[];
 function check(name,fn){try{if(!fn())throw Error("assertion failed");checks.push([name,true])}catch(e){checks.push([name,false,String(e)])}}
 for(const type of Object.keys(schema))check("defaults "+type,()=>validate(defaults(type)).type===type);
@@ -47,4 +47,17 @@ check("unknown new request has no edit context",()=>!classifyIntent("vreau un av
 check("unit ambiguity blocked",()=>parseLocal("cub cu latura 5 cm").blocked);
 check("cone explicit rejected as cube",()=>{try{validateIntent("vreau un con",defaults("cube"));return false}catch{return true}});
 check("missing cut rejected",()=>{try{validateIntent("cub cu gaura",defaults("cube"));return false}catch{return true}});
+
+check("exact screenshot two cubes",()=>{const r=parseLocal("vreau doua cuburi",defaults("cube"));return r.spec.ops.length===2&&r.spec.ops.every(o=>o.shape==="cube"&&o.params.side===50)&&r.spec.ops[1].op==="body"});
+check("Romanian diacritics and explicit edge",()=>{const r=parseLocal("vreau două cuburi cu latura de 30 mm");return r.spec.ops.every(o=>o.params.side===30)&&r.spec.ops[1].x-r.spec.ops[0].x===40});
+check("three spheres",()=>parseLocal("trei sfere cu diametrul de 20 mm").spec.ops.length===3);
+check("English repeated cones",()=>parseLocal("two cones diameter 25 height 40").spec.ops.length===2);
+check("explicit gap",()=>{const p=parseLocal("2 cuburi latura 20 mm distanta 5 mm").spec.ops;return p[1].x-p[0].x===25});
+check("plural without quantity requests clarification",()=>parseLocal("vreau cuburi").blocked);
+check("unsupported count",()=>parseLocal("20 cuburi").blocked);
+check("wrong count rejected",()=>{try{validateIntent("vreau doua cuburi",defaults("cube"));return false}catch{return true}});
+check("correct count accepted",()=>validateIntent("vreau doua cuburi",parseLocal("vreau doua cuburi").spec).ops.length===2);
+check("independent positions differ",()=>parseLocal("4 cuburi").spec.ops.map(o=>o.x).join(",")==="-90,-30,30,90");
+check("unsupported different sizes",()=>!!parseLocal("doua cuburi diferite").question);
+check("negative gap rejected",()=>parseLocal("doua cuburi distanta -5").blocked);
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
