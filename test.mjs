@@ -1,3 +1,5 @@
+import {traceDrawing} from './drawing-geometry-098.mjs';
+import {createDrawing,compileDrawing,calibrationWidth,parseDimensions} from './drawing-model-098.mjs';
 import {flatSchema,decodeFlatPlan,decodeFlatCompletion} from './flat-plan-097.mjs';
 import {evaluateCandidate,rankCandidates,overallDimensions} from './ensemble-097.mjs';
 import {textSchema,decodeTextPlan,decodeTextCompletion,externalBrief} from './text-plan-096.mjs';
@@ -148,4 +150,13 @@ check("explicit overall dimensions",()=>overallDimensions("gabarit 300 x 300 x 2
 check("wrong measured dimensions rejected",()=>reject(()=>evaluateCandidate("overall 300x300x20 mm",{bounds:[30,30,20],volume:100,topology:"passed"})));
 check("candidate with unknown semantics not overclaimed",()=>evaluateCandidate("gripper",{bounds:[40,30,20],volume:100,topology:"unavailable"}).checked.includes("not certified"));
 check("candidate ranking deterministic",()=>rankCandidates([{evaluation:{score:0},order:0},{evaluation:{score:10},order:1}])[0].order===1);
+const rasterW=240,rasterH=180,raster=new Uint8Array(rasterW*rasterH).fill(255);
+for(let y=0;y<rasterH;y++)for(let x=0;x<rasterW;x++){const border=(x>=25&&x<=215&&y>=25&&y<=155&&(x<28||x>212||y<28||y>152));const circle=Math.abs(Math.hypot(x-70,y-90)-20)<1.4;const ring=Math.abs(Math.hypot(x-70,y-90)-28)<1.4;const slot=Math.abs(Math.hypot(Math.max(0,Math.abs(x-156)-22),y-90)-14)<1.4;if(border||circle||ring||slot)raster[y*rasterW+x]=0;}
+const traced=traceDrawing(raster,rasterW,rasterH);
+check("raster tracing finds two openings, not concentric annulus",()=>traced.holes.length===2);
+check("circle detected and preserved",()=>traced.holes.some(h=>h.circle));
+check("trace yields CAD plan with cuts",()=>{const p=compileDrawing(createDrawing(traced));return p.steps.filter(s=>s.op==='cut').length===2&&p.steps.some(s=>s.op==='cylinder')});
+check("empty raster rejected",()=>reject(()=>traceDrawing(new Uint8Array(64*64).fill(255),64,64)));
+check("two point inch calibration",()=>Math.abs(calibrationWidth(traced,[0,0],[100,0],2,'in')-traced.box.w*.508)<1e-8);
+check("OCR technical label parser",()=>{const d=parseDimensions("2x R.625 Ø1.125 40° 5.804");return d.some(x=>x.kind==='radius'&&x.count===2&&x.value===.625)&&d.some(x=>x.kind==='diameter'&&x.value===1.125)&&d.some(x=>x.kind==='angle'&&x.value===40)});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.7/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.8/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -147,6 +147,14 @@ try{
  assert.match(await page.locator('#message').textContent(),/audit-strong/);assert.equal(await page.locator('#candidateSelect option').count(),1);await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/steering-wheel-ensemble.png'});
  const wheelD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const wheelFile=await wheelD;await wheelFile.saveAs('audit-artifacts/steering-wheel-ensemble.step');
  console.log('Ensemble regression: wrong measured size and malformed vector rejected, valid multi-operation steering wheel selected and STEP exported. Mock neural outputs only.');
+ // Actual browser raster upload, tracing, hole review, dimensions, CAD and STEP.
+ const drawingPng=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=480;c.height=360;const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,480,360);g.strokeStyle='black';g.lineWidth=4;g.strokeRect(50,50,380,260);g.beginPath();g.arc(140,180,40,0,2*Math.PI);g.stroke();g.beginPath();g.arc(140,180,56,0,2*Math.PI);g.stroke();g.beginPath();g.moveTo(270,152);g.lineTo(354,152);g.arc(354,180,28,-Math.PI/2,Math.PI/2);g.lineTo(270,208);g.arc(270,180,28,Math.PI/2,Math.PI*1.5);g.closePath();g.stroke();g.strokeStyle='#c8c8c8';g.lineWidth=1;g.beginPath();g.moveTo(20,180);g.lineTo(460,180);g.stroke();g.fillStyle='black';g.font='12px sans-serif';g.fillText('Ø40',100,24);return c.toDataURL('image/png').split(',')[1]});
+ await page.locator('#imageMode').click();await page.locator('#prompt').fill('');await page.locator('#image').setInputFiles({name:'synthetic-drawing.png',mimeType:'image/png',buffer:Buffer.from(drawingPng,'base64')});await page.locator('#preview').waitFor({state:'visible'});await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#drawingTraceStatus').textContent.includes('2 candidate openings'),null,{timeout:30000});
+ assert.equal(await page.locator('#traceHoles input').count(),2);await page.locator('#drawingWidth').fill('150');await page.locator('#drawingThickness').fill('8');await page.locator('#drawingBuild').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Traced drawing');await wait();
+ assert.match(await page.locator('#stats').textContent(),/150\.00 × .* × 8\.00 mm/);await page.locator('#drawing-dim-thickness').fill('12');await page.locator('#apply').click();await wait();assert.match(await page.locator('#stats').textContent(),/150\.00 × .* × 12\.00 mm/);
+ await page.screenshot({path:'audit-artifacts/drawing-traced-solid.png'});
+ const drawnD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const drawn=await drawnD;await drawn.saveAs('audit-artifacts/drawing-traced.step');assert.ok((await readFile(await drawn.path(),'utf8')).includes('ISO-10303-21'));
+ console.log('Drawing audit: uploaded real raster, automatic outer and two openings, no text prompt, real CAD build, linked thickness edit and STEP export.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));
