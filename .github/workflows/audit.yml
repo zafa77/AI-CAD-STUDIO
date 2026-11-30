@@ -14,7 +14,7 @@ jobs:
         with:
           node-version: '22'
       - run: node test.mjs
-      - run: node --check app-095.mjs && node --check kernel-095.mjs && node --check placement-091.mjs && node --check delete-094.mjs && node --check dimensions-095.mjs && node --check ai-local-090.mjs && node --check ai-worker-090.mjs && node --check program-090.mjs && node --check agent-095.mjs && node --check ai-worker-095.mjs && node --check compact-095.mjs && node --check concept-092.mjs && node --check profiles-095.mjs && node --check spec-095.mjs
+      - run: node --check app-096.mjs && node --check kernel-096.mjs && node --check placement-091.mjs && node --check delete-094.mjs && node --check dimensions-095.mjs && node --check ai-local-090.mjs && node --check ai-worker-090.mjs && node --check program-090.mjs && node --check agent-096.mjs && node --check ai-worker-096.mjs && node --check compact-095.mjs && node --check text-plan-096.mjs && node --check ai/gemini-worker.mjs && node --check concept-092.mjs && node --check profiles-095.mjs && node --check spec-095.mjs
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
       - run: node smoke.mjs

@@ -59,3 +59,6 @@ Added deletion of selected body or full solid, true empty workspace with kernel 
 
 ## v0.9.5 candidate
 130/130 deterministic tests passed. Demo-first text flow, default missing supported dimensions, automatic AI for unknown objects, bounded retry of clarification, linked dimensions and collapsed JSON. Browser audit required; live LLM unverified.
+
+## v0.9.6 candidate
+Text-only schema forbids clarification and requires nonempty CAD steps. External AI import is an explicit fallback (not local inference); new helmet and spool plans test unseen geometries without new templates. Live neural inference and cloud not verified. Browser audit required.

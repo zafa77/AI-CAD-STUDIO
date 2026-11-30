@@ -46,3 +46,6 @@ Select a body and press Delete or use the Delete toolbar button. Undo/redo resto
 
 ## v0.9.5
 Demo-first text generation. Bare prism defaults to equilateral triangular base, side 30 mm, height 50 mm. Missing supported template dimensions use declared defaults. Automatic AI for complex prompts (may download model); retry clarification instead of requiring dimensions, fail honestly if no valid result. Linked profile and tube dimensions; named operation fields and editable profile points, JSON under Advanced. Image review unchanged.
+
+## v0.9.6
+Text-only structured CAD contract removes the question field. Optional Import AI plan accepts JSON from an external AI, validates CAD operations and builds actual geometry locally. No executable code accepted, no API key required for manual import. Local model remains experimental; configured cloud service needs provider credentials, quota and compliance with service terms. No new shape-specific templates.

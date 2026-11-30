@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.5/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.6/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -133,6 +133,13 @@ try{
  const prismD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const prism=await prismD;await prism.saveAs('audit-artifacts/prism-edited.step');
  await page.locator('#prompt').fill('fa un romb');await page.locator('#generate').click();await wait();await page.locator('#dim-d1').fill('90');await page.locator('#dim-d2').fill('30');await page.locator('#dim-height').fill('7');await page.locator('#apply').click();await wait();assert.match(await page.locator('#stats').textContent(),/90\.00 × 30\.00 × 7\.00 mm/);
  console.log('Demo-first audit: automatic prism, linked numerical side/height, rhombus diagonals, real STEP export, JSON hidden.');
+ // Novel designs not in the fast router; these plans were authored by an external AI, not local inference.
+ await page.locator('#prompt').fill('fa o casca');await page.locator('#externalPlan').click();await page.locator('#externalJSON').fill("{\"s\":[{\"o\":\"sphere\",\"a\":[100],\"r\":[],\"p\":[]},{\"o\":\"sphere\",\"a\":[90],\"r\":[],\"p\":[]},{\"o\":\"cut\",\"a\":[],\"r\":[1,2],\"p\":[]},{\"o\":\"box\",\"a\":[120,120,60],\"r\":[],\"p\":[]},{\"o\":\"translate\",\"a\":[0,0,-60],\"r\":[4],\"p\":[]},{\"o\":\"cut\",\"a\":[],\"r\":[3,5],\"p\":[]}],\"n\":\"Simplified hollow helmet demonstration: outside diameter 100 mm, wall 5 mm, open bottom. Not certified protective equipment.\"}");await page.locator('#buildExternal').click();await page.waitForFunction(()=>document.querySelector('#aiStatus').textContent.startsWith('Imported AI plan'));await wait();assert.match(await page.locator('#stats').textContent(),/100\.00 × 100\.00 × 50\.00 mm|99\.\d+ × 99\.\d+ × 50\.00 mm/);
+ await page.locator('#selectTool').click();await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/novel-helmet.png'});
+ const helmetD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const helmetFile=await helmetD;await helmetFile.saveAs('audit-artifacts/novel-helmet.step');
+ await page.locator('#prompt').fill('Generate a spool');await page.locator('#externalPlan').click();await page.locator('#externalJSON').fill("{\"s\":[{\"o\":\"revolve\",\"a\":[],\"r\":[],\"p\":[[6,0],[30,0],[30,6],[15,6],[15,34],[30,34],[30,40],[6,40]]}],\"n\":\"Spool: 60 mm flanges, 30 mm core, 40 mm length, 12 mm axial hole.\"}");await page.locator('#buildExternal').click();await page.waitForFunction(()=>!document.querySelector('#externalDialog').open);await wait();
+ assert.match(await page.locator('#stats').textContent(),/60\.00 × 60\.00 × 40\.00 mm|59\.\d+ × 59\.\d+ × 40\.00 mm/);await page.screenshot({path:'audit-artifacts/novel-spool.png'});
+ console.log('Novel plan import audit: helmet and spool, actual browser solids, external AI plans not local inference.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));

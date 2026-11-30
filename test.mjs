@@ -1,3 +1,4 @@
+import {textSchema,decodeTextPlan,decodeTextCompletion,externalBrief} from './text-plan-096.mjs';
 import {specialFields,editSpecial} from './dimensions-095.mjs';
 import {removeSelected,projectSpec} from './delete-094.mjs';
 import {planarRequest,profileTitle,meaningfulQuestion} from './profiles-095.mjs';
@@ -129,4 +130,11 @@ check("prism dimensions editable",()=>{const p=parseLocal("fa o prisma").spec,q=
 check("rhombus diagonals linked",()=>{const p=editSpecial(parseLocal("fa un romb").spec,{d1:90,d2:30,height:7});return p.steps[0].points[0][0]===45&&p.steps[0].points[1][1]===15});
 check("tube bore remains through",()=>editSpecial(parseLocal("tub").spec,{outer:70,inner:50,height:80}).steps[1].args[1]===82);
 check("invalid linked dimensions rejected",()=>reject(()=>editSpecial(parseLocal("tub").spec,{outer:20,inner:30,height:40})));
+check("text schema does not allow question",()=>!Object.hasOwn(textSchema.properties,'q')&&textSchema.properties.s.minItems===1);
+check("empty text plan rejected",()=>reject(()=>decodeTextPlan('{"s":[],"n":""}')));
+check("question only rejected",()=>reject(()=>decodeTextPlan('{"q":"What dimensions?","s":[],"n":""}')));
+check("novel helmet imported",()=>decodeTextPlan("{\"s\":[{\"o\":\"sphere\",\"a\":[100],\"r\":[],\"p\":[]},{\"o\":\"sphere\",\"a\":[90],\"r\":[],\"p\":[]},{\"o\":\"cut\",\"a\":[],\"r\":[1,2],\"p\":[]},{\"o\":\"box\",\"a\":[120,120,60],\"r\":[],\"p\":[]},{\"o\":\"translate\",\"a\":[0,0,-60],\"r\":[4],\"p\":[]},{\"o\":\"cut\",\"a\":[],\"r\":[3,5],\"p\":[]}],\"n\":\"Simplified hollow helmet demonstration: outside diameter 100 mm, wall 5 mm, open bottom. Not certified protective equipment.\"}").spec.steps.length===6);
+check("novel spool imported",()=>decodeTextPlan("{\"s\":[{\"o\":\"revolve\",\"a\":[],\"r\":[],\"p\":[[6,0],[30,0],[30,6],[15,6],[15,34],[30,34],[30,40],[6,40]]}],\"n\":\"Spool: 60 mm flanges, 30 mm core, 40 mm length, 12 mm axial hole.\"}").spec.steps[0].op==='revolve');
+check("truncated text plan rejected",()=>reject(()=>decodeTextCompletion({finish_reason:'length',message:{content:'{}'}})));
+check("external prompt preserves request",()=>externalBrief('fa o casca').endsWith('fa o casca'));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

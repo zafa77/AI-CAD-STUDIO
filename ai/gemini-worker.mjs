@@ -1,3 +1,4 @@
+import {textGuide,textSchema,decodeTextPlan} from '../text-plan-096.mjs';
 import {programGuide,parseProgramOutput} from '../program-090.mjs';
 // Optional server-side Gemini adapter. No secrets in the public frontend.
 // Deploy only to a free-tier project with no paid billing enabled.
@@ -14,12 +15,12 @@ export default {async fetch(request,env){
  try{
   const raw=await request.text();if(raw.length>7500000)return reply({error:'Too large'},413);
   const p=JSON.parse(raw);if(typeof p.prompt!=='string'||p.prompt.length>4000)return reply({error:'Invalid prompt'},400);
-  const parts=[{text:p.image?'Observe geometry and transcribe clearly legible dimensions only. No guessed dimensions. Return a JSON object with observation string.':programGuide+'\nBrief: '+p.prompt+'\nExisting model: '+JSON.stringify(p.current??null).slice(0,8000)+'\nImage observation: '+String(p.confirmDescription??'').slice(0,4000)+'\nCorrection: '+String(p.repair??'').slice(0,1200)}];
+  const parts=[{text:p.image?'Observe geometry and transcribe clearly legible dimensions only. No guessed dimensions. Return a JSON object with observation string.':(p.demo?textGuide:programGuide)+'\nBrief: '+p.prompt+'\nExisting model: '+JSON.stringify(p.current??null).slice(0,8000)+'\nImage observation: '+String(p.confirmDescription??'').slice(0,4000)+'\nCorrection: '+String(p.repair??'').slice(0,1200)}];
   if(p.image){const m=String(p.image).match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);if(!m)return reply({error:'Invalid image'},400);parts.push({inline_data:{mime_type:m[1],data:m[2]}})}
-  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(env.GEMINI_MODEL)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts}],generationConfig:{temperature:0.1,responseMimeType:'application/json',maxOutputTokens:1800}}),signal:AbortSignal.timeout(45000)});
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(env.GEMINI_MODEL)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':env.GEMINI_API_KEY},body:JSON.stringify({contents:[{parts}],generationConfig:{temperature:0.1,responseMimeType:'application/json',maxOutputTokens:p.demo?3500:1800,...(p.demo&&!p.image?{responseJsonSchema:textSchema}:{})}}),signal:AbortSignal.timeout(45000)});
   if(!r.ok)return reply({error:'Provider rejected request'},r.status===429?429:502);
   const j=await r.json();const output=j.candidates?.[0]?.content?.parts?.filter(x=>!x.thought).map(x=>x.text||'').join('')||'';
   if(p.image){const o=JSON.parse(output);if(typeof o.observation!=='string')throw Error('Invalid observation');return reply({observation:o.observation.slice(0,4000),model:env.GEMINI_MODEL})}
-  return reply({...parseProgramOutput(output),model:env.GEMINI_MODEL});
+  if(j.candidates?.[0]?.finishReason==='MAX_TOKENS')return reply({error:'Provider output truncated'},422);return reply({...(p.demo?decodeTextPlan(output):parseProgramOutput(output)),model:env.GEMINI_MODEL});
  }catch(e){return reply({error:'Cloud request or CAD validation failed'},400)}
 }};
