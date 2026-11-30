@@ -43,3 +43,6 @@ Direct display of text AI results after CAD preflight, with image proposal revie
 
 ## v0.9.4
 Select a body and press Delete or use the Delete toolbar button. Undo/redo restore deleted objects; empty project supported. Fused/program geometry deletes as one solid. No Delete shortcuts while typing in fields.
+
+## v0.9.5
+Demo-first text generation. Bare prism defaults to equilateral triangular base, side 30 mm, height 50 mm. Missing supported template dimensions use declared defaults. Automatic AI for complex prompts (may download model); retry clarification instead of requiring dimensions, fail honestly if no valid result. Linked profile and tube dimensions; named operation fields and editable profile points, JSON under Advanced. Image review unchanged.

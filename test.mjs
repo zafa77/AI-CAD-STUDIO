@@ -1,11 +1,12 @@
+import {specialFields,editSpecial} from './dimensions-095.mjs';
 import {removeSelected,projectSpec} from './delete-094.mjs';
-import {planarRequest,profileTitle,meaningfulQuestion} from './profiles-093.mjs';
+import {planarRequest,profileTitle,meaningfulQuestion} from './profiles-095.mjs';
 import {geometricCar,conceptualRequest} from './concept-092.mjs';
-import {decodeCompletion,completionBudget} from './compact-093.mjs';
+import {decodeCompletion,completionBudget} from './compact-095.mjs';
 import {validatePlaced,defaultPose,poses,cleanPose,transformPoint,axisAngle} from './placement-091.mjs';
 import {examples,validateProgram,step,checkProgramIntent,parseProgramOutput} from './program-090.mjs';
 const reject=fn=>{try{fn();return false}catch{return true}};
-import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-093.mjs';
+import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-095.mjs';
 const checks=[];
 function check(name,fn){try{if(!fn())throw Error("assertion failed");checks.push([name,true])}catch(e){checks.push([name,false,String(e)])}}
 for(const type of Object.keys(schema))check("defaults "+type,()=>validate(defaults(type)).type===type);
@@ -13,7 +14,7 @@ check("bad bore",()=>{try{validate({type:"washer",params:{diameter:10,bore:12,he
 check("unknown parameter",()=>{try{validate({type:"block",params:{length:2,width:2,height:2,evil:1}});return false}catch{return true}});
 check("gear points",()=>gearPoints(defaults("gear").params).every(p=>p.every(Number.isFinite)));
 check("Romanian prompt",()=>parseLocal("roata dintata 24 dinti modul 2 unghi de presiune 20 grosime 12 alezaj 10").spec.params.bore===10);
-check("missing params",()=>!!parseLocal("gear 24 teeth").question);
+check("missing gear params use defaults",()=>parseLocal("gear 24 teeth").spec.params.module===2);
 check("edit",()=>parseLocal("grosime la 20",defaults("gear")).spec.params.height===20);
 check("flange overlaps",()=>{try{validate({type:"flange",params:{...defaults("flange").params,pcd:87}});return false}catch{return true}});
 check("gear diameter",()=>parseLocal("gear 24 teeth outer diameter 52 pressure angle 20 thickness 12 bore 10").spec.params.module===2);
@@ -86,11 +87,11 @@ check("known cube cannot be replaced by program",()=>reject(()=>validateIntent('
 
 check("bare gear screenshot route",()=>parseLocal("roata dintata",{type:"program",params:{}}).spec.type==="gear");
 check("bare Romanian gear diacritics",()=>parseLocal("vreau o roată dințată").spec.params.teeth===24);
-check("partial gear clarification not AI",()=>parseLocal("gear 24 teeth").blocked===true);
+check("partial gear no AI",()=>parseLocal("gear 24 teeth").route==="fast");
 check("bare flange no AI",()=>parseLocal("flansa").spec.type==="flange");
 check("tube generic plan",()=>{const r=parseLocal("tub diametru exterior 50 diametru interior 30 lungime 60");return r.route==="smart"&&r.spec.steps[1].args[0]===30});
 check("tube invalid bore rejected",()=>parseLocal("tub diametru exterior 50 diametru interior 60 lungime 60").blocked===true);
-check("tube missing dimensions",()=>parseLocal("vreau un tub").blocked===true);
+check("tube missing dimensions use demo",()=>parseLocal("vreau un tub").spec.steps[0].args.join(",")==="50,60");
 check("expanded nested patterns rejected",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','cube',[10]),step('s2','linearPattern',[12,20,0,0],['s1']),step('s3','linearPattern',[12,0,20,0],['s2'])],result:'s3'})));
 check("old projects remain valid",()=>!validatePlaced(defaults('cube')).placements);
 check("pose persists",()=>validatePlaced({...defaults('cube'),placements:[{...defaultPose(),offset:[20,-5,2],color:'#ff3355'}]}).placements[0].offset[0]===20);
@@ -123,4 +124,9 @@ check("delete sole model",()=>removeSelected(defaults('cube'),0)===null);
 check("delete one independent body",()=>{const r=removeSelected(parseLocal('doua cuburi').spec,0);return r.ops.length===1&&r.ops[0].op==='base'&&r.ops[0].x===30&&r.placements.length===1});
 check("empty project roundtrip",()=>projectSpec(null)===null);
 check("no selection rejected",()=>reject(()=>removeSelected(defaults('cube'),-1)));
+check("reported prism generates without AI",()=>{const r=parseLocal("fa o prisma");return r.spec.steps[0].points.length===3&&r.spec.steps[0].args[0]===50});
+check("prism dimensions editable",()=>{const p=parseLocal("fa o prisma").spec,q=editSpecial(p,{side:60,height:80});return Math.abs(specialFields(q).fields[0][2]-60)<1e-6&&q.steps[0].args[0]===80});
+check("rhombus diagonals linked",()=>{const p=editSpecial(parseLocal("fa un romb").spec,{d1:90,d2:30,height:7});return p.steps[0].points[0][0]===45&&p.steps[0].points[1][1]===15});
+check("tube bore remains through",()=>editSpecial(parseLocal("tub").spec,{outer:70,inner:50,height:80}).steps[1].args[1]===82);
+check("invalid linked dimensions rejected",()=>reject(()=>editSpecial(parseLocal("tub").spec,{outer:20,inner:30,height:40})));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
