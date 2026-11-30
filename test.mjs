@@ -1,4 +1,6 @@
-import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-074.mjs';
+import {examples,validateProgram,step,checkProgramIntent,parseProgramOutput} from './program-080.mjs';
+const reject=fn=>{try{fn();return false}catch{return true}};
+import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-080.mjs';
 const checks=[];
 function check(name,fn){try{if(!fn())throw Error("assertion failed");checks.push([name,true])}catch(e){checks.push([name,false,String(e)])}}
 for(const type of Object.keys(schema))check("defaults "+type,()=>validate(defaults(type)).type===type);
@@ -60,4 +62,20 @@ check("correct count accepted",()=>validateIntent("vreau doua cuburi",parseLocal
 check("independent positions differ",()=>parseLocal("4 cuburi").spec.ops.map(o=>o.x).join(",")==="-90,-30,30,90");
 check("unsupported different sizes",()=>!!parseLocal("doua cuburi diferite").question);
 check("negative gap rejected",()=>parseLocal("doua cuburi distanta -5").blocked);
+
+for(const [name,e] of Object.entries(examples))check("valid program "+name,()=>validateProgram(e.spec).steps.length>0);
+check("arbitrary sketch",()=>validateProgram({type:'program',steps:[step('s1','extrude',[12],[],[[0,0],[20,0],[20,10],[5,18],[0,10]])],result:'s1'}).steps.length===1);
+check("invalid self intersection",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','extrude',[10],[],[[0,0],[10,10],[0,10],[10,0]])],result:'s1'})));
+check("invalid reference",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','cut',[],['s2','s3'])],result:'s1'})));
+check("invalid operation",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','eval')],result:'s1'})));
+check("unused operation",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','cube',[10]),step('s2','cube',[20])],result:'s2'})));
+check("negative extrusion rejected",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','extrude',[-10],[],[[0,0],[10,0],[10,10]])],result:'s1'})));
+check("invalid loft ordering",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','loft',[],[],[[20,30,0,0],[15,0,0,0]])],result:'s1'})));
+check("invalid rotation axis",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','cube',[10]),step('s2','rotate',[90,0,0,0,0,0,0],['s1'])],result:'s2'})));
+check("linear pattern",()=>validateProgram({type:'program',steps:[step('s1','cube',[10]),step('s2','linearPattern',[3,20,0,0],['s1'])],result:'s2'}).steps.length===2);
+check("pattern count bounds",()=>reject(()=>validateProgram({type:'program',steps:[step('s1','cube',[10]),step('s2','linearPattern',[100,20,0,0],['s1'])],result:'s2'})));
+check("program JSON output",()=>parseProgramOutput(JSON.stringify({question:'',steps:examples.bracket.spec.steps,result:'s9',notes:'test'})).spec.type==='program');
+check("program clarification",()=>parseProgramOutput('{"question":"Specify thickness","steps":[],"result":"","notes":""}').question==='Specify thickness');
+check("requested fillet cannot be silently omitted",()=>reject(()=>checkProgramIntent('bracket with fillet',examples.bracket.spec)));
+check("known cube cannot be replaced by program",()=>reject(()=>validateIntent('vreau un cub',examples.bracket.spec)));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

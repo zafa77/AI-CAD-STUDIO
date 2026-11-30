@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await page.goto('http://127.0.0.1:'+server.address().port);
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.7\.4/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.8\.0/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -27,6 +27,6 @@ try{
  await page.locator('#prompt').fill('vreau un ou');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Egg / ovoid',null,{timeout:125000});assert.equal(await page.locator('#p-height').inputValue(),'60');
  for(const type of ['frustum','sphere','egg','ellipsoid','custom']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.ok(await page.locator('#loading').isHidden())}
  await page.locator('#f-0-length').fill('100');await page.locator('#apply').click();await wait();assert.match(await page.locator('#stats').textContent(),/100\.00 mm/);
- await page.locator('#imageMode').click();await page.locator('#generate').click();assert.match(await page.locator('#message').textContent(),/Enter a design brief|Attach a reference/);
+ await page.locator('#examples button').first().click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Generative CAD plan',null,{timeout:125000});assert.match(await page.locator('#programEdit').inputValue(),/extrude/);await page.locator('#imageMode').click();await page.locator('#generate').click();assert.match(await page.locator('#message').textContent(),/Enter a design brief|Attach a reference/);
  assert.deepEqual(errors,[]);console.log('Browser smoke: templates, cone, custom boolean features, editable geometry, exports and image mode checks.');
 }finally{await browser?.close();server.close()}

@@ -1,4 +1,4 @@
-# AI CAD Studio — v0.7.4 preview
+# AI CAD Studio — v0.8.0 preview
 Free browser-based parametric CAD research prototype. https://zafa77.github.io/AI-CAD-STUDIO/
 
 ## Local AI — no paid API or account
@@ -25,3 +25,6 @@ Always parse known geometry before neural inference, independent of AI mode. New
 
 ## v0.7.4
 Independent bodies use a CAD compound, not a boolean union. Quantity parser supports Romanian and English repeated primitive names, 1–12 instances, uniform dimensions, default 10 mm gap or explicit gap; editable individual dimensions and translations. More elaborate layouts need a feature proposal and review. Does not implement assembly mating constraints. Browser compound and STEP reimport still require verification.
+
+## v0.8.0 Generative CAD Engine
+New declarative CAD graph (not a template list): arbitrary closed polygon extrusion/revolution, circular-section loft, primitives, translation/rotation, boolean features, all-edge fillet/chamfer, independent compounds and patterns. A constrained JSON response from WebLLM Qwen3 4B or 1.7B produces a plan; up to 3 attempts pass program/intent validation and actual kernel preflight before review. Local WebGPU required; multi-GB weights, no paid API. Older fast parser still handles recognized simple prompts. Reference examples are authored manually for kernel regression, not AI output. Edit program JSON or original parametric starters. Volume/mesh checks and optional topology analyzer; unavailable topology explicitly labeled. Not a complete CAD system: no arbitrary sweep, shell, selective edge operations or general surface modeling yet. AI intent beyond recognized constraints requires human review. Live WebLLM inference and real advanced CAD operations not tested in this environment (CDN DNS unavailable). Docs: https://webllm.mlc.ai/docs/user/api_reference.html and https://replicad.pages.dev/docs/api/

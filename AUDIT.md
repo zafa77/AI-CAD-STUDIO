@@ -32,3 +32,6 @@ Screenshots show user asks for cube and Qwen returns a cone 3 × 4 mm. Added exp
 
 ## v0.7.4 — independent bodies
 Screenshot confirms single cube now built, but plural request failed. Added repeat intent for multiple primitive types with count and spacing, independent body operations and compound generation, per-body editing. 69/69 deterministic assertions passed; mock compound dispatcher produced two separated 50 mm boxes. Syntax checked. Live Replicad compound geometry, individual position edits and STEP import not executed here. Browser regression supplied. No paid API.
+
+## v0.8.0 — generative graph
+88/88 deterministic assertions passed in JS runtime; 4/4 example graph dispatches passed against mocked CAD adapter. Static JS syntax and DOM references passed. Added WebLLM constrained JSON planner and bounded 3-attempt correction loop with non-committing CAD preflight, geometry extents/volume checks and optional BRepCheck analyzer. Reference examples are hand-authored regression inputs. Real Replicad/OCCT advanced operations, topology binding availability, actual WebGPU inference, performance, STEP export/reimport remain unverified: external CDN DNS failed in local container. No paid API. Manual/PR audit trigger retained. Do not treat mock tests as actual solids.
