@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.11/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.12/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -172,6 +172,12 @@ try{
  await page.locator('#drawingAddCircle').click();const rect=await page.locator('#drawingOverlay').boundingBox();await page.locator('#drawingOverlay').click({position:{x:rect.width*.5,y:rect.height*.5}});await page.locator('#drawingOverlay').click({position:{x:rect.width*.55,y:rect.height*.5}});
  assert.equal(await page.locator('#traceHoles input').count(),1);await page.locator('#drawingBuild').click();await wait();assert.ok(await page.locator('#drawing-hole-0-w').count());await page.screenshot({path:'audit-artifacts/manual-hole-recovery.png'});
  console.log('Precision drawing audit: manual circular opening recovered through two actual clicks, CAD rebuild passed.');
+ // Annotated profile: dimension-extension cell and two axis-crossed holes.
+ const annotated=await page.evaluate(async()=>{const {annotationFixture}=await import('/annotation-fixture-0912.mjs');const {gray,w,h}=annotationFixture(),c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d'),d=ctx.createImageData(w,h);for(let i=0;i<gray.length;i++){d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=gray[i];d.data[i*4+3]=255}ctx.putImageData(d,0,0);return c.toDataURL('image/png').split(',')[1]});
+ await page.locator('#image').setInputFiles({name:'annotated-profile.png',mimeType:'image/png',buffer:Buffer.from(annotated,'base64')});await page.locator('#preview').waitFor({state:'visible'});await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#drawingTraceStatus').textContent.includes('2 candidate openings'),null,{timeout:30000});
+ assert.match(await page.locator('#drawingCurveSummary').textContent(),/2 circles/);await page.locator('#drawingBuild').click();await wait();assert.equal(await page.locator('#parameters details').count(),2);await page.screenshot({path:'audit-artifacts/annotation-aware-solid.png'});
+ const annoD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const annoFile=await annoD;await annoFile.saveAs('audit-artifacts/annotation-aware.step');assert.match(await readFile(await annoFile.path(),'utf8'),/CYLINDRICAL_SURFACE/);
+ console.log('Annotation-aware audit: 2 axis-crossed circles reconstructed as two cylindrical holes, external dimension cell excluded in unit check, browser STEP exported.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));
