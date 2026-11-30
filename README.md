@@ -37,3 +37,9 @@ Select a solid by click or body selector; Move (G) uses XYZ arrows, Rotate (R) u
 
 ## v0.9.2
 Compact model output with implicit sequential IDs, explicit completion length/JSON detection and bounded retry token budget. Context 4096, initial 1600 tokens, 2400 on truncation. No partial plan accepted. A deliberately labeled deterministic conceptual car uses a chassis, cabin and four cylinders on the Y axis; exact simple Romanian/English briefs only. Detailed requests remain AI-dependent. Live local inference remains unverified.
+
+## v0.9.3
+Direct display of text AI results after CAD preflight, with image proposal review retained. Old geometry visibly labeled during generation/clarification/failure. Deterministic polygon prisms (including rhombus with diagonal dimensions, regular polygons and trapezoid), explicit demo dimensions for missing values. Text AI prompted to use demo dimensions when appropriate; vague restatements trigger repair. No live LLM validation.
+
+## v0.9.4
+Select a body and press Delete or use the Delete toolbar button. Undo/redo restore deleted objects; empty project supported. Fused/program geometry deletes as one solid. No Delete shortcuts while typing in fields.
