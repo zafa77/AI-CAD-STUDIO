@@ -50,3 +50,6 @@ CI run 46460335343 passed all 104 logical tests and Chromium regression with act
 
 ## v0.9.2 candidate
 114/114 deterministic assertions passed including reported car request, compact decoding, incomplete JSON, output truncation, references and retry budget. Actual browser car construction/export test added. Live LLM output not validated; no claim of general generation reliability.
+
+## v0.9.3 candidate
+121/121 deterministic assertions passed. Browser audit expanded to verify automatic replacement after text AI preflight with mocked provider, reported rhombus request replacing previous gear, STEP export, and labeled clarification. Live AI inference remains experimental.

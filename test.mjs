@@ -1,9 +1,10 @@
+import {planarRequest,profileTitle,meaningfulQuestion} from './profiles-093.mjs';
 import {geometricCar,conceptualRequest} from './concept-092.mjs';
-import {decodeCompletion,completionBudget} from './compact-092.mjs';
+import {decodeCompletion,completionBudget} from './compact-093.mjs';
 import {validatePlaced,defaultPose,poses,cleanPose,transformPoint,axisAngle} from './placement-091.mjs';
 import {examples,validateProgram,step,checkProgramIntent,parseProgramOutput} from './program-090.mjs';
 const reject=fn=>{try{fn();return false}catch{return true}};
-import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-092.mjs';
+import {schema,defaults,validate,gearPoints,parseLocal,ovoidProfile,classifyIntent,validateIntent,repeatIntent} from './spec-093.mjs';
 const checks=[];
 function check(name,fn){try{if(!fn())throw Error("assertion failed");checks.push([name,true])}catch(e){checks.push([name,false,String(e)])}}
 for(const type of Object.keys(schema))check("defaults "+type,()=>validate(defaults(type)).type===type);
@@ -110,4 +111,11 @@ check("unterminated string rejected",()=>reject(()=>decodeCompletion({message:{c
 check("forward references rejected",()=>reject(()=>decodeCompletion(choice({q:'',s:[{o:'translate',a:[1,0,0],r:[2],p:[]}],n:''}))));
 check("compact plan clarification",()=>decodeCompletion(choice({q:'Specify diameter',s:[],n:''})).question==='Specify diameter');
 check("output limit retry budget",()=>completionBudget('CAD_OUTPUT_LIMIT')>completionBudget(''));
+check("exact Romanian rhombus request replaces prior",()=>{const r=parseLocal("fa un romb",defaults('gear'));return r.route==='smart'&&profileTitle(r.spec)==='Rhombus prism'&&r.spec.steps[0].args[0]===10});
+check("explicit diagonals and thickness",()=>{const r=planarRequest("fă-mi un romb cu diagonalele de 80 si 40 mm si grosimea de 5 mm");return r.spec.steps[0].points[0][0]===40&&r.spec.steps[0].points[1][1]===20&&r.spec.steps[0].args[0]===5});
+check("regular polygon requested",()=>planarRequest("fa un hexagon cu latura 20 mm").spec.steps[0].points.length===6);
+check("unknown additional features not silently dropped",()=>planarRequest("fa un romb cu 3 gauri")===null);
+check("unsupported units not silently dropped",()=>planarRequest("fa un romb cu diagonalele 8 si 4 cm")===null);
+check("reject restated request",()=>!meaningfulQuestion("Create a rhombus in CAD with specified dimensions."));
+check("accept specific question",()=>meaningfulQuestion("What is the outer diameter?"));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

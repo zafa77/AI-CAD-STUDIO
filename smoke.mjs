@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.2/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.3/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -51,8 +51,8 @@ try{
  });
  await page.locator('#settings').click();await page.locator('#engineMode').selectOption('cloud');await page.locator('#cloudURL').fill('https://cad-audit.example/api');await page.locator('#cloudToken').fill('test-token');await page.locator('button[value=connect]').click();
  await page.locator('#prompt').fill('Generate a triangular support with a through hole of diameter 8 mm and thickness 8 mm');
- await page.locator('#generate').click();await page.locator('#proposalPanel').waitFor({state:'visible',timeout:125000});
- assert.equal(calls,3);assert.match(await page.locator('#message').textContent(),/CAD preflight passed/);await page.locator('#acceptProposal').click();await wait();
+ await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#message').textContent.startsWith('New model generated and displayed.'),null,{timeout:125000});await wait();
+ assert.equal(calls,3);assert.ok(await page.locator('#proposalPanel').isHidden());assert.ok(await page.locator('#generationState').isHidden());
  assert.match(await page.locator('#stats').textContent(),/80\.00 × 40\.00 × 8\.00 mm/);await page.screenshot({path:'audit-artifacts/repair-preflight.png'});
  const v=await page.locator('#viewport').boundingBox();assert.ok(v.y>=0&&v.y+v.height<=720&&v.height>100,'Viewport clipped');
  // Actual independent body selection, color, exact coordinates, rotation and pointer drag.
@@ -97,6 +97,22 @@ try{
  assert.equal(await page.locator('#partTitle').textContent(),'Generative CAD plan');assert.match(await page.locator('#aiStatus').textContent(),/Smart CAD · no AI download/);assert.match(await page.locator('#stats').textContent(),/120\.00 × 82\.00 × 58\.00 mm/);
  assert.match(await page.locator('#message').textContent(),/Conceptual car, not AI output/);await page.locator('#selectTool').click();await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/geometric-car.png'});
  const carD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const carFile=await carD;await carFile.saveAs('audit-artifacts/geometric-car.step');
+ // Reported scenario: replace old gear, directly display new rhombus, export.
+ await page.locator('[data-type="gear"]').click();await wait();
+ await page.locator('#prompt').fill('fa un romb');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Rhombus prism');await wait();
+ assert.match(await page.locator('#stats').textContent(),/60\.00 × 40\.00 × 10\.00 mm/);assert.match(await page.locator('#aiStatus').textContent(),/Smart CAD · no AI download/);assert.ok(await page.locator('#generationState').isHidden());
+ await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/rhombus.png'});
+ const rombD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const rombFile=await rombD;await rombFile.saveAs('audit-artifacts/rhombus.step');
+ // An actual clarification should explicitly label old geometry, not pretend a model was generated.
+ await page.unroute('https://cad-audit.example/api');
+ await page.route('https://cad-audit.example/api',async route=>{
+ const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'authorization, content-type'};
+ if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+ return route.fulfill({json:{question:'What is the outer diameter?',model:'audit-mock'},headers});
+ });
+ await page.locator('#prompt').fill('Design a custom industrial bearing assembly');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#generationState').textContent==='Answer needed — previous model shown');
+ assert.equal(await page.locator('#partTitle').textContent(),'Rhombus prism');assert.equal(await page.locator('#message').textContent(),'What is the outer diameter?');
+ console.log('Direct generation audit: text proposal auto-applied, reported rhombus replaced gear, clarification retains labeled old model.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));
