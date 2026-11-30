@@ -1,5 +1,6 @@
-import {traceDrawing} from './drawing-geometry-099.mjs';
-import {createDrawing,compileDrawing,calibrationWidth,parseDimensions} from './drawing-model-098.mjs';
+import {fitCurvePath,fitFullCircle,sampleCurve} from './curve-fit-0910.mjs';
+import {traceDrawing} from './drawing-geometry-0910.mjs';
+import {createDrawing,compileDrawing,calibrationWidth,parseDimensions} from './drawing-model-0910.mjs';
 import {flatSchema,decodeFlatPlan,decodeFlatCompletion} from './flat-plan-097.mjs';
 import {evaluateCandidate,rankCandidates,overallDimensions} from './ensemble-097.mjs';
 import {textSchema,decodeTextPlan,decodeTextCompletion,externalBrief} from './text-plan-096.mjs';
@@ -164,4 +165,11 @@ check("adaptive trace faint lines and concentric holes",()=>{const p=traceDrawin
 check("manual fixed contrast remains available",()=>reject(()=>traceDrawing(faint,rasterW,rasterH,120,2,false)));
 check("adaptive trace preserves original silhouette",()=>Math.abs(traceDrawing(faint,rasterW,rasterH).box.w-traced.box.w)<3);
 check("adaptive variants are valid CAD plans",()=>{const p=traceDrawing(faint,rasterW,rasterH);return compileDrawing(createDrawing(p)).steps.filter(s=>s.op==='cut').length===2});
+const exactCapsule=[];for(let i=0;i<=12;i++){const a=-Math.PI/2+i*Math.PI/12;exactCapsule.push([30+12*Math.cos(a),12*Math.sin(a)])}for(let i=0;i<=12;i++){const a=Math.PI/2+i*Math.PI/12;exactCapsule.push([-30+12*Math.cos(a),12*Math.sin(a)])}
+check("capsule recognized as two analytical arcs",()=>fitCurvePath(exactCapsule,.7).arcs===2);
+check("rectangle remains four lines",()=>{const p=fitCurvePath([[0,0],[100,0],[100,50],[0,50]],.8);return p.arcs===0&&p.lines===4});
+check("circle fitted to mathematical center and radius",()=>{const p=Array.from({length:64},(_,i)=>[17+30*Math.cos(i*Math.PI/32),-12+30*Math.sin(i*Math.PI/32)]);const c=fitFullCircle(p);return Math.abs(c.cx-17)<1e-8&&Math.abs(c.r-30)<1e-8});
+check("square is not a circle",()=>fitFullCircle([[0,0],[10,0],[10,10],[0,10]])===null);
+check("trace persists arc reconstruction preference",()=>compileDrawing(createDrawing(traced)).drawing.curved===true);
+check("legacy traces preserve polygon option",()=>{const d=createDrawing(traced);delete d.curved;return compileDrawing(d).drawing.curved===false});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

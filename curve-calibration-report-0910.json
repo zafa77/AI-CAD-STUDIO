@@ -1,0 +1,32 @@
+{
+  "trainingCount": 100000,
+  "holdoutCount": 20000,
+  "seeds": [
+    9137,
+    583213
+  ],
+  "policy": {
+    "error": 0.8,
+    "sag": 2.6,
+    "chordSag": 6
+  },
+  "training": {
+    "tp": 46157,
+    "fp": 2416,
+    "tn": 48281,
+    "fn": 3146,
+    "precision": 0.9502604327507052,
+    "recall": 0.9361904955073728,
+    "accuracy": 0.94438
+  },
+  "holdout": {
+    "tp": 9231,
+    "fp": 526,
+    "tn": 9598,
+    "fn": 645,
+    "precision": 0.9460899866762325,
+    "recall": 0.9346901579586877,
+    "accuracy": 0.94145
+  },
+  "scope": "synthetic labelled curve segments, not full drawing reconstruction"
+}

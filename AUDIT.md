@@ -71,3 +71,6 @@ Generic closed-region raster tracing, contour simplification, circular cut recog
 
 ## v0.9.9 candidate
 Adaptive multi-threshold contour tracing, bounded pre-flood gap repair, agreement-based silhouette selection, user-selectable alternatives and manual mode. Tests use synthetic low-contrast drawings; screenshot crop tested locally, not committed. OCR and exact arcs unchanged.
+
+## v0.9.10 candidate
+Analytic arc fit calibrated on 100,000 synthetic labelled curve segments, independently evaluated on 20,000 segments. Not full drawing-level ML training. Browser audit checks actual STEP circular outer curves on a capsule without holes. External public datasets reviewed only. Exact dimensions, tangent constraints and arbitrary 3D reconstruction remain out of scope.
