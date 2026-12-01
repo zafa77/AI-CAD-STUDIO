@@ -13,6 +13,19 @@ try{
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
  await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 1\.0\.0-rc\.5/);
+ await page.locator('#p-module').fill('3');
+ await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('78.00'),null,{timeout:30000});
+ assert.equal(await page.locator('#p-module').inputValue(),'3');
+ await page.locator('#p-module').fill('');
+ await page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.includes('Invalid dimensions'),null,{timeout:10000});
+ assert.match(await page.locator('#stats').textContent,/78\.00/);
+ await page.locator('#liveDimensions').uncheck();
+ await page.locator('#p-module').fill('2');
+ await page.locator('#apply').click();await wait();
+ await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('52.00'),null,{timeout:30000});
+ await page.locator('#liveDimensions').check();
+ console.log('Live dimension update, temporary invalid input and manual fallback passed.');
+
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
