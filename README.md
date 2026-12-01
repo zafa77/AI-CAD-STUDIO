@@ -69,3 +69,6 @@ Precision drawing adds an exact capsule cut from linked parameters and a calibra
 
 ## v0.9.12
 Annotation-aware trace alternative with source-ink supported recovery of circles split by axes. Compare recognized geometry to legacy region union and allow switching. Conservatively preserve clear diagonal bevels instead of fitting an arc. This is a geometric heuristic, not general semantic segmentation; verify profiles and dimensions. No new API or model weights.
+
+## v0.9.13
+Nested interior contours are shown blue and retained as reference features, optionally converted to through cuts or adjustable-depth pockets. Single-view depth is unknown. Robust circle hypotheses require radial consensus, angular coverage and source ink. Small boundary detours are pruned only with source support. These are geometric heuristics, not a complete junction graph or semantic recognition model.

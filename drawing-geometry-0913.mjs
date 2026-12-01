@@ -1,0 +1,144 @@
+import {fitSlot} from './profile-primitives-0912.mjs';
+import {fitFullCircle} from './curve-fit-0912.mjs';
+// Generic raster-to-profile vectorization. No object-specific templates, GPU, AI, or paid API.
+export const area=p=>Math.abs(p.reduce((a,v,i)=>{const q=p[(i+1)%p.length];return a+v[0]*q[1]-q[0]*v[1]},0))/2;
+export function bounds2(p){let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;for(const [a,b] of p){x=Math.min(x,a);y=Math.min(y,b);X=Math.max(X,a);Y=Math.max(Y,b)}return {x,y,w:X-x,h:Y-y}}
+export function inside(p,[x,y]){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[d,e]=p[j];if((b>y)!==(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c}
+function dist(p,a,b){const x=b[0]-a[0],y=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y||1)));return Math.hypot(p[0]-a[0]-t*x,p[1]-a[1]-t*y)}
+function edgeDist(p,loop){return Math.min(...loop.map((a,i)=>dist(p,a,loop[(i+1)%loop.length])))}
+function simplifyOpen(p,e){let m=0,k=0;for(let i=1;i<p.length-1;i++){const d=dist(p[i],p[0],p.at(-1));if(d>m){m=d;k=i}}if(m<=e)return [p[0],p.at(-1)];return [...simplifyOpen(p.slice(0,k+1),e).slice(0,-1),...simplifyOpen(p.slice(k),e)]}
+function simplify(p,e=1){let k=1;for(let i=2;i<p.length;i++)if(Math.hypot(p[i][0]-p[0][0],p[i][1]-p[0][1])>Math.hypot(p[k][0]-p[0][0],p[k][1]-p[0][1]))k=i;let q;do{q=[...simplifyOpen(p.slice(0,k+1),e).slice(0,-1),...simplifyOpen([...p.slice(k),p[0]],e).slice(0,-1)];e*=1.22}while(q.length>58);return q}
+function components(mask,w,h){const labels=new Int32Array(w*h),queue=new Int32Array(w*h),regions=[];let id=0;for(let k=0;k<mask.length;k++){if(!mask[k]||labels[k])continue;id++;let head=0,tail=1;queue[0]=k;labels[k]=id;let x=w,y=h,X=-1,Y=-1;while(head<tail){const j=queue[head++],a=j%w,b=(j/w)|0;x=Math.min(x,a);y=Math.min(y,b);X=Math.max(X,a);Y=Math.max(Y,b);for(const n of [a>0?j-1:-1,a<w-1?j+1:-1,b>0?j-w:-1,b<h-1?j+w:-1])if(n>=0&&mask[n]&&!labels[n]){labels[n]=id;queue[tail++]=n}}regions.push({id,count:tail,x,y,X,Y,border:x===0||y===0||X===w-1||Y===h-1})}return {labels,regions}}
+function morph(mask,w,h,r,dilate){let a=mask;for(const vertical of [false,true]){const b=new Uint8Array(mask.length);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let v=dilate?0:1;for(let z=-r;z<=r;z++){const X=vertical?x:x+z,Y=vertical?y+z:y;const bit=X>=0&&X<w&&Y>=0&&Y<h?a[Y*w+X]:0;v=dilate?v|bit:v&bit;if(v===(dilate?1:0))break}b[y*w+x]=v}a=b}return a}
+function close(mask,w,h,r){return morph(morph(mask,w,h,r,true),w,h,r,false)}
+// Trace oriented pixel-cell boundaries; use rightmost continuation at a diagonal junction.
+function outline(labels,id,w,h,reg){const stride=w+1,edges=new Map(),dx=[1,0,-1,0],dy=[0,1,0,-1];const add=(x,y,d)=>{const k=y*stride+x;edges.set(k,(edges.get(k)||0)|(1<<d))};const same=(x,y)=>x>=0&&x<w&&y>=0&&y<h&&labels[y*w+x]===id;
+ for(let y=reg.y;y<=reg.Y;y++)for(let x=reg.x;x<=reg.X;x++)if(same(x,y)){if(!same(x,y-1))add(x,y,0);if(!same(x+1,y))add(x+1,y,1);if(!same(x,y+1))add(x+1,y+1,2);if(!same(x-1,y))add(x,y+1,3)}
+ let best=[],max=0;while(edges.size){const start=edges.keys().next().value;let k=start,d=0,loop=[],guard=0;while(guard++<4*w*h){const flags=edges.get(k)||0;if(!flags)break;const next=[(d+1)%4,d,(d+3)%4,(d+2)%4].find(j=>flags&(1<<j));const remain=flags&~(1<<next);if(remain)edges.set(k,remain);else edges.delete(k);const x=k%stride,y=(k/stride)|0;loop.push([x,y]);k=(y+dy[next])*stride+x+dx[next];d=next;if(k===start)break}if(k===start&&loop.length>=4){const a=area(loop);if(a>max){best=loop;max=a}}}return best}
+function circleFit(loop){const fit=fitFullCircle(loop,1);if(fit)return fit;const b=bounds2(loop),cx=b.x+b.w/2,cy=b.y+b.h/2,r=(b.w+b.h)/4;if(r<3||Math.abs(b.w-b.h)/Math.max(b.w,b.h)>.10)return null;const rms=Math.sqrt(loop.reduce((a,[x,y])=>a+(Math.hypot(x-cx,y-cy)-r)**2,0)/loop.length);return rms<=Math.max(.9,r*.035)&&Math.abs(area(loop)-Math.PI*r*r)/(Math.PI*r*r)<.12?{cx,cy,r}:null}
+// Outline-first alternative: retain dominant material, not every annotation cell.
+function semanticFill(enclosed,labels,w,h,gap){
+ const core=enclosed.reduce((a,b)=>a.count>b.count?a:b),loops=new Map();
+ const loop=r=>{if(!loops.has(r.id))loops.set(r.id,outline(labels,r.id,w,h,r));return loops.get(r.id)};
+ const ids=new Set([core.id]),near=(a,b)=>Math.max(0,a.x-b.X,b.x-a.X)<=Math.max(4,gap*2+2)&&Math.max(0,a.y-b.Y,b.y-a.Y)<=Math.max(4,gap*2+2);
+ const corePoly=simplify(loop(core),1);
+ for(const r of enclosed){if(r===core||!near(r,core)||r.count<core.count*.025||r.count>core.count*.75)continue;
+ const p=loop(r),c=circleFit(p),stride=Math.max(1,Math.floor(p.length/120)),s=c?null:fitSlot(p.filter((_,i)=>i%stride===0),1);
+ if((!c&&!s)||inside(corePoly,c?[c.cx,c.cy]:s.center))continue;ids.add(r.id)}
+ const filled=new Uint8Array(w*h);
+ for(const r of enclosed){if(!ids.has(r.id))continue;const p=simplify(loop(r),.65);
+ for(let y=r.y;y<=r.Y;y++){const yy=y+.5,xs=[];for(let i=0,j=p.length-1;i<p.length;j=i++){const [x0,y0]=p[j],[x1,y1]=p[i];if((y0>yy)!==(y1>yy))xs.push(x0+(yy-y0)*(x1-x0)/(y1-y0))}xs.sort((a,b)=>a-b);for(let i=0;i+1<xs.length;i+=2){const a=Math.max(0,Math.ceil(xs[i]-.5)),b=Math.min(w,Math.ceil(xs[i+1]-.5));if(b>a)filled.fill(1,y*w+a,y*w+b)}}}
+ return filled;
+}
+function circleInk(gray,w,h,c,t){let supported=0;for(let i=0;i<72;i++){const a=i*Math.PI/36;let yes=false;for(let d=-2;d<=4;d++){const x=Math.round(c.cx+(c.r+d)*Math.cos(a)),y=Math.round(c.cy+(c.r+d)*Math.sin(a));if(x>=0&&x<w&&y>=0&&y<h&&gray[y*w+x]<t){yes=true;break}}if(yes)supported++}return supported/72}
+function mergeAxisFragments(candidates,labels,gray,w,h,outer,gap,threshold){
+ const used=new Set(),out=[],boxes=candidates.map(q=>bounds2(q.poly)),margin=Math.max(3,Math.min(5,gap+2));
+ const contains=(a,b)=>a.x<=b.x&&a.y<=b.y&&a.x+a.w>=b.x+b.w&&a.y+a.h>=b.y+b.h;
+ const near=(a,b)=>Math.max(0,a.x-b.x-b.w,b.x-a.x-a.w)<=margin&&Math.max(0,a.y-b.y-b.h,b.y-a.y-a.h)<=margin&&!contains(a,b)&&!contains(b,a);
+ let recovered=0;
+ for(let i=0;i<candidates.length;i++){if(used.has(i))continue;const group=[i];
+ for(let j=0;j<group.length;j++)for(let k=0;k<candidates.length;k++)if(!used.has(k)&&!group.includes(k)&&near(boxes[group[j]],boxes[k]))group.push(k);
+ if(group.length>1&&group.length<=8){const ids=new Set(group.map(j=>candidates[j].id));let mask=Uint8Array.from(labels,v=>ids.has(v)?1:0);mask=close(mask,w,h,margin);const c=components(mask,w,h),r=c.regions.sort((a,b)=>b.count-a.count)[0];
+ if(r){const p=outline(c.labels,r.id,w,h,r),poly=simplify(p,.85),b=bounds2(p),cx=b.x+b.w/2,cy=b.y+b.h/2,rad=(b.w+b.h)/4;
+ const rms=Math.sqrt(p.reduce((a,[x,y])=>a+(Math.hypot(x-cx,y-cy)-rad)**2,0)/p.length),ratio=area(p)/(Math.PI*rad*rad);
+ const circle=rad>=4&&Math.abs(b.w-b.h)/Math.max(b.w,b.h)<.13&&rms<Math.max(1.7,rad*.06)&&ratio>.82&&ratio<1.12?{cx,cy,r:rad}:null;
+ if(circle&&circleInk(gray,w,h,circle,Math.min(240,threshold+35))>=.85&&poly.every(p=>inside(outer,p)&&edgeDist(p,outer)>1)){out.push({loop:p,poly,a:area(p),circle});group.forEach(j=>used.add(j));recovered++;continue}}}
+ used.add(i);out.push(candidates[i]);}
+ return {openings:out,recovered};
+}
+
+// Robust analytic circle recovery: ignore limited branch-induced outliers, not arbitrary missing arcs.
+function quantile(a,q){const s=[...a].sort((a,b)=>a-b);return s[Math.floor((s.length-1)*q)]}
+function robustCircle(loop,gray,w,h,t){
+ if(loop.length<24)return null;const b=bounds2(loop),r0=(b.w+b.h)/4;
+ if(r0<5||Math.abs(b.w-b.h)/Math.max(b.w,b.h)>.16)return null;
+ const stride=Math.max(1,Math.floor(loop.length/144)),p=loop.filter((_,i)=>i%stride===0),centers=[[b.x+b.w/2,b.y+b.h/2]];
+ // Three well separated points propose centers; robust residual and angular coverage decide.
+ for(let i=0;i<24;i++){const a=p[Math.floor(i*p.length/24)],b=p[(Math.floor(i*p.length/24)+Math.floor(p.length/3))%p.length],c=p[(Math.floor(i*p.length/24)+Math.floor(p.length*2/3))%p.length];
+ const x=b[0]-a[0],y=b[1]-a[1],u=c[0]-a[0],v=c[1]-a[1],d=2*(x*v-y*u);if(Math.abs(d)<1e-8)continue;
+ const X=x*x+y*y,Y=u*u+v*v;centers.push([a[0]+(v*X-y*Y)/d,a[1]+(x*Y-u*X)/d])}
+ let best=null;for(const [cx,cy] of centers){if(Math.hypot(cx-(b.x+b.w/2),cy-(b.y+b.h/2))>r0*.12+1)continue;
+ const radii=p.map(([x,y])=>Math.hypot(x-cx,y-cy)),r=quantile(radii,.5);if(r<4||Math.abs(r-r0)>Math.max(1.8,r0*.10))continue;
+ const err=radii.map(a=>Math.abs(a-r)),tol=Math.max(1.15,r*.035),insideCount=err.filter(x=>x<=tol).length;
+ if(insideCount/p.length<.80||quantile(err,.90)>Math.max(2.8,r*.10))continue;
+ const bins=new Set();for(let i=0;i<p.length;i++)if(err[i]<=tol){const a=Math.atan2(p[i][1]-cy,p[i][0]-cx);bins.add(Math.floor((a+Math.PI)/(2*Math.PI)*24)%24)}
+ const ratio=area(loop)/(Math.PI*r*r);if(bins.size<21||ratio<.80||ratio>1.10)continue;
+ const c={cx,cy,r};if(circleInk(gray,w,h,c,Math.min(240,t+25))<.90)continue;
+ const score=insideCount/p.length-quantile(err,.5)*.05;if(!best||score>best.score)best={...c,score,recovered:true}}
+ return best;
+}
+function chordInk(gray,w,h,a,b,t){const L=Math.hypot(b[0]-a[0],b[1]-a[1]);let good=0,n=Math.max(4,Math.ceil(L*2));for(let i=0;i<=n;i++){const x=Math.round(a[0]+(b[0]-a[0])*i/n),y=Math.round(a[1]+(b[1]-a[1])*i/n);let ok=false;for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++)if(x+u>=0&&x+u<w&&y+v>=0&&y+v<h&&gray[(y+v)*w+x+u]<t)ok=true;if(ok)good++}return good/(n+1)}
+// Remove only small, source-supported detours; keep true corners, slots and larger notches.
+function pruneJunctions(poly,gray,w,h,t){
+ let p=poly.slice(),removed=0;
+ for(let pass=0;pass<2;pass++){let changed=false;for(let i=0;i<p.length&&p.length>4;i++){let done=false;for(let k=Math.min(5,p.length-2);k>=2;k--){
+ const s=Array.from({length:k+1},(_,j)=>p[(i+j)%p.length]),a=s[0],b=s.at(-1),d=Math.hypot(b[0]-a[0],b[1]-a[1]);
+ if(d<2||d>10)continue;const dev=Math.max(...s.slice(1,-1).map(q=>dist(q,a,b))),length=s.slice(1).reduce((n,q,j)=>n+Math.hypot(q[0]-s[j][0],q[1]-s[j][1]),0);
+ if(dev<1.1||dev>3.1||length<d*1.40||chordInk(gray,w,h,a,b,Math.min(t+15,240))<.94)continue;
+ const q=[...p.slice(i),...p.slice(0,i)];q.splice(1,k-1);if(q.length<3||Math.abs(area(q)-area(p))>Math.max(5,area(p)*.003))continue;p=q;removed++;changed=true;done=true;break}
+ if(done)break}if(!changed)break}
+ return {poly:p,removed};
+}
+function nestedProfiles(profiles,outer,gray,w,h,t,gap){
+ const A=area(outer),result=[];
+ for(const r of profiles){if(r.a<A*.012||r.a>A*.91||r.poly.length<3||!r.poly.every(p=>inside(outer,p)&&edgeDist(p,outer)>Math.max(1,gap*.6)))continue;
+ const children=profiles.filter(q=>q!==r&&q.a<r.a*.85&&q.poly.every(p=>inside(r.poly,p)));
+ if(!children.length)continue;
+ const n=pruneJunctions(r.poly,gray,w,h,t);
+ result.push({points:n.poly,circle:circleFit(r.loop)||robustCircle(r.loop,gray,w,h,t),slot:null,childCount:children.length,area:r.a,threshold:t});
+ }return result.sort((a,b)=>b.area-a.area).slice(0,6);
+}
+
+function tracePass(gray,w,h,threshold=120,gap=2,repair=0,semantic=false){if(!Number.isInteger(w)||!Number.isInteger(h)||w<32||h<32||w*h>1600000||gray.length!==w*h)throw Error('Unsupported raster size. Crop a single clear drawing.');
+ if(!Number.isFinite(threshold)||threshold<25||threshold>240||![0,1,2,3].includes(gap))throw Error('Invalid tracing controls');
+ let white=Uint8Array.from(gray,v=>v>=threshold?1:0);if(repair){const ink=Uint8Array.from(white,v=>1-v);white=Uint8Array.from(close(ink,w,h,repair),v=>1-v);}const {labels,regions}=components(white,w,h);const min=Math.max(40,w*h*.0003);
+ const enclosed=regions.filter(r=>!r.border&&r.count>=min);if(!enclosed.length)throw Error('No enclosed profiles found. Adjust threshold or use a clean, closed front view.');
+ const ids=new Set(enclosed.map(r=>r.id));let filled=semantic?semanticFill(enclosed,labels,w,h,gap):Uint8Array.from(labels,v=>ids.has(v)?1:0);if(gap)filled=close(filled,w,h,gap);
+ const parts=components(filled,w,h),main=parts.regions.sort((a,b)=>b.count-a.count)[0];if(!main||main.count<Math.max(300,w*h*.008))throw Error('No sufficiently large closed part. Crop the drawing or adjust threshold.');
+ const rawOuter=outline(parts.labels,main.id,w,h,main),pruned=pruneJunctions(simplify(rawOuter,Math.max(.8,Math.max(w,h)/650)),gray,w,h,threshold),outer=pruned.poly,box=bounds2(outer);if(outer.length<3||box.w<10||box.h<10)throw Error('Outer contour is too small');
+ const profiles=enclosed.filter(r=>r.X>=box.x&&r.x<=box.x+box.w&&r.Y>=box.y&&r.y<=box.y+box.h).map(r=>{const loop=outline(labels,r.id,w,h,r);return {id:r.id,loop,poly:simplify(loop,.85),a:area(loop),pixels:r.count}}).filter(r=>r.poly.length>=3&&r.a>=min);
+ const candidates=profiles.filter(r=>r.a<area(outer)*.65&&r.poly.every(p=>inside(outer,p)&&edgeDist(p,outer)>Math.max(2,gap))&&!profiles.some(q=>q!==r&&q.a<r.a*.95&&inside(r.poly,q.poly[0])));
+ const merged=semantic?mergeAxisFragments(candidates,labels,gray,w,h,outer,gap,threshold):{openings:candidates,recovered:0};const holes=merged.openings.sort((a,b)=>b.a-a.a).slice(0,10).map(r=>{const circle=r.circle||circleFit(r.loop)||robustCircle(r.loop,gray,w,h,threshold);const stride=Math.max(1,Math.floor(r.loop.length/120));const p=pruneJunctions(r.poly,gray,w,h,threshold);return {points:p.poly,circle,sample:circle?null:r.loop.filter((_,i)=>i%stride===0),junctionRepairs:p.removed}});const interior=nestedProfiles(profiles,outer,gray,w,h,threshold,gap);
+ const warnings=[];if(parts.regions.slice(1).some(r=>r.count>main.count*.08))warnings.push('Multiple disconnected profiles: only the largest is traced. Crop individual parts.');
+ if(candidates.length>10)warnings.push('More than ten candidate openings; only the largest ten are shown.');
+ return {width:w,height:h,outer,box,holes,interior,threshold,gap,warnings,repair,strategy:semantic?'outline-first':'region-union',recovered:merged.recovered,junctionRepairs:pruned.removed+holes.reduce((n,h)=>n+h.junctionRepairs,0)};
+}
+
+ // Compare multiple line thresholds and bounded gap repairs. Favor repeatable silhouettes and compact, supported openings.
+function agreement(a,b){const x=Math.max(a.box.x,b.box.x),y=Math.max(a.box.y,b.box.y),X=Math.min(a.box.x+a.box.w,b.box.x+b.box.w),Y=Math.min(a.box.y+a.box.h,b.box.y+b.box.h);return Math.max(0,X-x)*Math.max(0,Y-y)/(a.box.w*a.box.h+b.box.w*b.box.h-Math.max(0,X-x)*Math.max(0,Y-y))}
+function similarHole(a,b){const A=bounds2(a.points),B=bounds2(b.points);return Math.hypot(A.x+A.w/2-B.x-B.w/2,A.y+A.h/2-B.y-B.h/2)<Math.max(2,Math.min(A.w,A.h,B.w,B.h)*.22)&&Math.abs(area(a.points)-area(b.points))/Math.max(area(a.points),area(b.points))<.32}
+function recognizeOpenings(q){q.holes=q.holes.map(({sample,...h})=>({...h,slot:h.circle||!sample?null:fitSlot(sample,1)}));return q}
+function traceStrategy(gray,w,h,threshold=120,gap=2,auto=true,semantic=false){
+ if(!auto)return recognizeOpenings(tracePass(gray,w,h,threshold,gap,0,semantic));
+ const thresholds=[...new Set([threshold,85,120,150,180,200,210,220])];const results=[];
+ for(const t of thresholds)for(const repair of [0,1]){try{const q=tracePass(gray,w,h,t,gap,repair,semantic);results.push(q)}catch{}}
+ if(!results.length)throw Error('No closed profile found. Crop to a single view, adjust line darkness or use manual mode.');
+ const peersOf=q=>results.filter(p=>agreement(q,p)>.85&&Math.abs(area(q.outer)-area(p.outer))/Math.max(area(q.outer),area(p.outer))<.15);
+ for(const q of results){const peers=peersOf(q);q.support=new Set(peers.map(p=>p.threshold)).size;q.stableHoles=q.holes.filter(h=>new Set(peers.filter(p=>p.holes.some(k=>similarHole(h,k))).map(p=>p.threshold)).size>=2).length;}
+ const stable=results.filter(q=>q.support>=2),pool=stable.length?stable:results;
+ const largest=Math.max(...pool.map(q=>area(q.outer))),full=pool.filter(q=>area(q.outer)>=largest*.88);
+ const useful=full.filter(q=>q.stableHoles>0&&q.stableHoles>=Math.ceil(q.holes.length*.75));
+ const preferred=useful.length?useful:full;
+ preferred.sort((a,b)=>a.threshold-b.threshold||a.repair-b.repair||b.stableHoles-a.stableHoles||area(b.outer)-area(a.outer));
+ const best=preferred[0];const poolInterior=results.filter(q=>agreement(q,best)>.85).flatMap(q=>q.interior||[]).filter(q=>q.points.every(p=>inside(best.outer,p)&&edgeDist(p,best.outer)>1));const stableInterior=[];for(const q of poolInterior.sort((a,b)=>a.threshold-b.threshold)){if(stableInterior.some(p=>similarHole(p,q)))continue;const support=new Set(poolInterior.filter(p=>similarHole(p,q)).map(p=>p.threshold)).size;if(support>=2)stableInterior.push({...q,support})}best.interior=stableInterior.slice(0,Math.max(0,10-best.holes.length));results.sort((a,b)=>b.support-a.support||a.threshold-b.threshold||a.repair-b.repair);
+ best.warnings=[...best.warnings];if(best.support<2)best.warnings.push('Contour has limited agreement across thresholds. Inspect before building.');if(!best.holes.length)best.warnings.push('No openings detected: verify or adjust the trace.');
+ best.alternatives=results.filter(q=>q!==best).filter((q,i,a)=>a.findIndex(p=>agreement(q,p)>.96&&q.holes.length===p.holes.length)===i).slice(0,5).map(({outer,box,holes,interior,threshold,gap,repair,warnings,support,stableHoles,strategy,recovered,junctionRepairs})=>({outer,box,holes,interior,threshold,gap,repair,warnings,support,stableHoles,strategy,recovered,junctionRepairs}));
+ best.alternatives.forEach(recognizeOpenings);return recognizeOpenings(best);
+}
+
+function evidence(q){return q.holes.reduce((n,h)=>n+(h.circle?3:h.slot?2:.25),0)}
+export function traceDrawing(gray,w,h,threshold=120,gap=2,auto=true,semantic=true){
+ if(!semantic)return traceStrategy(gray,w,h,threshold,gap,auto,false);
+ let legacy=null,clean=null,error;try{legacy=traceStrategy(gray,w,h,threshold,gap,auto,false)}catch(e){error=e}
+ try{clean=traceStrategy(gray,w,h,threshold,gap,auto,true)}catch(e){error=e}
+ if(!legacy&&!clean)throw error||Error('No valid trace');
+ if(!legacy||!clean)return legacy||clean;
+ const delta=evidence(clean)-evidence(legacy),small=area(clean.outer)<area(legacy.outer)*.95,matched=legacy.holes.length===clean.holes.length&&legacy.holes.every(h=>clean.holes.some(k=>similarHole(h,k)));
+ const chooseClean=delta>.3||(delta>=-.01&&small&&matched);
+ const best=chooseClean?clean:legacy,other=chooseClean?legacy:clean;
+ const alt={...other};delete alt.alternatives;
+ best.alternatives=[alt,...(best.alternatives||[])].slice(0,6);
+ best.warnings=[...best.warnings];if(best.strategy==='outline-first'&&best.recovered)best.warnings.push('Merged '+best.recovered+' axis-split circular openings. Inspect the result.');
+ best.diagnostics={nestedContours:best.interior?.length||0,junctionRepairs:best.junctionRepairs||0,robustCircles:best.holes.filter(h=>h.circle?.recovered).length,selected:best.strategy,regionUnion:{openings:legacy.holes.length,evidence:evidence(legacy),area:area(legacy.outer)},outlineFirst:{openings:clean.holes.length,evidence:evidence(clean),area:area(clean.outer)},recovered:best.recovered||0};
+ return best;
+}
