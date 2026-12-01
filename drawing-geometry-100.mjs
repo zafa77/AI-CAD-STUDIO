@@ -111,9 +111,49 @@ export function repairLineJunctions(poly,gray,w,h,t){
  }
  return {poly:p,removed};
 }
+
+/* Circular continuation across a narrow junction detour. The neighboring
+   contour vertices propose a circle; the fourth point and raster arc verify it. */
+export function repairArcJunctions(poly,gray,w,h,t){
+ let p=poly.slice(),removed=0;
+ const limit=Math.max(14,Math.min(28,Math.max(w,h)*.03));
+ const delta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+ const circle=(a,b,c)=>{const x=b[0]-a[0],y=b[1]-a[1],u=c[0]-a[0],v=c[1]-a[1],d=2*(x*v-y*u);
+  if(Math.abs(d)<1e-8)return null;const A=x*x+y*y,B=u*u+v*v;return [a[0]+(v*A-y*B)/d,a[1]+(x*B-u*A)/d]};
+ const ink=(q)=>{const [x,y]=q.map(Math.round);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X>=0&&X<w&&Y>=0&&Y<h&&gray[Y*w+X]<Math.min(t+15,240))return true}return false};
+ const orient=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const cross=(a,b,c,d)=>orient(a,b,c)*orient(a,b,d)<-1e-8&&orient(c,d,a)*orient(c,d,b)<-1e-8;
+ for(let pass=0;pass<4;pass++){
+  let best=null;
+  for(let i=0;i<p.length;i++)for(let k=2;k<=Math.min(6,p.length-3);k++){
+   const seq=Array.from({length:k+1},(_,j)=>p[(i+j)%p.length]),a=seq[0],b=seq.at(-1),before=p[(i+p.length-1)%p.length],after=p[(i+k+1)%p.length];
+   const chord=Math.hypot(a[0]-b[0],a[1]-b[1]);if(chord<4||chord>limit)continue;
+   const C=circle(before,a,b);if(!C)continue;
+   const R=Math.hypot(a[0]-C[0],a[1]-C[1]),r=q=>Math.hypot(q[0]-C[0],q[1]-C[1]),angle=q=>Math.atan2(q[1]-C[1],q[0]-C[0]);
+   if(R<5||R>Math.max(w,h)*2||Math.abs(r(after)-R)>Math.max(.7,R*.008))continue;
+   const A=angle(a),s=delta(A,angle(b)),s1=delta(angle(before),A),s2=delta(angle(b),angle(after));
+   if(Math.abs(s)<.14||Math.abs(s)>.95||s*s1<=0||s*s2<=0||Math.abs(s1)>.9||Math.abs(s2)>.9||Math.abs(s1)<.07||Math.abs(s2)<.07)continue;
+   const detour=Math.max(...seq.slice(1,-1).map(q=>Math.abs(r(q)-R)));
+   if(detour<1.6||detour>limit*.65)continue;
+   const len=seq.slice(1).reduce((n,q,j)=>n+Math.hypot(q[0]-seq[j][0],q[1]-seq[j][1]),0);
+   if(len<R*Math.abs(s)*1.13)continue;
+   const N=Math.max(8,Math.ceil(R*Math.abs(s)*2)),sample=Array.from({length:N+1},(_,j)=>[C[0]+R*Math.cos(A+s*j/N),C[1]+R*Math.sin(A+s*j/N)]);
+   if(sample.filter(ink).length/sample.length<.96)continue;
+   const rotated=[...p.slice(i),...p.slice(0,i)],m=Math.max(1,Math.ceil(Math.abs(s)/.22)-1);
+   const bridge=Array.from({length:m},(_,j)=>[C[0]+R*Math.cos(A+s*(j+1)/(m+1)),C[1]+R*Math.sin(A+s*(j+1)/(m+1))]);
+   const candidate=[a,...bridge,...rotated.slice(k)];
+   if(candidate.length>120||Math.abs(area(candidate)-area(p))>Math.max(3,area(p)*.015))continue;
+   const path=[a,...bridge,b],rest=rotated.slice(k);
+   if(path.slice(0,-1).some((q,j)=>rest.slice(0,-1).some((v,l)=>cross(q,path[j+1],v,rest[l+1]))))continue;
+   const score=len-R*Math.abs(s);if(!best||score>best.score)best={candidate,score,k};
+  }
+  if(!best)break;p=best.candidate;removed+=best.k-1;
+ }
+ return {poly:p,removed};
+}
 function repairJunctions(poly,gray,w,h,t){
- const a=pruneJunctions(poly,gray,w,h,t),b=repairLineJunctions(a.poly,gray,w,h,t);
- return {poly:b.poly,removed:a.removed+b.removed};
+ const a=pruneJunctions(poly,gray,w,h,t),b=repairLineJunctions(a.poly,gray,w,h,t),c=repairArcJunctions(b.poly,gray,w,h,t);
+ return {poly:c.poly,removed:a.removed+b.removed+c.removed};
 }
 
 function nestedProfiles(profiles,outer,gray,w,h,t,gap){

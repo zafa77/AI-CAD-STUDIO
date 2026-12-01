@@ -1,4 +1,4 @@
-import {repairLineJunctions} from './drawing-geometry-100.mjs';
+import {repairLineJunctions,repairArcJunctions} from './drawing-geometry-100.mjs';
 import {openingContained} from './drawing-model-100.mjs';
 import {vectorTrace} from './drawing-vector-100.mjs';
 import {progressiveTrace as trace100} from './drawing-progressive-100.mjs';
@@ -248,5 +248,12 @@ check('RC3 source-supported collinear junction detour repaired',()=>{const r=rep
 check('RC3 real notch with no source chord is retained',()=>repairLineJunctions(junctionPoly,junctionInk(false),120,100,120).removed===0);
 check('RC3 no unsupported repair on blank source',()=>repairLineJunctions(junctionPoly,new Uint8Array(12000).fill(255),120,100,120).removed===0);
 check('RC3 intentional chamfer retained',()=>{const p=[[5,20],[100,20],[115,35],[115,90],[5,90]];return repairLineJunctions(p,junctionInk(),120,100,120).removed===0});
+
+
+const arcPoint=(a,r=40)=>[60+r*Math.cos(a*Math.PI/180),60+r*Math.sin(a*Math.PI/180)];
+const arcPoly=[arcPoint(-100),arcPoint(-80),arcPoint(-75,46),arcPoint(-70,46),arcPoint(-65),arcPoint(-45),arcPoint(-10),[105,105],[10,105],[10,35]];
+const arcInk=(supported=true)=>{const g=new Uint8Array(14400).fill(255);for(let y=0;y<120;y++)for(let x=0;x<120;x++){const a=Math.atan2(y-60,x-60)*180/Math.PI;if(Math.abs(Math.hypot(x-60,y-60)-40)<1&&(supported||a<=-80||a>=-65))g[y*120+x]=0}return g};
+check('RC3 source-supported circular continuation repairs branch',()=>{const r=repairArcJunctions(arcPoly,arcInk(),120,120,120);return r.removed>=2&&r.poly.every(p=>Math.hypot(p[0]-arcPoint(-75,46)[0],p[1]-arcPoint(-75,46)[1])>1)});
+check('RC3 arc repair does not invent an unsupported contour',()=>repairArcJunctions(arcPoly,arcInk(false),120,120,120).removed===0);
 
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
