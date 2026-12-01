@@ -2,7 +2,7 @@ import {verifyCutVolume,featureBox,overlapBox} from './drawing-cut-audit-100.mjs
 import {fitProfile,capsulePath} from './profile-primitives-0912.mjs';
 import {validate,gearPoints,ovoidProfile} from './spec-095.mjs';
 import {validatePlaced,poses,axisAngle,partCount,transformPoint} from './placement-100.mjs';
-const RELEASE='1.0.0-rc.1';
+const RELEASE='1.0.0-rc.3';
 let R,OC,shape,mesh,revision=0,drawingCutChecks=[];
 async function init(){
  if(R)return;

@@ -79,12 +79,89 @@ function pruneJunctions(poly,gray,w,h,t){
  if(done)break}if(!changed)break}
  return {poly:p,removed};
 }
+
+/* Annotation junction repair: a local line continuation must be supported
+   by the source AND by both incident contour flanks. Keep unsupported notches. */
+export function repairLineJunctions(poly,gray,w,h,t){
+ let p=poly.slice(),removed=0;
+ const limit=Math.max(7,Math.min(24,Math.max(w,h)*.025));
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
+ const vector=(a,b)=>[b[0]-a[0],b[1]-a[1]];
+ const unit=v=>{const n=Math.hypot(...v);return n?v.map(x=>x/n):[0,0]};
+ const orient=(a,b,c)=>{const u=vector(a,b),v=vector(a,c);return u[0]*v[1]-u[1]*v[0]};
+ const crosses=(a,b,c,d)=>orient(a,b,c)*orient(a,b,d)<-1e-8&&orient(c,d,a)*orient(c,d,b)<-1e-8;
+ for(let pass=0;pass<8;pass++){
+  let best=null;
+  for(let i=0;i<p.length;i++)for(let k=2;k<=Math.min(7,p.length-3);k++){
+   const seq=Array.from({length:k+1},(_,j)=>p[(i+j)%p.length]),a=seq[0],b=seq.at(-1),v=vector(a,b),L=Math.hypot(...v);
+   if(L<2||L>limit)continue;
+   const before=p[(i+p.length-1)%p.length],after=p[(i+k+1)%p.length],u=unit(v);
+   if(Math.hypot(...vector(before,a))<2||Math.hypot(...vector(b,after))<2)continue;
+   if(dot(unit(vector(before,a)),u)<.95||dot(unit(vector(b,after)),u)<.95)continue;
+   const err=Math.max(...seq.slice(1,-1).map(q=>dist(q,a,b)));
+   if(err<1.2||err>limit*.65)continue;
+   const length=seq.slice(1).reduce((s,q,j)=>s+Math.hypot(...vector(seq[j],q)),0);
+   if(length<L*1.22||chordInk(gray,w,h,a,b,Math.min(t+15,240))<.96)continue;
+   const rotated=[...p.slice(i),...p.slice(0,i)],candidate=[rotated[0],...rotated.slice(k)];
+   if(candidate.length<3||Math.abs(area(candidate)-area(p))>Math.max(3,area(p)*.015))continue;
+   if(candidate.slice(1,-1).some((c,j)=>crosses(a,b,c,candidate[j+2])))continue;
+   const score=length-L;if(!best||score>best.score)best={candidate,score,k};
+  }
+  if(!best)break;p=best.candidate;removed+=best.k-1;
+ }
+ return {poly:p,removed};
+}
+
+/* Circular continuation across a narrow junction detour. The neighboring
+   contour vertices propose a circle; the fourth point and raster arc verify it. */
+export function repairArcJunctions(poly,gray,w,h,t){
+ let p=poly.slice(),removed=0;
+ const limit=Math.max(14,Math.min(28,Math.max(w,h)*.03));
+ const delta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+ const circle=(a,b,c)=>{const x=b[0]-a[0],y=b[1]-a[1],u=c[0]-a[0],v=c[1]-a[1],d=2*(x*v-y*u);
+  if(Math.abs(d)<1e-8)return null;const A=x*x+y*y,B=u*u+v*v;return [a[0]+(v*A-y*B)/d,a[1]+(x*B-u*A)/d]};
+ const ink=(q)=>{const [x,y]=q.map(Math.round);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X>=0&&X<w&&Y>=0&&Y<h&&gray[Y*w+X]<Math.min(t+15,240))return true}return false};
+ const orient=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const cross=(a,b,c,d)=>orient(a,b,c)*orient(a,b,d)<-1e-8&&orient(c,d,a)*orient(c,d,b)<-1e-8;
+ for(let pass=0;pass<4;pass++){
+  let best=null;
+  for(let i=0;i<p.length;i++)for(let k=2;k<=Math.min(6,p.length-3);k++){
+   const seq=Array.from({length:k+1},(_,j)=>p[(i+j)%p.length]),a=seq[0],b=seq.at(-1),before=p[(i+p.length-1)%p.length],after=p[(i+k+1)%p.length];
+   const chord=Math.hypot(a[0]-b[0],a[1]-b[1]);if(chord<4||chord>limit)continue;
+   const C=circle(before,a,b);if(!C)continue;
+   const R=Math.hypot(a[0]-C[0],a[1]-C[1]),r=q=>Math.hypot(q[0]-C[0],q[1]-C[1]),angle=q=>Math.atan2(q[1]-C[1],q[0]-C[0]);
+   if(R<5||R>Math.max(w,h)*2||Math.abs(r(after)-R)>Math.max(.7,R*.008))continue;
+   const A=angle(a),s=delta(A,angle(b)),s1=delta(angle(before),A),s2=delta(angle(b),angle(after));
+   if(Math.abs(s)<.14||Math.abs(s)>.95||s*s1<=0||s*s2<=0||Math.abs(s1)>.9||Math.abs(s2)>.9||Math.abs(s1)<.07||Math.abs(s2)<.07)continue;
+   const detour=Math.max(...seq.slice(1,-1).map(q=>Math.abs(r(q)-R)));
+   if(detour<1.6||detour>limit*.65)continue;
+   const len=seq.slice(1).reduce((n,q,j)=>n+Math.hypot(q[0]-seq[j][0],q[1]-seq[j][1]),0);
+   if(len<R*Math.abs(s)*1.13)continue;
+   const N=Math.max(8,Math.ceil(R*Math.abs(s)*2)),sample=Array.from({length:N+1},(_,j)=>[C[0]+R*Math.cos(A+s*j/N),C[1]+R*Math.sin(A+s*j/N)]);
+   if(sample.filter(ink).length/sample.length<.96)continue;
+   const rotated=[...p.slice(i),...p.slice(0,i)],m=Math.max(1,Math.ceil(Math.abs(s)/.22)-1);
+   const bridge=Array.from({length:m},(_,j)=>[C[0]+R*Math.cos(A+s*(j+1)/(m+1)),C[1]+R*Math.sin(A+s*(j+1)/(m+1))]);
+   const candidate=[a,...bridge,...rotated.slice(k)];
+   if(candidate.length>120||Math.abs(area(candidate)-area(p))>Math.max(3,area(p)*.015))continue;
+   const path=[a,...bridge,b],rest=rotated.slice(k);
+   if(path.slice(0,-1).some((q,j)=>rest.slice(0,-1).some((v,l)=>cross(q,path[j+1],v,rest[l+1]))))continue;
+   const score=len-R*Math.abs(s);if(!best||score>best.score)best={candidate,score,k};
+  }
+  if(!best)break;p=best.candidate;removed+=best.k-1;
+ }
+ return {poly:p,removed};
+}
+function repairJunctions(poly,gray,w,h,t){
+ const a=pruneJunctions(poly,gray,w,h,t),b=repairLineJunctions(a.poly,gray,w,h,t),c=repairArcJunctions(b.poly,gray,w,h,t);
+ return {poly:c.poly,removed:a.removed+b.removed+c.removed};
+}
+
 function nestedProfiles(profiles,outer,gray,w,h,t,gap){
  const A=area(outer),result=[];
  for(const r of profiles){if(r.a<A*.012||r.a>A*.91||r.poly.length<3||!r.poly.every(p=>inside(outer,p)&&edgeDist(p,outer)>Math.max(1,gap*.6)))continue;
  const children=profiles.filter(q=>q!==r&&q.a<r.a*.85&&q.poly.every(p=>inside(r.poly,p)));
  if(!children.length)continue;
- const n=pruneJunctions(r.poly,gray,w,h,t);
+ const n=repairJunctions(r.poly,gray,w,h,t);
  result.push({points:n.poly,circle:circleFit(r.loop)||robustCircle(r.loop,gray,w,h,t),slot:null,childCount:children.length,area:r.a,threshold:t});
  }return result.sort((a,b)=>b.area-a.area).slice(0,6);
 }
@@ -95,11 +172,11 @@ function tracePass(gray,w,h,threshold=120,gap=2,repair=0,semantic=false){if(!Num
  const enclosed=regions.filter(r=>!r.border&&r.count>=min&&r.X-r.x>=2&&r.Y-r.y>=2);if(enclosed.length>512)throw Error('Too many enclosed regions. Crop the drawing or reduce contrast.');if(!enclosed.length)throw Error('No enclosed profiles found. Adjust threshold or use a clean, closed front view.');
  const ids=new Set(enclosed.map(r=>r.id));let filled=semantic?semanticFill(enclosed,labels,w,h,gap):Uint8Array.from(labels,v=>ids.has(v)?1:0);if(gap)filled=close(filled,w,h,gap);
  const parts=components(filled,w,h),main=parts.regions.sort((a,b)=>b.count-a.count)[0];if(!main||main.count<Math.max(300,w*h*.008))throw Error('No sufficiently large closed part. Crop the drawing or adjust threshold.');
- const rawOuter=outline(parts.labels,main.id,w,h,main),pruned=pruneJunctions(simplify(rawOuter,Math.max(.8,Math.min(1.5,Math.max(w,h)/650))),gray,w,h,threshold),outer=pruned.poly,box=bounds2(outer);if(outer.length<3||box.w<10||box.h<10)throw Error('Outer contour is too small');
+ const rawOuter=outline(parts.labels,main.id,w,h,main),pruned=repairJunctions(simplify(rawOuter,Math.max(.8,Math.min(1.5,Math.max(w,h)/650))),gray,w,h,threshold),outer=pruned.poly,box=bounds2(outer);if(outer.length<3||box.w<10||box.h<10)throw Error('Outer contour is too small');
  const profiles=enclosed.filter(r=>r.X>=box.x&&r.x<=box.x+box.w&&r.Y>=box.y&&r.y<=box.y+box.h).map(r=>{const loop=outline(labels,r.id,w,h,r);return {id:r.id,loop,poly:simplify(loop,.85),a:area(loop),pixels:r.count}}).filter(r=>r.poly.length>=3&&r.a>=min);
  const candidates=profiles.filter(r=>r.a<area(outer)*.94&&r.poly.every(p=>inside(outer,p)&&edgeDist(p,outer)>.75)&&!profiles.some(q=>q!==r&&q.a<r.a*.95&&inside(r.poly,q.poly[0])));
- const merged=semantic?mergeAxisFragments(candidates,labels,gray,w,h,outer,gap,threshold):{openings:candidates,recovered:0};const holes=merged.openings.sort((a,b)=>b.a-a.a).slice(0,24).map(r=>{const circle=r.circle||circleFit(r.loop)||robustCircle(r.loop,gray,w,h,threshold);const stride=Math.max(1,Math.floor(r.loop.length/120));const p=pruneJunctions(r.poly,gray,w,h,threshold);return {points:p.poly,circle,sample:circle?null:r.loop.filter((_,i)=>i%stride===0),junctionRepairs:p.removed}});const interior=nestedProfiles(profiles,outer,gray,w,h,threshold,gap);
- const warnings=[];if(parts.regions.slice(1).some(r=>r.count>main.count*.08))warnings.push('Multiple disconnected profiles: only the largest is traced. Crop individual parts.');
+ const merged=semantic?mergeAxisFragments(candidates,labels,gray,w,h,outer,gap,threshold):{openings:candidates,recovered:0};const holes=merged.openings.sort((a,b)=>b.a-a.a).slice(0,24).map(r=>{const circle=r.circle||circleFit(r.loop)||robustCircle(r.loop,gray,w,h,threshold);const stride=Math.max(1,Math.floor(r.loop.length/120));const p=repairJunctions(r.poly,gray,w,h,threshold);return {points:p.poly,circle,sample:circle?null:r.loop.filter((_,i)=>i%stride===0),junctionRepairs:p.removed}});const interior=nestedProfiles(profiles,outer,gray,w,h,threshold,gap);
+ const warnings=[];if(pruned.removed+holes.reduce((n,h)=>n+h.junctionRepairs,0)>0)warnings.push('Source-supported junction repairs applied; compare the overlay with the drawing.');if(parts.regions.slice(1).some(r=>r.count>main.count*.08))warnings.push('Multiple disconnected profiles: only the largest is traced. Crop individual parts.');
  if(merged.openings.length>24)warnings.push('More than 24 candidate openings; only the largest 24 are shown.');
  return {width:w,height:h,outer,box,holes,interior,threshold,gap,warnings,repair,strategy:semantic?'outline-first':'region-union',recovered:merged.recovered,junctionRepairs:pruned.removed+holes.reduce((n,h)=>n+h.junctionRepairs,0)};
 }
@@ -163,4 +240,26 @@ export function sourceCheck(q,ink){
  // Only reject a grossly smaller candidate: a surviving hole must not silently become the whole piece.
  if(ratio<.30&&q.box.w<w*.75&&q.box.h<h*.75&&w>=24&&h>=24)return {status:'rejected',ratio,reason:'The selected closed region is much smaller than the dominant source outline. Likely an opening or an incomplete drawing. Repair/crop the outline before building.'};
  return {status:'review',ratio,reason:'Source extent check passed; this does not certify geometric fidelity.'};
+}
+
+/* Independent local raster evidence check. This measures correspondence,
+   not dimensions, completeness, semantic correctness or hidden geometry. */
+export function contourEvidence(points,gray,w,h,threshold,radius=2){
+ if(points.length<3||gray.length!==w*h)return {coverage:0,weakEdges:points.length,totalEdges:points.length};
+ let samples=0,supported=0,weakEdges=0;
+ for(let i=0;i<points.length;i++){
+  const a=points[i],b=points[(i+1)%points.length],n=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])));let hit=0;
+  for(let j=0;j<n;j++){const x=Math.round(a[0]+(b[0]-a[0])*j/n),y=Math.round(a[1]+(b[1]-a[1])*j/n);let ok=false;
+   for(let dy=-radius;dy<=radius&&!ok;dy++)for(let dx=-radius;dx<=radius;dx++){if(dx*dx+dy*dy>radius*radius)continue;const X=x+dx,Y=y+dy;if(X>=0&&X<w&&Y>=0&&Y<h&&gray[Y*w+X]<threshold){ok=true;break}}
+   if(ok)hit++;
+  }samples+=n;supported+=hit;if(hit/n<.75)weakEdges++;
+ }
+ return {coverage:supported/(samples||1),weakEdges,totalEdges:points.length};
+}
+export function attachContourEvidence(q,gray,w,h){
+ if(!q||q.strategy==='filled-silhouette'||q.strategy==='native-svg')return q;
+ const t=Math.min(240,q.threshold+15),outer=contourEvidence(q.outer,gray,w,h,t),holes=q.holes.map(h=>contourEvidence(h.points,gray,w,h,t));
+ q.contourEvidence={outer,holes};
+ if(outer.coverage<.90||holes.some(h=>h.coverage<.90))q.warnings=[...(q.warnings||[]),'Weak raster support along some contour segments; inspect the source before building.'];
+ return q;
 }

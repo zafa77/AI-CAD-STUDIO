@@ -1,6 +1,6 @@
 {
   "name": "ai-cad-studio",
-  "version": "0.9.3-preview",
+  "version": "1.0.0-rc.3",
   "private": true,
   "type": "module",
   "scripts": {
