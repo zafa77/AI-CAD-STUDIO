@@ -1,3 +1,4 @@
+import {vectorTrace} from './drawing-vector-100.mjs';
 import {progressiveTrace as trace100} from './drawing-progressive-100.mjs';
 import {createDrawing as create100,compileDrawing as compile100,parseDimensions as dimensions100} from './drawing-model-100.mjs';
 import {verifyCutVolume} from './drawing-cut-audit-100.mjs';
@@ -214,4 +215,6 @@ check('RC1 integer dimensions and tolerance retained',()=>{const d=dimensions100
 check('RC1 independent cut removes predicted volume',()=>verifyCutVolume(100,80,24,6,5).status==='passed');
 check('RC1 partial cut rejected',()=>reject(()=>verifyCutVolume(100,90,24,6,5)));
 check('RC1 overlapping cut not falsely certified',()=>verifyCutVolume(100,90,24,6,5,false).status==='overlap-review');
+check('RC1 native closed vectors preserve exact outer width',()=>{const q=vectorTrace([{points:[[10,10],[110,10],[110,60],[10,60]]},{points:[[20,20],[30,20],[30,30],[20,30]]}],120,80);return q.box.w===100&&q.holes.length===1&&compile100(create100(q)).steps.length===4});
+check('RC1 native disconnected vectors rejected',()=>reject(()=>vectorTrace([{points:[[0,0],[20,0],[20,20],[0,20]]},{points:[[30,0],[40,0],[40,10],[30,10]]}],100,100)));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

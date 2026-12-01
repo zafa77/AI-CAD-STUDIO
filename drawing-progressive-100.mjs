@@ -11,7 +11,7 @@ export function progressiveTrace(gray,w,h,options={},progress=()=>{}){
  if(!q)q=traceDrawing(coarse.gray,coarse.w,coarse.h,options.threshold??120,options.gap??2,options.auto!==false,options.semantic!==false);
  const check=sourceCheck(q,inspectInk(coarse.gray,coarse.w,coarse.h,q.threshold));if(check.status==='rejected')throw Error(check.reason);
  q.sourceCheck=check;q.inverted=polarity.inverted;if(polarity.inverted)q.warnings.push('Dark background normalized automatically.');
- q.alternatives=(q.alternatives||[]).filter(a=>sourceCheck(a,inspectInk(coarse.gray,coarse.w,coarse.h,a.threshold)).status!=='rejected');
+ const inkByThreshold=new Map();q.alternatives=(q.alternatives||[]).filter(a=>{if(!inkByThreshold.has(a.threshold)){const ink=inspectInk(coarse.gray,coarse.w,coarse.h,a.threshold);inkByThreshold.set(a.threshold,{main:ink.main})}return sourceCheck(a,inkByThreshold.get(a.threshold)).status!=='rejected'});
  if(w===coarse.w&&h===coarse.h)return {...q,precision:'native',qualityStats:stats,processedWidth:w,processedHeight:h,elapsedMs:Math.round(performance.now()-start)};
  const sx=w/coarse.w,sy=h/coarse.h,base=scaleTrace(q,sx,sy),candidates=[q,...(q.alternatives||[])],alternatives=(q.alternatives||[]).map(a=>scaleTrace({...a,width:coarse.w,height:coarse.h},sx,sy)).slice(0,4);
  let refined=null,reason='';progress('Refining the original '+w+' × '+h+' px…');

@@ -198,6 +198,10 @@ try{
  }
  await page.locator('#image').setInputFiles({name:'open.png',mimeType:'image/png',buffer:Buffer.from(await rcPng('open'),'base64')});await page.locator('#preview').waitFor({state:'visible'});await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#drawingTraceStatus').textContent.includes('much smaller'),null,{timeout:60000});assert.ok(await page.locator('#drawingBuild').isDisabled());
  console.log('RC1 image gate: filled/inverted/12-hole models built with cut-volume validation; open outline rejected.');
+ // Native SVG subset, no raster trace: exact rectangle and cylinder hole.
+ await page.locator('#drawingNativeSVG').check();await page.locator('#image').setInputFiles({name:'exact.svg',mimeType:'image/svg+xml',buffer:Buffer.from(svg)});await page.locator('#preview').waitFor({state:'visible'});await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#drawingResolutionInfo').textContent.includes('Native SVG'),null,{timeout:30000});assert.equal(await page.locator('#traceHoles input').count(),1);await page.locator('#drawingBuild').click();await wait();assert.match(await page.locator('#insight').textContent(),/Cut volume checks: 1\/1 passed/);
+ await page.locator('#drawingNativeSVG').uncheck();
+ console.log('RC1 native SVG audit: rectangle and circle parsed as vector coordinates, CAD built.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));

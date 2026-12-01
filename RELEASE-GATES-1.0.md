@@ -8,7 +8,7 @@ This branch is **1.0.0-rc.1**, not a claim of completed universal reconstruction
 | v0.9.16 geometry | 120-point contour limit, 24 openings, lower small-region threshold | robust spline/ellipse, subpixel fitting, chamfer/fillet constraints, real validation |
 | v0.9.17 dimensions | integer labels, tolerance, thread/chamfer candidates | OCR position mapping and constraint solver |
 | v0.9.18 validation | source extent rejection, independent cutter volume comparisons, report skipped overlap checks | local section/mesh validation, STEP round-trip, robust repair |
-| v0.9.19 vector import | existing SVG rasterization | native SVG/DXF/PDF |
+| v0.9.19 vector import | opt-in native SVG rectangles, circles, polygons; existing raster fallback | full SVG paths/transforms, DXF/PDF |
 | v0.9.20 multi-view | no claim | correspondence and 3D feature inference |
 | v0.9.21 trained ML | no claim | licensed training corpus, holdout dataset, browser inference |
 

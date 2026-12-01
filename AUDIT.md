@@ -94,3 +94,5 @@ Resolution modes, explicit effective resolution and latency, safe image-only SVG
 
 ## 1.0.0-rc.1
 Addresses measured gross failures and cut-volume verification. See RELEASE-GATES-1.0.md; full 1.0 scope is not complete. CI required.
+
+RC1 first audit: 189/190 logic checks; dimension regexp escaped incorrectly, corrected. Added strict opt-in native SVG subset and separate regression; no arbitrary SVG/PDF/DXF claim.
