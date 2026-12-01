@@ -1,3 +1,4 @@
+import {repairLineJunctions} from './drawing-geometry-100.mjs';
 import {openingContained} from './drawing-model-100.mjs';
 import {vectorTrace} from './drawing-vector-100.mjs';
 import {progressiveTrace as trace100} from './drawing-progressive-100.mjs';
@@ -239,5 +240,13 @@ function rc2Raster(kind){
 }
 check('RC2 retains large rectangular frame opening',()=>{const f=rc2Raster('large'),q=trace100(f.gray,f.w,f.h);return q.holes.length===1&&q.holes[0].points.length>=4&&compile100(create100(q)).steps.filter(s=>s.op==='cut').length===1});
 check('RC2 preserves a resolved 4x3 pixel silhouette opening',()=>{const f=rc2Raster('micro'),q=trace100(f.gray,f.w,f.h);return q.holes.length===1&&compile100(create100(q)).steps.filter(s=>s.op==='cut').length===1});
+
+
+const junctionPoly=[[5,20],[40,20],[40,24],[46,24],[46,20],[115,20],[115,90],[5,90]];
+const junctionInk=(supported=true)=>{const w=120,h=100,g=new Uint8Array(w*h).fill(255);for(let x=5;x<=115;x++)if(supported||x<=40||x>=46)g[20*w+x]=0;return g};
+check('RC3 source-supported collinear junction detour repaired',()=>{const r=repairLineJunctions(junctionPoly,junctionInk(),120,100,120);return r.removed===2&&r.poly.length===6&&r.poly.every(p=>p[1]!==24)});
+check('RC3 real notch with no source chord is retained',()=>repairLineJunctions(junctionPoly,junctionInk(false),120,100,120).removed===0);
+check('RC3 no unsupported repair on blank source',()=>repairLineJunctions(junctionPoly,new Uint8Array(12000).fill(255),120,100,120).removed===0);
+check('RC3 intentional chamfer retained',()=>{const p=[[5,20],[100,20],[115,35],[115,90],[5,90]];return repairLineJunctions(p,junctionInk(),120,100,120).removed===0});
 
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

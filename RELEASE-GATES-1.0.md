@@ -13,3 +13,6 @@ This branch is **1.0.0-rc.1**, not a claim of completed universal reconstruction
 | v0.9.21 trained ML | no claim | licensed training corpus, holdout dataset, browser inference |
 
 A single 2D image does not establish hidden geometry, depths, material, or scale. Filled silhouettes are planar projections, not general photograph reconstruction. No automatic 100% accuracy certificate. Independent cut-volume checks certify only material removed by a known cutter, not correctness of the source interpretation. 24 openings remains a bounded limit; disconnected bodies remain review-only. Before final 1.0 require real annotated industrial dataset, native vector and multi-view implementation, cross-browser and hardware performance, independent STEP validation and measured failure rates.
+
+## RC3 increment
+Source-supported local collinear continuation suppresses bounded annotation detours with two aligned flanks. Real unsupported notches are retained. This is not a full graph-based arc/junction solver. Test coverage is synthetic and source fidelity still needs original industrial drawings.
