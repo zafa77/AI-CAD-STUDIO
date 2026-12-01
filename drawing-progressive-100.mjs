@@ -1,3 +1,4 @@
+import {createDrawing,compileDrawing} from './drawing-model-100.mjs';
 import {normalizePolarity} from './drawing-intake-100.mjs';
 import {traceDrawing,refineDrawing,area,bounds2,inside,inspectInk,silhouetteTrace,sourceCheck,attachContourEvidence} from './drawing-geometry-100.mjs';
 import {qualityStats,stretchContrast} from './drawing-input-0914.mjs';
@@ -12,7 +13,7 @@ export function progressiveTrace(gray,w,h,options={},progress=()=>{}){
  const check=sourceCheck(q,inspectInk(coarse.gray,coarse.w,coarse.h,q.threshold));if(check.status==='rejected')throw Error(check.reason);
  q.sourceCheck=check;q.inverted=polarity.inverted;if(polarity.inverted)q.warnings.push('Dark background normalized automatically.');
  const inkByThreshold=new Map();q.alternatives=(q.alternatives||[]).filter(a=>{if(!inkByThreshold.has(a.threshold)){const ink=inspectInk(coarse.gray,coarse.w,coarse.h,a.threshold);inkByThreshold.set(a.threshold,{main:ink.main})}return sourceCheck(a,inkByThreshold.get(a.threshold)).status!=='rejected'});
- if(w===coarse.w&&h===coarse.h){attachContourEvidence(q,processed,w,h);for(const a of q.alternatives||[])attachContourEvidence(a,processed,w,h);return {...q,precision:'native',qualityStats:stats,processedWidth:w,processedHeight:h,elapsedMs:Math.round(performance.now()-start)};}
+ if(w===coarse.w&&h===coarse.h){attachContourEvidence(q,processed,w,h);for(const a of q.alternatives||[])attachContourEvidence(a,processed,w,h);return {...preflightCandidates(q),precision:'native',qualityStats:stats,processedWidth:w,processedHeight:h,elapsedMs:Math.round(performance.now()-start)};}
  const sx=w/coarse.w,sy=h/coarse.h,base=scaleTrace(q,sx,sy),candidates=[q,...(q.alternatives||[])],alternatives=(q.alternatives||[]).map(a=>scaleTrace({...a,width:coarse.w,height:coarse.h},sx,sy)).slice(0,4);
  let refined=null,reason='';progress('Refining the original '+w+' × '+h+' px…');
  // One full-resolution pass; search at reduced resolution avoids dozens of huge allocations.
@@ -21,5 +22,12 @@ export function progressiveTrace(gray,w,h,options={},progress=()=>{}){
  const preserved=base.holes.every(h=>r.holes.some(k=>overlap(bounds2(h.points),bounds2(k.points))>.45));
  if(similar&&preserved){refined={...r,precision:'native'};}else{reason='Full-resolution trace changed the silhouette or lost openings; coarse result retained for review.';alternatives.unshift({...r,precision:'native'})}
  }catch(e){reason='Full-resolution refinement failed: '+e.message+'; coarse result retained.'}
- const best=refined||base;best.alternatives=[...(refined?[base]:[]),...alternatives].slice(0,6);best.warnings=[...best.warnings,...(polarity.inverted&&!best.warnings.some(w=>w.includes('Dark background'))?['Dark background normalized automatically.']:[]),...(reason?[reason]:[])];attachContourEvidence(best,processed,w,h);for(const a of best.alternatives||[])attachContourEvidence(a,processed,w,h);return {...best,qualityStats:stats,processedWidth:refined?w:coarse.w,processedHeight:refined?h:coarse.h,elapsedMs:Math.round(performance.now()-start)};
+ const best=refined||base;best.alternatives=[...(refined?[base]:[]),...alternatives].slice(0,6);best.warnings=[...best.warnings,...(polarity.inverted&&!best.warnings.some(w=>w.includes('Dark background'))?['Dark background normalized automatically.']:[]),...(reason?[reason]:[])];attachContourEvidence(best,processed,w,h);for(const a of best.alternatives||[])attachContourEvidence(a,processed,w,h);return {...preflightCandidates(best),qualityStats:stats,processedWidth:refined?w:coarse.w,processedHeight:refined?h:coarse.h,elapsedMs:Math.round(performance.now()-start)};
+}
+
+export function preflightCandidates(q){
+ const variants=[q,...(q.alternatives||[])],passed=[],rejected=[];
+ for(const a of variants){const {alternatives,...rest}=a;const candidate={...rest,width:a.width??q.width,height:a.height??q.height};try{compileDrawing(createDrawing(candidate));passed.push(candidate)}catch(e){rejected.push(String(e.message||e))}}
+ if(!passed.length)throw Error('No buildable contour variant. '+(rejected[0]||'Review the drawing.')+' Try a lower threshold or crop the original drawing.');
+ const best=passed[0];return {...best,alternatives:passed.slice(1,7),warnings:[...(best.warnings||[]),...(rejected.length?[rejected.length+' non-buildable contour variant(s) rejected before 3D generation.']:[])]};
 }
