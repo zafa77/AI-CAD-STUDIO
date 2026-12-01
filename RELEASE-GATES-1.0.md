@@ -18,3 +18,6 @@ A single 2D image does not establish hidden geometry, depths, material, or scale
 Source-supported local collinear continuation suppresses bounded annotation detours with two aligned flanks. Real unsupported notches are retained. This is not a full graph-based arc/junction solver. Test coverage is synthetic and source fidelity still needs original industrial drawings.
 
 RC3 also adds bounded source-supported circular continuation, local contour raster evidence reporting and the matching release handshake. Coverage is not a dimensional-accuracy or completeness score.
+
+## RC4 regression repair
+Conservative line threshold ranking (not maximum opening count), annotation micro-cell rejection, simple polygon validation after simplification and each repair, and compile-time preflight of selectable raster variants. Filled silhouette micro-feature handling remains. Unbuildable variants are reported and rejected, not silently accepted. Industrial source fidelity remains unverified.

@@ -1,6 +1,6 @@
 import {slotPoints} from './profile-primitives-0911.mjs';
 import {validateProgram,step} from './drawing-program-100.mjs';
-import {bounds2,inside} from './drawing-geometry-100.mjs';
+import {bounds2,inside,simpleLoop} from './drawing-geometry-100.mjs';
 const number=(n,lo,hi)=>typeof n==='number'&&Number.isFinite(n)&&n>=lo&&n<=hi;
 const point=p=>Array.isArray(p)&&p.length===2&&p.every(x=>number(x,-.01,1.01));
 const poly=p=>Array.isArray(p)&&p.length>=3&&p.length<=124&&p.every(point);
@@ -38,13 +38,14 @@ export function createDrawing(trace,width=100,thickness=5){
 }
 export function compileDrawing(d){if(!d||d.version!==1||!number(d.width,.1,1000)||!number(d.height,.1,1000)||!number(d.thickness,.1,998)||!poly(d.outer)||!Array.isArray(d.holes)||d.holes.length>24)throw Error('Invalid drawing profile or dimensions');
  const clean={version:1,width:d.width,height:d.height,thickness:d.thickness,outer:d.outer.map(p=>[...p]),holes:[],scaleVerified:d.scaleVerified===true,curved:d.curved===true,toleranceRatio:number(d.toleranceRatio,.00001,.15)?d.toleranceRatio:.01};
- const xy=([x,y])=>[(x-.5)*d.width,(y-.5)*d.height],outer=clean.outer.map(xy);const steps=[step('s1','extrude',[d.thickness],[],outer)];
+ const xy=([x,y])=>[(x-.5)*d.width,(y-.5)*d.height],outer=clean.outer.map(xy);if(!simpleLoop(outer))throw Error('Outer profile is self-intersecting or touches itself. Select another contour variant.');const steps=[step('s1','extrude',[d.thickness],[],outer)];
  let result='s1';const append=(op,a=[],r=[],p=[])=>{const id='s'+(steps.length+1);steps.push(step(id,op,a,r,p));return id};
  for(const h of d.holes){if(!h||typeof h.enabled!=='boolean'||!['circle','slot','profile'].includes(h.kind)||!point(h.center)||!number(h.width,.05,1000)||!number(h.height,.05,1000)||!poly(h.points))throw Error('Invalid opening');
  const mode=h.mode??(h.enabled?'through':'reference');if(!['reference','through','pocket'].includes(mode))throw Error('Invalid feature operation');const depth=h.depth??d.thickness/2;if(h.enabled&&mode==='pocket'&&(!number(depth,.01,d.thickness)||depth>=d.thickness))throw Error('Pocket depth must be positive and less than plate thickness');const hole={enabled:h.enabled&&mode!=='reference',mode,nested:h.nested===true,depth:Number.isFinite(depth)?depth:d.thickness/2,kind:h.kind,center:[...h.center],width:h.width,height:h.kind==='circle'?h.width:h.height,angle:h.kind==='slot'&&number(h.angle,-360,360)?h.angle:0,points:h.points.map(p=>[...p])};if(hole.kind==='slot'&&hole.width<=hole.height)throw Error('Slot length must exceed its width.');clean.holes.push(hole);if(!hole.enabled)continue;
  const center=xy(hole.center),bb=bounds2(hole.points);if(bb.w<=0||bb.h<=0)throw Error('Zero-size opening');
  const outline=hole.kind==='circle'?Array.from({length:24},(_,i)=>[center[0]+hole.width/2*Math.cos(i*Math.PI/12),center[1]+hole.width/2*Math.sin(i*Math.PI/12)]):hole.kind==='slot'?slotPoints(center,hole.width,hole.height,hole.angle*Math.PI/180):hole.points.map(([x,y])=>[center[0]+(x-bb.x-bb.w/2)*hole.width/bb.w,center[1]+(y-bb.y-bb.h/2)*hole.height/bb.h]);
- if(!openingContained(outer,outline,hole.kind==='circle'?{center,radius:hole.width/2}:null))throw Error('Opening crosses or touches the outer contour. Check size or position.');
+ if(!simpleLoop(outline))throw Error('Opening '+clean.holes.length+' has a self-intersecting profile. Review this opening or select another contour variant.');
+ if(!openingContained(outer,outline,hole.kind==='circle'?{center,radius:hole.width/2}:null))throw Error('Opening '+clean.holes.length+' crosses or touches the outer contour. Check size or position.');
  const cutHeight=hole.mode==='pocket'?hole.depth+1:d.thickness+2,z=hole.mode==='pocket'?d.thickness-hole.depth:-1;const tool=hole.kind==='circle'?append('cylinder',[hole.width,cutHeight]):append('extrude',[cutHeight],[],outline);
  const moved=append('translate',hole.kind==='circle'?[...center,z]:[0,0,z],[tool]);result=append('cut',[],[result,moved]);
  }

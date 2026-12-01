@@ -1,3 +1,5 @@
+import {simpleLoop,traceDrawing as traceRC4} from './drawing-geometry-100.mjs';
+import {preflightCandidates} from './drawing-progressive-100.mjs';
 import {repairLineJunctions,repairArcJunctions,contourEvidence} from './drawing-geometry-100.mjs';
 import {openingContained} from './drawing-model-100.mjs';
 import {vectorTrace} from './drawing-vector-100.mjs';
@@ -259,4 +261,11 @@ check('RC3 arc repair does not invent an unsupported contour',()=>repairArcJunct
 
 check('RC3 raster evidence does not certify unsupported segments',()=>{const p=[[5,20],[115,20],[115,90],[5,90]],r=contourEvidence(p,junctionInk(),120,100,120);return r.coverage<.6&&r.weakEdges>=3});
 check('RC3 evidence is present on a line drawing',()=>{const f=reliabilityFixture('line'),q=trace100(f.gray,f.w,f.h);return q.contourEvidence?.outer.coverage>.8&&q.contourEvidence.holes.length===2});
+
+check('RC4 rejects bow-tie and repeated nonadjacent vertices',()=>!simpleLoop([[0,0],[10,10],[0,10],[10,0]])&&!simpleLoop([[0,0],[10,0],[5,5],[10,10],[0,10],[5,5]]));
+check('RC4 permits simple concave outlines',()=>simpleLoop([[0,0],[10,0],[10,10],[5,6],[0,10]]));
+check('RC4 preflight falls back to buildable alternative',()=>{const f=reliabilityFixture('line'),q=trace100(f.gray,f.w,f.h),bad={...q,outer:[[0,0],[10,10],[0,10],[10,0]],alternatives:[q]};const p=preflightCandidates(bad);return p.holes.length===2&&simpleLoop(p.outer)&&p.warnings.some(w=>w.includes('non-buildable'))});
+check('RC4 no buildable variant is explicitly rejected',()=>reject(()=>preflightCandidates({width:100,height:100,box:{x:0,y:0,w:10,h:10},outer:[[0,0],[10,10],[0,10],[10,0]],holes:[],alternatives:[]})));
+check('RC4 line drawing rejects annotation micro-cells',()=>{const w=260,h=200,g=new Uint8Array(w*h).fill(255);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const border=Math.abs(Math.max(Math.abs(x-130)-108,Math.abs(y-100)-76))<1.1;const hole=Math.abs(Math.hypot(x-85,y-90)-16)<1.1;const tiny=x>=155&&x<=159&&y>=85&&y<=89&&(x===155||x===159||y===85||y===89);if(border||hole||tiny)g[y*w+x]=0}return traceRC4(g,w,h,120,2,false,false).holes.length===1});
+
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
