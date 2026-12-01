@@ -75,3 +75,6 @@ Nested interior contours are shown blue and retained as reference features, opti
 
 ## v0.9.14 image precision
 Fast 1000, High 2000 (default), Ultra 4000 maximum long side. Raster images are never enlarged; SVG is rendered as an image at the requested size, not parsed as native vectors. BMP browser decoding supported. 20 MB file limit, 40 MP source guard, 16 MP processing limit. Adaptive search at up to 1000 px, then one native-resolution refinement; fallback disclosed with actual processed size and alternatives. Optional contrast stretching. Logs source/selected/actual resolution and tracing duration. Larger images can still use significant memory and are not guaranteed more accurate; cropped, clear drawings recommended.
+
+## 1.0.0-rc.1
+Consolidated reliability candidate: filled silhouettes, polarity, source extent guard, more contours and holes, dimension candidates, independent cut-volume checks. See RELEASE-GATES-1.0.md for limitations.

@@ -91,3 +91,6 @@ Nested fixture initially exposed a selection regression: the outline-first candi
 
 ## v0.9.14 candidate
 Resolution modes, explicit effective resolution and latency, safe image-only SVG rasterization, BMP admission, optional contrast normalization, bounded single full-resolution pass after coarse search. Raster upscaling disabled. Browser regression requires actual high/ultra resolution SVG trace and CAD build. No native vector parser, no automatic annotation removal guarantee or device memory benchmark.
+
+## 1.0.0-rc.1
+Addresses measured gross failures and cut-volume verification. See RELEASE-GATES-1.0.md; full 1.0 scope is not complete. CI required.

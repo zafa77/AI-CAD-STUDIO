@@ -12,7 +12,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 0\.9\.14/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 1\.0\.0-rc\.1/);
  for(const type of ['plate','cylinder','washer','flange','block','gear']){await page.locator('[data-type="'+type+'"]').click();await wait();assert.equal(await page.locator('#loading').isHidden(),true)}
  await page.locator('#p-height').fill('20');assert.equal(await page.locator('[data-format="step"]').isDisabled(),true);await page.locator('#apply').click();await wait();
  assert.match(await page.locator('#stats').textContent(),/20\.00 mm/);
@@ -189,6 +189,15 @@ try{
  assert.equal(await page.locator('#traceHoles input').count(),1);await page.locator('#drawingBuild').click();await wait();assert.equal(await page.locator('#parameters details:not([data-reference])').count(),1);
  await page.locator('#drawingPrecision').selectOption('ultra');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#drawingResolutionInfo').textContent.includes('actual 4000 × 2400 px'),null,{timeout:120000});assert.equal(await page.locator('#traceHoles input').count(),1);await page.locator('#drawingBuild').click();await wait();await page.screenshot({path:'audit-artifacts/ultra-svg.png'});
  console.log('Precision audit: SVG rasterized at 2000 and 4000 pixels, actual full-resolution refinement and CAD rebuild confirmed.');
+ // Regression: filled silhouette, dark background, open outline, and 12-hole pattern.
+ const rcPng=async kind=>page.evaluate(async kind=>{const {reliabilityFixture}=await import('/drawing-reliability-fixture-100.mjs'),{gray,w,h}=reliabilityFixture(kind),c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d'),d=ctx.createImageData(w,h);for(let i=0;i<gray.length;i++){d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=gray[i];d.data[i*4+3]=255}ctx.putImageData(d,0,0);return c.toDataURL('image/png').split(',')[1]},kind);
+ await page.locator('#drawingPrecision').selectOption('fast');
+ for(const [kind,count] of [['filled',2],['inverted',2],['many',12]]){
+ await page.locator('#image').setInputFiles({name:kind+'.png',mimeType:'image/png',buffer:Buffer.from(await rcPng(kind),'base64')});await page.locator('#preview').waitFor({state:'visible'});await page.locator('#generate').click();await page.waitForFunction(n=>document.querySelector('#drawingTraceStatus').textContent.includes(n+' candidate openings'),count,{timeout:60000});assert.equal(await page.locator('#traceHoles input').count(),count);
+ await page.locator('#drawingBuild').click();await wait();assert.match(await page.locator('#insight').textContent(),new RegExp('Cut volume checks: '+count+'/'+count+' passed'));await page.screenshot({path:'audit-artifacts/rc1-'+kind+'.png'});
+ }
+ await page.locator('#image').setInputFiles({name:'open.png',mimeType:'image/png',buffer:Buffer.from(await rcPng('open'),'base64')});await page.locator('#preview').waitFor({state:'visible'});await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#drawingTraceStatus').textContent.includes('much smaller'),null,{timeout:60000});assert.ok(await page.locator('#drawingBuild').isDisabled());
+ console.log('RC1 image gate: filled/inverted/12-hole models built with cut-volume validation; open outline rejected.');
  const logD=page.waitForEvent('download');await page.locator('#report').click();const logFile=await logD;await logFile.saveAs('audit-artifacts/browser-log.json');
  const log=JSON.parse(await readFile(await logFile.path(),'utf8'));const builds=log.events.filter(e=>e.event==='build');
  assert.ok(builds.some(e=>e.spec.type==='cube'&&e.spec.params.side===30&&Math.abs(e.quality.volume-27000)<0.01));
