@@ -21,3 +21,8 @@ RC3 also adds bounded source-supported circular continuation, local contour rast
 
 ## RC4 regression repair
 Conservative line threshold ranking (not maximum opening count), annotation micro-cell rejection, simple polygon validation after simplification and each repair, and compile-time preflight of selectable raster variants. Filled silhouette micro-feature handling remains. Unbuildable variants are reported and rejected, not silently accepted. Industrial source fidelity remains unverified.
+
+## RC5 engineering fit
+New bounded robust line/arc segmentation shared by review overlay and solid kernel. Accept only fewer primitives with bidirectional deviation, area, extent and simple-loop checks. Fallback to previous fitting when not justified. A local raster estimate is not a dimension solver. Industrial original drawing not yet validated.
+
+RC5 includes opt-out live dimension editing (450 ms debounce), preserves viewport and form during dimension edits, and queues newer edits instead of overwriting them. Invalid inputs retain previous geometry; export remains disabled until a valid rebuild.

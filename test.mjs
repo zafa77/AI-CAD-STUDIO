@@ -1,3 +1,4 @@
+import {fitEngineeringProfile} from './engineering-fit-100.mjs';
 import {simpleLoop,traceDrawing as traceRC4} from './drawing-geometry-100.mjs';
 import {preflightCandidates} from './drawing-progressive-100.mjs';
 import {repairLineJunctions,repairArcJunctions,contourEvidence} from './drawing-geometry-100.mjs';
@@ -267,5 +268,12 @@ check('RC4 permits simple concave outlines',()=>simpleLoop([[0,0],[10,0],[10,10]
 check('RC4 preflight falls back to buildable alternative',()=>{const f=reliabilityFixture('line'),q=trace100(f.gray,f.w,f.h),bad={...q,outer:[[0,0],[10,10],[0,10],[10,0]],alternatives:[q]};const p=preflightCandidates(bad);return p.holes.length===2&&simpleLoop(p.outer)&&p.warnings.some(w=>w.includes('non-buildable'))});
 check('RC4 no buildable variant is explicitly rejected',()=>reject(()=>preflightCandidates({width:100,height:100,box:{x:0,y:0,w:10,h:10},outer:[[0,0],[10,10],[0,10],[10,0]],holes:[],alternatives:[]})));
 check('RC4 line drawing rejects annotation micro-cells',()=>{const w=260,h=200,g=new Uint8Array(w*h).fill(255);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const border=Math.abs(Math.max(Math.abs(x-130)-108,Math.abs(y-100)-76))<1.1;const hole=Math.abs(Math.hypot(x-85,y-90)-16)<1.1;const tiny=x>=155&&x<=159&&y>=85&&y<=89&&(x===155||x===159||y===85||y===89);if(border||hole||tiny)g[y*w+x]=0}return traceRC4(g,w,h,120,2,false,false).holes.length===1});
+
+
+const roughRect=[[0,0],[12,.2],[20,-1.8],[22,.1],[40,0],[60,.4],[80,0],[100,0],[100,15],[100.3,25],[98.1,27],[100,30],[100,50],[80,50],[60,50.2],[40,48.1],[38,50],[20,50],[0,50],[0,35],[.2,20],[0,0]].slice(0,-1);
+check('RC5 regularizes noisy straight geometry with fewer primitives',()=>{const a=fitProfile(roughRect,1),b=fitEngineeringProfile(roughRect,1);return b.segments.length<a.segments.length&&b.lines<=6&&b.maxDeviation<=4.62});
+check('RC5 retains real deep notch',()=>{const p=[[0,0],[30,0],[30,12],[50,12],[50,0],[100,0],[100,50],[0,50]],q=sampleCurve(fitEngineeringProfile(p,1));return q.some(v=>v[1]>=11&&v[1]<=13&&v[0]>=29&&v[0]<=51)});
+check('RC5 rectangle remains exactly four sides',()=>{const p=fitEngineeringProfile([[0,0],[100,0],[100,60],[0,60]],1);return p.lines===4&&p.arcs===0});
+check('RC5 exact capsule retains circular ends',()=>fitEngineeringProfile(exactCapsule,.7).arcs===2);
 
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
