@@ -1,3 +1,4 @@
+import {openingContained} from './drawing-model-100.mjs';
 import {vectorTrace} from './drawing-vector-100.mjs';
 import {progressiveTrace as trace100} from './drawing-progressive-100.mjs';
 import {createDrawing as create100,compileDrawing as compile100,parseDimensions as dimensions100} from './drawing-model-100.mjs';
@@ -217,4 +218,13 @@ check('RC1 partial cut rejected',()=>reject(()=>verifyCutVolume(100,90,24,6,5)))
 check('RC1 overlapping cut not falsely certified',()=>verifyCutVolume(100,90,24,6,5,false).status==='overlap-review');
 check('RC1 native closed vectors preserve exact outer width',()=>{const q=vectorTrace([{points:[[10,10],[110,10],[110,60],[10,60]]},{points:[[20,20],[30,20],[30,30],[20,30]]}],120,80);return q.box.w===100&&q.holes.length===1&&compile100(create100(q)).steps.length===4});
 check('RC1 native disconnected vectors rejected',()=>reject(()=>vectorTrace([{points:[[0,0],[20,0],[20,20],[0,20]]},{points:[[30,0],[40,0],[40,10],[30,10]]}],100,100)));
+
+const concaveOuter=[[0,0],[10,0],[10,10],[6,10],[6,4],[4,4],[4,10],[0,10]];
+check('RC2 rejects cut crossing concave notch between interior vertices',()=>!openingContained(concaveOuter,[[2,6],[8,6],[8,7],[2,7]]));
+check('RC2 accepts fully contained profile in concave part',()=>openingContained(concaveOuter,[[1,5],[3,5],[3,7],[1,7]]));
+check('RC2 rejects circle tangent to outer boundary',()=>!openingContained(concaveOuter,[],{center:[2,2],radius:2}));
+check('RC2 accepts exact circle with positive wall',()=>openingContained(concaveOuter,[],{center:[2,2],radius:1.9}));
+check('RC2 rejects circle intersecting between angular samples',()=>!openingContained([[0,0],[10,0],[10,10],[0,10]],[],{center:[5,5],radius:5.001}));
+check('RC2 rejects profile tangent to notch',()=>!openingContained(concaveOuter,[[2,5],[4,5],[4,7],[2,7]]));
+
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
