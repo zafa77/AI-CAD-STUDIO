@@ -241,3 +241,25 @@ export function sourceCheck(q,ink){
  if(ratio<.30&&q.box.w<w*.75&&q.box.h<h*.75&&w>=24&&h>=24)return {status:'rejected',ratio,reason:'The selected closed region is much smaller than the dominant source outline. Likely an opening or an incomplete drawing. Repair/crop the outline before building.'};
  return {status:'review',ratio,reason:'Source extent check passed; this does not certify geometric fidelity.'};
 }
+
+/* Independent local raster evidence check. This measures correspondence,
+   not dimensions, completeness, semantic correctness or hidden geometry. */
+export function contourEvidence(points,gray,w,h,threshold,radius=2){
+ if(points.length<3||gray.length!==w*h)return {coverage:0,weakEdges:points.length,totalEdges:points.length};
+ let samples=0,supported=0,weakEdges=0;
+ for(let i=0;i<points.length;i++){
+  const a=points[i],b=points[(i+1)%points.length],n=Math.max(2,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])));let hit=0;
+  for(let j=0;j<n;j++){const x=Math.round(a[0]+(b[0]-a[0])*j/n),y=Math.round(a[1]+(b[1]-a[1])*j/n);let ok=false;
+   for(let dy=-radius;dy<=radius&&!ok;dy++)for(let dx=-radius;dx<=radius;dx++){if(dx*dx+dy*dy>radius*radius)continue;const X=x+dx,Y=y+dy;if(X>=0&&X<w&&Y>=0&&Y<h&&gray[Y*w+X]<threshold){ok=true;break}}
+   if(ok)hit++;
+  }samples+=n;supported+=hit;if(hit/n<.75)weakEdges++;
+ }
+ return {coverage:supported/(samples||1),weakEdges,totalEdges:points.length};
+}
+export function attachContourEvidence(q,gray,w,h){
+ if(!q||q.strategy==='filled-silhouette'||q.strategy==='native-svg')return q;
+ const t=Math.min(240,q.threshold+15),outer=contourEvidence(q.outer,gray,w,h,t),holes=q.holes.map(h=>contourEvidence(h.points,gray,w,h,t));
+ q.contourEvidence={outer,holes};
+ if(outer.coverage<.90||holes.some(h=>h.coverage<.90))q.warnings=[...(q.warnings||[]),'Weak raster support along some contour segments; inspect the source before building.'];
+ return q;
+}

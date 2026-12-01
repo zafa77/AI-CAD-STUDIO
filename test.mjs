@@ -1,4 +1,4 @@
-import {repairLineJunctions,repairArcJunctions} from './drawing-geometry-100.mjs';
+import {repairLineJunctions,repairArcJunctions,contourEvidence} from './drawing-geometry-100.mjs';
 import {openingContained} from './drawing-model-100.mjs';
 import {vectorTrace} from './drawing-vector-100.mjs';
 import {progressiveTrace as trace100} from './drawing-progressive-100.mjs';
@@ -256,4 +256,7 @@ const arcInk=(supported=true)=>{const g=new Uint8Array(14400).fill(255);for(let 
 check('RC3 source-supported circular continuation repairs branch',()=>{const r=repairArcJunctions(arcPoly,arcInk(),120,120,120);return r.removed>=2&&r.poly.every(p=>Math.hypot(p[0]-arcPoint(-75,46)[0],p[1]-arcPoint(-75,46)[1])>1)});
 check('RC3 arc repair does not invent an unsupported contour',()=>repairArcJunctions(arcPoly,arcInk(false),120,120,120).removed===0);
 
+
+check('RC3 raster evidence does not certify unsupported segments',()=>{const p=[[5,20],[115,20],[115,90],[5,90]],r=contourEvidence(p,junctionInk(),120,100,120);return r.coverage<.6&&r.weakEdges>=3});
+check('RC3 evidence is present on a line drawing',()=>{const f=reliabilityFixture('line'),q=trace100(f.gray,f.w,f.h);return q.contourEvidence?.outer.coverage>.8&&q.contourEvidence.holes.length===2});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
