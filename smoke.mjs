@@ -18,7 +18,7 @@ try{
  assert.equal(await page.locator('#p-module').inputValue(),'3');
  await page.locator('#p-module').fill('');
  await page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.includes('Invalid dimensions'),null,{timeout:10000});
- assert.match(await page.locator('#stats').textContent,/78\.00/);
+ assert.match(await page.locator('#stats').textContent(),/78\.00/);
  await page.locator('#liveDimensions').uncheck();
  await page.locator('#p-module').fill('2');
  await page.locator('#apply').click();await wait();
