@@ -72,3 +72,6 @@ Annotation-aware trace alternative with source-ink supported recovery of circles
 
 ## v0.9.13
 Nested interior contours are shown blue and retained as reference features, optionally converted to through cuts or adjustable-depth pockets. Single-view depth is unknown. Robust circle hypotheses require radial consensus, angular coverage and source ink. Small boundary detours are pruned only with source support. These are geometric heuristics, not a complete junction graph or semantic recognition model.
+
+## v0.9.14 image precision
+Fast 1000, High 2000 (default), Ultra 4000 maximum long side. Raster images are never enlarged; SVG is rendered as an image at the requested size, not parsed as native vectors. BMP browser decoding supported. 20 MB file limit, 40 MP source guard, 16 MP processing limit. Adaptive search at up to 1000 px, then one native-resolution refinement; fallback disclosed with actual processed size and alternatives. Optional contrast stretching. Logs source/selected/actual resolution and tracing duration. Larger images can still use significant memory and are not guaranteed more accurate; cropped, clear drawings recommended.

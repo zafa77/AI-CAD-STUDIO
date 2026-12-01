@@ -88,3 +88,6 @@ Root cause: unconditional union of enclosed regions turns extension-line cells i
 New uploaded 623x465 drawing independently inspected with OpenCV: nested region with triangle, three circular openings and leader intersections; former smallest-enclosed-cell filter discards nested parent. Preserve repeated nested profiles as explicit reference/optional pocket; robust angular/radial circle consensus and conservative source-supported short detour pruning. Depth unknown; no automatic pocket semantics claimed. Synthetic fixture regression and browser CAD pocket export required. User image not committed.
 
 Nested fixture initially exposed a selection regression: the outline-first candidate selected the enclosed pocket instead of the full silhouette. Hierarchy guard prevents substituting an interior boundary for an established outer profile. Retest required.
+
+## v0.9.14 candidate
+Resolution modes, explicit effective resolution and latency, safe image-only SVG rasterization, BMP admission, optional contrast normalization, bounded single full-resolution pass after coarse search. Raster upscaling disabled. Browser regression requires actual high/ultra resolution SVG trace and CAD build. No native vector parser, no automatic annotation removal guarantee or device memory benchmark.
