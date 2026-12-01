@@ -1,3 +1,4 @@
+import {semanticScan} from './semantic-scanner-100.mjs';
 import {createDrawing,compileDrawing} from './drawing-model-100.mjs';
 import {normalizePolarity} from './drawing-intake-100.mjs';
 import {traceDrawing,refineDrawing,area,bounds2,inside,inspectInk,silhouetteTrace,sourceCheck,attachContourEvidence} from './drawing-geometry-100.mjs';
@@ -10,6 +11,7 @@ export function progressiveTrace(gray,w,h,options={},progress=()=>{}){
  progress('Searching contrast on '+coarse.w+' × '+coarse.h+' px…');
  const threshold=options.auto===false?(options.threshold??120):Math.max(120,Math.min(235,Math.round((stats.dark+stats.background)/2)));let q=silhouetteTrace(coarse.gray,coarse.w,coarse.h,threshold);
  if(!q)q=traceDrawing(coarse.gray,coarse.w,coarse.h,options.threshold??120,options.gap??2,options.auto!==false,options.semantic!==false);
+ if(options.auto!==false&&options.semantic!==false&&q.strategy!=='filled-silhouette'&&w===coarse.w&&h===coarse.h){progress('Separating visible outlines from thin annotations…');q=semanticScan(q,coarse.gray,coarse.w,coarse.h,q.threshold,options.gap??2);}
  const check=sourceCheck(q,inspectInk(coarse.gray,coarse.w,coarse.h,q.threshold));if(check.status==='rejected')throw Error(check.reason);
  q.sourceCheck=check;q.inverted=polarity.inverted;if(polarity.inverted)q.warnings.push('Dark background normalized automatically.');
  const inkByThreshold=new Map();q.alternatives=(q.alternatives||[]).filter(a=>{if(!inkByThreshold.has(a.threshold)){const ink=inspectInk(coarse.gray,coarse.w,coarse.h,a.threshold);inkByThreshold.set(a.threshold,{main:ink.main})}return sourceCheck(a,inkByThreshold.get(a.threshold)).status!=='rejected'});
