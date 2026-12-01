@@ -224,7 +224,20 @@ check('RC2 rejects cut crossing concave notch between interior vertices',()=>!op
 check('RC2 accepts fully contained profile in concave part',()=>openingContained(concaveOuter,[[1,5],[3,5],[3,7],[1,7]]));
 check('RC2 rejects circle tangent to outer boundary',()=>!openingContained(concaveOuter,[],{center:[2,2],radius:2}));
 check('RC2 accepts exact circle with positive wall',()=>openingContained(concaveOuter,[],{center:[2,2],radius:1.9}));
-check('RC2 rejects circle intersecting between angular samples',()=>!openingContained([[0,0],[10,0],[10,10],[0,10]],[],{center:[5,5],radius:5.001}));
+check('RC2 rejects circle intersecting between angular samples',()=>{const a=Math.PI/24,c=Math.cos(a),s=Math.sin(a),q=[[-4.99,-4.99],[4.99,-4.99],[4.99,4.99],[-4.99,4.99]].map(([x,y])=>[x*c-y*s,x*s+y*c]);return !openingContained(q,[],{center:[0,0],radius:5})});
 check('RC2 rejects profile tangent to notch',()=>!openingContained(concaveOuter,[[2,5],[4,5],[4,7],[2,7]]));
+
+
+function rc2Raster(kind){
+ const w=260,h=200,gray=new Uint8Array(w*h).fill(255);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+ const outer=Math.max(Math.abs(x-130)-108,Math.abs(y-100)-76);
+ const inner=Math.max(Math.abs(x-130)-100,Math.abs(y-100)-68);
+ const micro=(x>=50&&x<54&&y>=60&&y<63);
+ if(kind==='large'?(Math.abs(outer)<1.1||Math.abs(inner)<1.1):(outer<0&&!micro))gray[y*w+x]=0;
+ }return {gray,w,h};
+}
+check('RC2 retains large rectangular frame opening',()=>{const f=rc2Raster('large'),q=trace100(f.gray,f.w,f.h);return q.holes.length===1&&q.holes[0].points.length>=4&&compile100(create100(q)).steps.filter(s=>s.op==='cut').length===1});
+check('RC2 preserves a resolved 4x3 pixel silhouette opening',()=>{const f=rc2Raster('micro'),q=trace100(f.gray,f.w,f.h);return q.holes.length===1&&compile100(create100(q)).steps.filter(s=>s.op==='cut').length===1});
 
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
