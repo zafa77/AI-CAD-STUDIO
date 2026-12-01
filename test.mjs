@@ -1,3 +1,5 @@
+import {processingSize,imageType,qualityStats,stretchContrast} from './drawing-input-0914.mjs';
+import {progressiveTrace} from './drawing-progressive-0914.mjs';
 import {nestedFixture} from './nested-fixture-0913.mjs';
 import {inside} from './drawing-geometry-0913.mjs';
 import {annotationFixture} from './annotation-fixture-0912.mjs';
@@ -192,4 +194,11 @@ check('nested profile retained separately from through holes',()=>nt.holes.lengt
 check('nested contour remains reference by default',()=>{const p=compileDrawing(createDrawing(nt));return p.drawing.holes.length===2&&p.drawing.holes[1].mode==='reference'&&!p.drawing.holes[1].enabled&&p.steps.filter(s=>s.op==='cut').length===1});
 check('pocket depth compiles from top face',()=>{const d=createDrawing(nt,100,10),h=d.holes[1];h.mode='pocket';h.enabled=true;h.depth=3;const p=compileDrawing(d);return p.steps.filter(s=>s.op==='cut').length===2&&p.steps.at(-2).args[2]===7&&p.steps.at(-3).args[0]===4});
 check('invalid pocket depth rejected',()=>{const d=createDrawing(nt);d.holes[1].enabled=true;d.holes[1].mode='pocket';d.holes[1].depth=d.thickness;return reject(()=>compileDrawing(d))});
+check('fast high ultra preserve image aspect ratio',()=>['fast','high','ultra'].every((m,i)=>{const a=processingSize(4000,2000,m);return a.w===1000*2**i&&a.h===500*2**i}));
+check('raster does not upscale small sources',()=>processingSize(624,420,'ultra').w===624);
+check('SVG rasterizes at selected resolution',()=>processingSize(600,300,'high',true).w===2000);
+check('image format allowlist',()=>imageType('drawing.svg','image/svg+xml')==='image/svg+xml'&&imageType('drawing.bmp','image/x-ms-bmp')==='image/bmp'&&imageType('x.html','text/html')===null);
+check('large source limit',()=>reject(()=>processingSize(10000,10000,'ultra')));
+check('contrast normalization is optional and bounded',()=>{const p=new Uint8Array(64*64).fill(230);p.fill(100,0,500);const q=stretchContrast(p,qualityStats(p,64,64));return q[0]===0&&q.at(-1)===255});
+check('native small image remains native',()=>{const p=progressiveTrace(raster,rasterW,rasterH);return p.processedWidth===rasterW&&p.holes.length===2});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
