@@ -1,3 +1,8 @@
+import {vectorTrace} from './drawing-vector-100.mjs';
+import {progressiveTrace as trace100} from './drawing-progressive-100.mjs';
+import {createDrawing as create100,compileDrawing as compile100,parseDimensions as dimensions100} from './drawing-model-100.mjs';
+import {verifyCutVolume} from './drawing-cut-audit-100.mjs';
+import {reliabilityFixture} from './drawing-reliability-fixture-100.mjs';
 import {processingSize,imageType,qualityStats,stretchContrast} from './drawing-input-0914.mjs';
 import {progressiveTrace} from './drawing-progressive-0914.mjs';
 import {nestedFixture} from './nested-fixture-0913.mjs';
@@ -201,4 +206,15 @@ check('image format allowlist',()=>imageType('drawing.svg','image/svg+xml')==='i
 check('large source limit',()=>reject(()=>processingSize(10000,10000,'ultra')));
 check('contrast normalization is optional and bounded',()=>{const p=new Uint8Array(64*64).fill(230);p.fill(100,0,500);const q=stretchContrast(p,qualityStats(p,64,64));return q[0]===0&&q.at(-1)===255});
 check('native small image remains native',()=>{const p=progressiveTrace(raster,rasterW,rasterH);return p.processedWidth===rasterW&&p.holes.length===2});
+const tr100=k=>{const f=reliabilityFixture(k);return trace100(f.gray,f.w,f.h)};
+check('RC1 filled silhouette retains both openings',()=>{const q=tr100('filled');return q.strategy==='filled-silhouette'&&q.holes.length===2&&q.box.w>210});
+check('RC1 open outline cannot turn a hole into the part',()=>reject(()=>tr100('open')));
+check('RC1 inverse drawing normalized',()=>{const q=tr100('inverted');return q.inverted&&q.holes.length===2&&q.box.w>210});
+check('RC1 twelve holes compile without truncation',()=>{const q=tr100('many');return q.holes.length===12&&compile100(create100(q)).steps.filter(s=>s.op==='cut').length===12});
+check('RC1 integer dimensions and tolerance retained',()=>{const d=dimensions100('60 30 25 R10 Ø20 5x45° M10 60±0.1');return d.some(x=>x.kind==='length'&&x.value===30)&&d.some(x=>x.kind==='chamfer')&&d.some(x=>x.kind==='thread')&&d.some(x=>x.tolerance===.1)});
+check('RC1 independent cut removes predicted volume',()=>verifyCutVolume(100,80,24,6,5).status==='passed');
+check('RC1 partial cut rejected',()=>reject(()=>verifyCutVolume(100,90,24,6,5)));
+check('RC1 overlapping cut not falsely certified',()=>verifyCutVolume(100,90,24,6,5,false).status==='overlap-review');
+check('RC1 native closed vectors preserve exact outer width',()=>{const q=vectorTrace([{points:[[10,10],[110,10],[110,60],[10,60]]},{points:[[20,20],[30,20],[30,30],[20,30]]}],120,80);return q.box.w===100&&q.holes.length===1&&compile100(create100(q)).steps.length===4});
+check('RC1 native disconnected vectors rejected',()=>reject(()=>vectorTrace([{points:[[0,0],[20,0],[20,20],[0,20]]},{points:[[30,0],[40,0],[40,10],[30,10]]}],100,100)));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
