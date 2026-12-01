@@ -134,7 +134,7 @@ export function traceDrawing(gray,w,h,threshold=120,gap=2,auto=true,semantic=tru
  if(!legacy&&!clean)throw error||Error('No valid trace');
  if(!legacy||!clean)return legacy||clean;
  const delta=evidence(clean)-evidence(legacy),small=area(clean.outer)<area(legacy.outer)*.95,matched=legacy.holes.length===clean.holes.length&&legacy.holes.every(h=>clean.holes.some(k=>similarHole(h,k)));
- const chooseClean=delta>.3||(delta>=-.01&&small&&matched);
+ const nestedAsOuter=(legacy.interior||[]).some(h=>similarHole(h,{points:clean.outer}))||(agreement(legacy,clean)<.65&&clean.outer.every(p=>inside(legacy.outer,p))&&area(clean.outer)<area(legacy.outer)*.75);const chooseClean=!nestedAsOuter&&(delta>.3||(delta>=-.01&&small&&matched));
  const best=chooseClean?clean:legacy,other=chooseClean?legacy:clean;
  const alt={...other};delete alt.alternatives;
  best.alternatives=[alt,...(best.alternatives||[])].slice(0,6);

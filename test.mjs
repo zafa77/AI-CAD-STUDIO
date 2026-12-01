@@ -188,7 +188,7 @@ check("external dimension cell excluded",()=>!inside(cleanAnnotation.outer,[75,1
 check("annotation trace compiles two cylinder cuts",()=>{const p=compileDrawing(createDrawing(cleanAnnotation));return p.steps.filter(s=>s.op==='cylinder').length===2&&p.steps.filter(s=>s.op==='cut').length===2});
 check("straight bevel retained instead of arc",()=>{const p=[[0,0],[90,0],[100,10],[100,60],[0,60]];return chamferEdges(p,.7).length===1&&fitCurvePath(p,.7).arcs===0});
 const nf=nestedFixture(),nt=traceDrawing(nf.gray,nf.w,nf.h);
-check('nested profile retained separately from through holes',()=>nt.holes.length===1&&nt.interior.length===1);
+check('nested profile retained separately from through holes',()=>nt.holes.length===1&&nt.interior.length===1&&nt.box.w>190);
 check('nested contour remains reference by default',()=>{const p=compileDrawing(createDrawing(nt));return p.drawing.holes.length===2&&p.drawing.holes[1].mode==='reference'&&!p.drawing.holes[1].enabled&&p.steps.filter(s=>s.op==='cut').length===1});
 check('pocket depth compiles from top face',()=>{const d=createDrawing(nt,100,10),h=d.holes[1];h.mode='pocket';h.enabled=true;h.depth=3;const p=compileDrawing(d);return p.steps.filter(s=>s.op==='cut').length===2&&p.steps.at(-2).args[2]===7&&p.steps.at(-3).args[0]===4});
 check('invalid pocket depth rejected',()=>{const d=createDrawing(nt);d.holes[1].enabled=true;d.holes[1].mode='pocket';d.holes[1].depth=d.thickness;return reject(()=>compileDrawing(d))});
