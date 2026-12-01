@@ -1,8 +1,9 @@
+import {fitEngineeringProfile} from './engineering-fit-100.mjs';
 import {verifyCutVolume,featureBox,overlapBox} from './drawing-cut-audit-100.mjs';
 import {fitProfile,capsulePath} from './profile-primitives-0912.mjs';
 import {validate,gearPoints,ovoidProfile} from './spec-095.mjs';
 import {validatePlaced,poses,axisAngle,partCount,transformPoint} from './placement-100.mjs';
-const RELEASE='1.0.0-rc.4';
+const RELEASE='1.0.0-rc.5';
 let R,OC,shape,mesh,revision=0,drawingCutChecks=[];
 async function init(){
  if(R)return;
@@ -65,7 +66,7 @@ function buildProgram(spec){
  const get=id=>table.get(id);
  const copy=id=>get(id).clone();
  const slotTools=new Map();if(spec.drawing?.curved){let id=2;const d=spec.drawing;for(const h of d.holes){if(!h.enabled)continue;if(h.kind==='slot')slotTools.set('s'+id,capsulePath([(h.center[0]-.5)*d.width,(h.center[1]-.5)*d.height],h.width,h.height,h.angle*Math.PI/180));id+=3}}
- const poly=(points,curved=false,exact=null)=>{if(curved){const path=exact||fitProfile(points,spec.drawing.width*spec.drawing.toleranceRatio);let pen=R.draw(path.start);for(const s of path.segments){if(s.kind==='arc')pen=pen.threePointsArcTo(s.end,s.mid);else pen=pen.lineTo(s.end)}return pen.close()}let pen=R.draw(points[0]);for(const pt of points.slice(1))pen=pen.lineTo(pt);return pen.close()};
+ const poly=(points,curved=false,exact=null)=>{if(curved){const path=exact||fitEngineeringProfile(points,spec.drawing.width*spec.drawing.toleranceRatio);let pen=R.draw(path.start);for(const s of path.segments){if(s.kind==='arc')pen=pen.threePointsArcTo(s.end,s.mid);else pen=pen.lineTo(s.end)}return pen.close()}let pen=R.draw(points[0]);for(const pt of points.slice(1))pen=pen.lineTo(pt);return pen.close()};
  let result;
  try{
   for(const s of spec.steps){const a=s.args,r=s.refs;let next;
