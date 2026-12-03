@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.0 RC8 — Image-to-CAD: contururi interioare și fante de cotă
+- Contur interior (buzunar/treaptă) detectat ca o curbă închisă chiar când axele și cotele îl taie în mai multe zone albe: clasificare pe niveluri de imbricare (bandă / fund de buzunar / gol) (BUG-012).
+- Zonele de fund de buzunar nu mai sunt raportate drept goluri false (BUG-014).
+- Fantele mai înguste decât grosimea liniei, lăsate de o cotă sau o linie de indicație care atinge conturul, sunt eliminate (BUG-013).
+- Un contur văzut ca gol la alt prag contează ca dovadă că există; conturul interior nu mai dublează un gol deja detectat.
+- Fixture procedural nou `nested-annotated-fixture-100.mjs` și 9 teste RC8.
+
 ## 1.0.0 RC7 — publicat 2026-12-03 (PR #22, merge `81f1044`)
 - Istoric limitat la 100 de revizii; editările live consecutive devin o singură revizie anulabilă (BUG-002).
 - Salvare JSON compactă, limita de deschidere de 8 MB, omiterea automată a reviziilor vechi: fișierul salvat se poate redeschide mereu (BUG-001).

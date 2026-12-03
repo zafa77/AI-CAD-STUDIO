@@ -8,6 +8,9 @@ Actualizat: 2026-12-03.
   (modul 2 → 2,5 → 3) anulată cu un singur Undo înapoi la 2, fără erori în pagină.
 - Istoric: RC6 publicat prin PR #20 (+ fixul de test din PR #21).
 
+## RC8 (în lucru, ramura `v100-rc8-drawing`)
+Contururi interioare tăiate de cote, fante de cotă, goluri false în fundul buzunarului. Vezi BUGS.md (BUG-012…014) și CHANGELOG.md.
+
 ## Pașii următori (prioritate)
 1. Racordări tangente între arce și drepte în `engineering-fit-100.mjs` (BUG-003).
 2. Limita de 124 de puncte per contur (BUG-004): evaluare dacă se poate ridica fără pierderi de performanță.
