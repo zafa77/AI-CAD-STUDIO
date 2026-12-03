@@ -29,3 +29,6 @@ RC5 includes opt-out live dimension editing (450 ms debounce), preserves viewpor
 
 ## RC6 semantic line-weight scanner
 A conservative morphology-derived thick-stroke layer for native raster images <=1 MP. Candidates compared using material-region IoU, analytic opening preservation, outer area/extent, complexity and source line evidence. Original variant remains. No trained neural segmentation; thin genuine features may be ambiguous. Procedural ground truth tests added.
+
+## RC7 stability
+Bounded history (100) with live-burst coalescing, compact always-reopenable project files, automatic CAD worker restart (max 3), single release identifier with consistency test. No geometric accuracy change; BUG-003/004/007 remain open (see BUGS.md).
