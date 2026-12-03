@@ -319,4 +319,6 @@ check('RC6 material IoU distinguishes a missing hole',()=>{const {truth}=semanti
 check('RC6 annotation layer recovers two circles with ground-truth material IoU',()=>{const f=semanticFixture(),l=lineWeightLayer(f.gray,f.w,f.h,120,1),q=traceRC4(l.gray,f.w,f.h,120,2,false,true);return q.holes.length===2&&q.holes.every(h=>h.circle)&&materialIoU(f.truth,q)>.90});
 check('RC6 semantic selection rejects loss of recognized hole',()=>{const f=semanticFixture(false),q=traceRC4(f.gray,f.w,f.h,120,2,false,true);return !chooseSemanticCandidate(q,{...q,holes:[]},{retained:.7,removed:100}).accept});
 
+const sheetRaster=()=>{const w=480,h=340,g=new Uint8Array(w*h).fill(255),rect=(x0,y0,x1,y1,s)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(!s||x<x0+s||x>x1-s||y<y0+s||y>y1-s)g[y*w+x]=0};rect(12,12,467,327,3);rect(300,260,467,327,2);rect(160,110,300,200,3);return {g,w,h}};
+check('RC11 drawing-sheet frame and title block are removed before tracing',()=>{const f=sheetRaster(),q=trace100(f.g,f.w,f.h),b=q.box;return b&&b.w<170&&b.h<120&&Math.abs(b.x-160)<8&&Math.abs(b.y-110)<8&&q.warnings.some(x=>/title block/.test(x))});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
