@@ -6,11 +6,28 @@ import {qualityStats,stretchContrast} from './drawing-input-0914.mjs';
 function reduce(gray,w,h){const scale=Math.min(1,1000/Math.max(w,h)),W=Math.round(w*scale),H=Math.round(h*scale);if(W===w&&H===h)return {gray,w,h};const out=new Uint8Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++){let total=0,n=0;for(let j=Math.floor(y*h/H);j<Math.ceil((y+1)*h/H);j++)for(let i=Math.floor(x*w/W);i<Math.ceil((x+1)*w/W);i++){total+=gray[j*w+i];n++}out[y*W+x]=Math.round(total/n)}return {gray:out,w:W,h:H}}
 function scaleTrace(q,sx,sy){const point=([x,y])=>[x*sx,y*sy],hole=h=>({...h,points:h.points.map(point),circle:h.circle?{...h.circle,cx:h.circle.cx*sx,cy:h.circle.cy*sy,r:h.circle.r*(sx+sy)/2}:null,slot:h.slot?{...h.slot,center:point(h.slot.center),length:h.slot.length*(sx+sy)/2,width:h.slot.width*(sx+sy)/2}:null});const outer=q.outer.map(point);return {...q,width:Math.round(q.width*sx),height:Math.round(q.height*sy),outer,box:bounds2(outer),holes:q.holes.map(hole),interior:(q.interior||[]).map(hole),alternatives:[],precision:'coarse'} }
 function overlap(a,b){const x=Math.max(a.x,b.x),y=Math.max(a.y,b.y),X=Math.min(a.x+a.w,b.x+b.w),Y=Math.min(a.y+a.h,b.y+b.h),i=Math.max(0,X-x)*Math.max(0,Y-y);return i/(a.w*a.h+b.w*b.h-i||1)}
+// RC11: drawing-sheet frame and title block. A full technical sheet has a rectangular border that
+// encloses everything, so region-union took the border as the part and the real part plus the title
+// block as cut-outs. If the outer profile is an axis-aligned rectangle covering most of the image,
+// the border and the rectangles attached to it (title block, revision table) are blanked and the
+// drawing is traced again. The original is not modified; the warning names the step.
+export function sheetFrame(q,w,h){const b=q.box;if(!b||q.outer.length>8||b.w*b.h<w*h*.6)return null;const mx=w*.12,my=h*.12;if(b.x>mx||b.y>my||w-b.x-b.w>mx||h-b.y-b.h>my)return null;const o=q.outer,a=area(o)/(b.w*b.h),rect=o.every((p,i)=>{const n=o[(i+1)%o.length];return Math.min(Math.abs(n[0]-p[0]),Math.abs(n[1]-p[1]))<=1.5});return a>=.97||(rect&&a>=.8)?{...b,outer:o,notched:a<.97}:null}
+export function stripSheet(gray,w,h,frame,holes,scale=1){
+ const g=Uint8Array.from(gray),m=Math.max(4,Math.round(Math.min(w,h)*.012)),F={x:frame.x*scale,y:frame.y*scale,w:frame.w*scale,h:frame.h*scale},blank=(x0,y0,x1,y1)=>{for(let y=Math.max(0,Math.floor(y0));y<=Math.min(h-1,Math.ceil(y1));y++)for(let x=Math.max(0,Math.floor(x0));x<=Math.min(w-1,Math.ceil(x1));x++)g[y*w+x]=255};
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x<F.x+m||y<F.y+m||x>F.x+F.w-m||y>F.y+F.h-m)g[y*w+x]=255;
+ let tb=null;for(const k of holes){const B0=bounds2(k.points),B={x:B0.x*scale,y:B0.y*scale,w:B0.w*scale,h:B0.h*scale},near=3*m,touch=B.x-F.x<near||B.y-F.y<near||F.x+F.w-B.x-B.w<near||F.y+F.h-B.y-B.h<near;
+  if(touch&&area(k.points)*scale*scale>=B.w*B.h*.88&&B.w*B.h<F.w*F.h*.25)tb=tb?{x0:Math.min(tb.x0,B.x),y0:Math.min(tb.y0,B.y),x1:Math.max(tb.x1,B.x+B.w),y1:Math.max(tb.y1,B.y+B.h)}:{x0:B.x,y0:B.y,x1:B.x+B.w,y1:B.y+B.h}}
+ if(tb)blank(tb.x0-m,tb.y0-m,tb.x1+m,tb.y1+m);
+ if(frame.notched){const P=frame.outer.map(p=>[p[0]*scale,p[1]*scale]),n=P.length;for(let y=Math.ceil(F.y);y<F.y+F.h;y++)for(let x=Math.ceil(F.x);x<F.x+F.w;x++){let inside=false,d=1e9;for(let i=0,j=n-1;i<n;j=i++){const [ax,ay]=P[j],[bx,by]=P[i];if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));d=Math.min(d,Math.hypot(x-ax-t*dx,y-ay-t*dy))}if(!inside||d<m)g[y*w+x]=255}}
+ return {gray:g,titleBlock:!!tb||!!frame.notched};
+}
 export function progressiveTrace(gray,w,h,options={},progress=()=>{}){
  const start=performance.now(),polarity=normalizePolarity(gray,w,h),stats=qualityStats(polarity.gray,w,h),processed=options.enhance?stretchContrast(polarity.gray,stats):polarity.gray,coarse=reduce(processed,w,h);
  progress('Searching contrast on '+coarse.w+' × '+coarse.h+' px…');
  const threshold=options.auto===false?(options.threshold??120):Math.max(120,Math.min(235,Math.round((stats.dark+stats.background)/2)));let q=silhouetteTrace(coarse.gray,coarse.w,coarse.h,threshold);
  if(!q)q=traceDrawing(coarse.gray,coarse.w,coarse.h,options.threshold??120,options.gap??2,options.auto!==false,options.semantic!==false);
+ const frame=!options.sheetRemoved&&sheetFrame(q,coarse.w,coarse.h);
+ if(frame){progress('Removing drawing-sheet frame and title block…');try{const st=stripSheet(polarity.gray,w,h,frame,q.holes,w/coarse.w),r=progressiveTrace(st.gray,w,h,{...options,sheetRemoved:true},progress);r.warnings=['Drawing-sheet frame'+(st.titleBlock?' and title block':'')+' removed before tracing; the part was traced inside the frame.',...(r.warnings||[])];return r}catch(e){q.warnings=[...(q.warnings||[]),'Outer profile looks like a drawing-sheet frame; tracing inside it failed ('+e.message+'). Crop the drawing to the part.']}}
  if(options.auto!==false&&options.semantic!==false&&q.strategy!=='filled-silhouette'&&w===coarse.w&&h===coarse.h){progress('Separating visible outlines from thin annotations…');q=semanticScan(q,coarse.gray,coarse.w,coarse.h,q.threshold,options.gap??2);}
  const check=sourceCheck(q,inspectInk(coarse.gray,coarse.w,coarse.h,q.threshold));if(check.status==='rejected')throw Error(check.reason);
  q.sourceCheck=check;q.inverted=polarity.inverted;if(polarity.inverted)q.warnings.push('Dark background normalized automatically.');

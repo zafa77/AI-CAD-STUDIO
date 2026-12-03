@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 1.0.0 RC11 — chenar de planșă
+- Chenarul planșei și indicatorul (cartușul) nu mai sunt luate drept piesă: profilul exterior dreptunghiular aproape de marginile imaginii este eliminat (și cartușul atașat, ca gol sau ca decupaj), apoi piesa este retrasată în interior, cu avertisment explicit.
+- Limită cunoscută (BUG-017): liniile ajutătoare de cotă care ating conturul închid zone false lipite de piesă.
+
 ## 1.0.0 RC10
 - Import imagini `.jfif` / `.jpe` (JPEG salvat de Windows/browser cu altă extensie) și MIME `image/pjpeg`.
 

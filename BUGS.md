@@ -19,6 +19,7 @@ Severitate: Critical / High / Medium / Low. Stare: Deschis / Rezolvat (versiune)
 | BUG-014 | High | Rezolvat (RC8) | Zonele din interiorul conturului interior erau raportate drept goluri false |
 | BUG-003 | High | Parțial rezolvat (RC9) | Racordări tangente: 17 → 4 colțuri pe desenul autorului |
 | BUG-016 | Medium | Deschis | La toleranța curentă, o latură dreaptă cu racordări mici (r ≈ 12 px) poate fi încă aproximată de un arc turtit sau de teșituri; creșterea ponderii erorii a dublat segmentele (14 → 57) și a fost respinsă |
+| BUG-017 | Medium | Deschis | Desen tip planșă: liniile ajutătoare de cotă care ating conturul piesei închid regiuni false (ex. dreptunghiul cotei 60) care se unesc cu profilul exterior. Chenarul și cartușul sunt eliminate din RC11; pentru cote lipite, decupați imaginea sau ștergeți cotele |
 | BUG-015 | Low | Deschis | Mici pinteni la colțurile racordate atinse de linii de cotă (ex. R7) |
 | BUG-011 | High | Rezolvat (RC6, PR #21) | Testul scannerului RC6 eșua; a scos la iveală puncte rămase la intersecțiile liniilor subțiri |
 
