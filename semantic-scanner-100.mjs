@@ -12,8 +12,16 @@ export function lineWeightLayer(gray,w,h,threshold=120,radius=1){
   if(ok)core[y*w+x]=1;
  }
  for(let y=radius;y<h-radius;y++)for(let x=radius;x<w-radius;x++)if(core[y*w+x])for(const [dx,dy] of offsets)opened[(y+dy)*w+x+dx]=1;
+ // A radius-1 disk is a plus: two crossing 1 px annotation lines contain it and survive the opening
+ // as isolated specks (e.g. axis crossings at hole centres). Drop small isolated 8-connected residues;
+ // residues touching a genuine thick stroke belong to that stroke's component and are kept.
+ const minArea=3*(2*radius+1)**2,stack=new Int32Array(mask.length),seen=new Uint8Array(mask.length);let specks=0;
+ for(let s=0;s<opened.length;s++){if(!opened[s]||seen[s])continue;let top=0,n=0;const members=[];stack[top++]=s;seen[s]=1;
+  while(top){const i=stack[--top],x=i%w,y=(i-x)/w;n++;if(members.length<minArea)members.push(i);
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy,j=Y*w+X;if(X>=0&&Y>=0&&X<w&&Y<h&&opened[j]&&!seen[j]){seen[j]=1;stack[top++]=j}}}
+  if(n<minArea){for(const i of members)opened[i]=0;specks++}}
  for(const v of opened)retained+=v;
- return {gray:Uint8Array.from(opened,v=>v?0:255),retained:retained/(ink||1),removed:ink-retained,radius};
+ return {gray:Uint8Array.from(opened,v=>v?0:255),retained:retained/(ink||1),removed:ink-retained,radius,specks};
 }
 const intersection=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
 function extentIoU(a,b){const i=intersection(a,b);return i/(a.w*a.h+b.w*b.h-i||1)}
