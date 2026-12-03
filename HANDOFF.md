@@ -3,13 +3,10 @@
 Actualizat: 2026-12-03.
 
 ## Publicat
-- `main` = RC6 (merge PR #20, commit `473481d`), publicat pe GitHub Pages și verificat într-un browser real:
-  https://zafa77.github.io/AI-CAD-STUDIO/ afișa „1.0.0 RC6”, motorul CAD `1.0.0-rc.6`, fără erori în pagină.
-
-## În lucru
-- RC7 (ramura `v100-rc7-stability`): istoric limitat și comasarea editărilor live, salvare compactă care
-  rămâne mereu redeschisă, repornirea automată a motorului CAD, versiune într-un singur loc.
-  Vezi CHANGELOG.md pentru starea PR-ului și a publicării.
+- `main` = RC7 (merge PR #22, commit `81f1044`), audit CI trecut, publicat pe GitHub Pages.
+- Verificat pe site-ul live într-un Chromium real: antet „1.0.0 RC7”, motor `CAD 1.0.0-rc.7`, rafală de editări live
+  (modul 2 → 2,5 → 3) anulată cu un singur Undo înapoi la 2, fără erori în pagină.
+- Istoric: RC6 publicat prin PR #20 (+ fixul de test din PR #21).
 
 ## Pașii următori (prioritate)
 1. Racordări tangente între arce și drepte în `engineering-fit-100.mjs` (BUG-003).

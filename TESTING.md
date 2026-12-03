@@ -11,7 +11,7 @@
 |---|---|---|---|
 | 2026-12-03 | RC6 original (`372f5eb`) | 220/221 (testul de grosime eșua) | — |
 | 2026-12-03 | RC6 + PR #21 | 223/223 | trecut (local și CI) |
-| 2026-12-03 | RC7 `v100-rc7-stability` | 231/231 | trecut local, inclusiv recuperarea workerului |
+| 2026-12-03 | RC7 `v100-rc7-stability` (PR #22) | 231/231 | trecut local și în CI, inclusiv recuperarea workerului |
 
 ## Limite ale testării
 - Testele Image-to-CAD folosesc fixture-uri procedurale; desenul industrial original nu e încă în repository.
