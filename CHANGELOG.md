@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 1.0.0 RC9 — racordări tangente
+- `tangentize` (engineering-fit-100.mjs): racordarea linie–arc–linie și linie–arc reconstruită cu tangență exactă când joncțiunea e aproape tangentă (< 20°); fiecare modificare e validată (contur simplu, arie, abatere bidirecțională în limita RC5).
+- Testul secvențelor de reziduuri respinge modelele cu eroare sistematică (ex. un arc turtit care înlocuiește o latură și colțurile ei).
+- Desenul autorului: colțuri aproape tangente 17 → 4 (max 19,5° → 18,4°, rămase doar unde validarea refuză); golul triunghiular 0 colțuri.
+
 ## 1.0.0 RC8 — Image-to-CAD: contururi interioare și fante de cotă
 - Contur interior (buzunar/treaptă) detectat ca o curbă închisă chiar când axele și cotele îl taie în mai multe zone albe: clasificare pe niveluri de imbricare (bandă / fund de buzunar / gol) (BUG-012).
 - Zonele de fund de buzunar nu mai sunt raportate drept goluri false (BUG-014).
