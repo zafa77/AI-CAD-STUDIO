@@ -1,5 +1,8 @@
 # CHANGELOG
 
+## 1.0.0 RC10
+- Import imagini `.jfif` / `.jpe` (JPEG salvat de Windows/browser cu altă extensie) și MIME `image/pjpeg`.
+
 ## 1.0.0 RC9 — racordări tangente
 - `tangentize` (engineering-fit-100.mjs): racordarea linie–arc–linie și linie–arc reconstruită cu tangență exactă când joncțiunea e aproape tangentă (< 20°); fiecare modificare e validată (contur simplu, arie, abatere bidirecțională în limita RC5).
 - Testul secvențelor de reziduuri respinge modelele cu eroare sistematică (ex. un arc turtit care înlocuiește o latură și colțurile ei).
