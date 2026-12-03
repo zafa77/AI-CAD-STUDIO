@@ -14,6 +14,10 @@ Severitate: Critical / High / Medium / Low. Stare: Deschis / Rezolvat (versiune)
 | BUG-008 | Low | Deschis | Module duplicate încărcate simultan (`profile-primitives-0911` și `-0912`, `curve-fit-0910` și `-0912`) |
 | BUG-009 | Low | Deschis | Mesh-ul de vizualizare folosește toleranța unghiulară 0,15 rad: arcele par fațetate pe ecran (STEP este exact) |
 | BUG-010 | Low | Rezolvat (RC7) | `Undo` era configurat de două ori în `controls()`; README avea titlul „v0.8.0” |
+| BUG-012 | High | Rezolvat (RC8) | Conturul interior lipsea când axele și cotele îl împart în mai multe zone albe |
+| BUG-013 | High | Rezolvat (RC8) | Linia de cotă care atinge un gol lăsa o fantă (fisură în 3D) |
+| BUG-014 | High | Rezolvat (RC8) | Zonele din interiorul conturului interior erau raportate drept goluri false |
+| BUG-015 | Low | Deschis | Mici pinteni la colțurile racordate atinse de linii de cotă (ex. R7) |
 | BUG-011 | High | Rezolvat (RC6, PR #21) | Testul scannerului RC6 eșua; a scos la iveală puncte rămase la intersecțiile liniilor subțiri |
 
 ## BUG-011 — testul RC6 eșuat
@@ -38,3 +42,13 @@ Severitate: Critical / High / Medium / Low. Stare: Deschis / Rezolvat (versiune)
 - **Cauza:** la timeout (120 s) sau crash, workerul era oprit și lăsat `null`, deci orice construcție ulterioară eșua.
 - **Corecție:** `restartWorker()` în `app-100.mjs` (maximum 3 reporniri per pagină); mesh-ul afișat rămâne, iar exportul cere o reconstrucție.
 - **Test:** `smoke.mjs` simulează un crash și verifică o reconstrucție reușită fără reîncărcare.
+
+## BUG-012 / 013 / 014 — desenul de test al autorului (623 × 465, „What is a CAD 2D Drawing”)
+Imaginea a fost primită de la autor; provine de pe un site public, deci NU este inclusă în repository (drepturi neconfirmate). Rezultatele sunt măsurate local și reproduse procedural în `nested-annotated-fixture-100.mjs`.
+- **Cauza BUG-012:** `nestedProfiles` căuta conturul interior ca o singură zonă albă care conține goluri. Axa verticală și cotele „18” împart interiorul în mai multe zone, deci nicio zonă nu are forma conturului. La pragurile ≥ 200, aceeași zonă era chiar clasificată ca gol.
+- **Corecție:** `bandNested` din `drawing-geometry-100.mjs`. Zonele care ating conturul exterior sunt banda; restul, unite peste liniile subțiri și cu golurile interne umplute, formează conturul interior; zonele care ating conturul interior sunt fundul buzunarului, deci nu goluri (BUG-014). Calculul se face doar în dreptunghiul zonelor candidate.
+- **Cauza BUG-013:** linia „R10” atinge vârful triunghiului; conturul golului ocolea linia, lăsând o adâncitură de 2 px lățime și 6 px adâncime (puncte 302,194 → 301,200 → 303,200 → 304,195), construită ca o fisură de material.
+- **Corecție:** `removeNecks` elimină excursiile cu deschidere sub grosimea liniei (max(2,6 px, latura/350)) și adâncime ≥ 2 × deschiderea.
+- **Înainte (RC7) → după (RC8), pe desenul autorului:** contururi interioare 0 → 1 (81 de puncte, urmează linia desenului); golul triunghiular 71 → 64 de puncte, fără fantă; goluri 4 → 4; timp de trasare (Node 26) 2,87 s → 3,15 s.
+- **Fixture procedural:** RC7 raporta 8 goluri (zonele fundului de buzunar); RC8 raportează 1 gol (triunghiul, arie −9% față de adevăr, din grosimea liniei) și 1 contur interior (arie −3%).
+- **Limită:** adâncimea și tipul (buzunar / treaptă / străpuns) nu se deduc dintr-o singură vedere; conturul este propus ca „Reference only”, iar utilizatorul alege.

@@ -174,11 +174,68 @@ export function repairArcJunctions(poly,gray,w,h,t){
  }
  return {poly:p,removed};
 }
+// RC8: a dimension or leader line that touches a contour leaves a slit narrower than a stroke
+// (e.g. 2 px wide, 6 px deep). No manufacturable feature is narrower than the drawing's line
+// weight, so excursions whose mouth is below maxW and whose depth is at least twice the mouth
+// are bridged. Applied before the source-supported junction repairs.
+export function removeNecks(poly,gray,w,h,t){
+ const maxW=Math.max(2.6,Math.max(w,h)/350);let p=poly.slice(),removed=0;
+ for(let guard=0;guard<12;guard++){const n=p.length;let cut=null;
+  if(n<6)break;
+  for(let i=0;i<n&&!cut;i++)for(let k=Math.min(14,n-4);k>=2&&!cut;k--){
+   const a=p[i],b=p[(i+k)%n],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(d>maxW)continue;
+   let len=0,far=0;for(let j=0;j<k;j++){const u=p[(i+j)%n],v=p[(i+j+1)%n];len+=Math.hypot(v[0]-u[0],v[1]-u[1]);if(j<k-1)far=Math.max(far,dist(v,a,b))}
+   if(far<Math.max(3,2*d)||len>Math.max(60,maxW*24))continue;
+   const q=[];for(let j=0;j<=n-k;j++)q.push(p[(i+k+j)%n]);
+   const excursion=[];for(let j=0;j<=k;j++)excursion.push(p[(i+j)%n]);
+   if(area(excursion)>maxW*far*1.25||!simpleLoop(q))continue;
+   cut=q}
+  if(!cut)break;p=cut;removed++}
+ return {poly:p,removed};
+}
 function repairJunctions(poly,gray,w,h,t){
  if(!simpleLoop(poly))return {poly:[],removed:0};
- let result={poly,removed:0};for(const repair of [pruneJunctions,repairLineJunctions,repairArcJunctions]){const r=repair(result.poly,gray,w,h,t);if(simpleLoop(r.poly))result={poly:r.poly,removed:result.removed+r.removed};}return result;
+ let result={poly,removed:0};for(const repair of [removeNecks,pruneJunctions,repairLineJunctions,repairArcJunctions]){const r=repair(result.poly,gray,w,h,t);if(simpleLoop(r.poly))result={poly:r.poly,removed:result.removed+r.removed};}return result;
 }
 
+// RC8: a nested contour drawn as a closed line is usually split into several white cells by
+// centre lines, dimension and leader lines, so no single cell has its shape. Cells that touch
+// the outer outline form the band between outer and nested contour; the remaining cells inside
+// the part, joined across thin lines and with their internal gaps filled, give the nested
+// contour. Offered as 'reference' by default: depth and pocket/step/through are not inferred.
+function nearMask(poly,w,h,near){const R=Math.ceil(near),touch=new Uint8Array(w*h);
+ for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],L=Math.hypot(b[0]-a[0],b[1]-a[1]),steps=Math.max(1,Math.ceil(L*2));
+  for(let s=0;s<=steps;s++){const x=a[0]+(b[0]-a[0])*s/steps,y=a[1]+(b[1]-a[1])*s/steps;
+   for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const X=Math.floor(x+dx),Y=Math.floor(y+dy);if(X>=0&&Y>=0&&X<w&&Y<h&&Math.hypot(X+.5-x,Y+.5-y)<=near)touch[Y*w+X]=1}}}
+ return touch}
+// Nesting levels: cells touching the outer outline are the band (material); cells touching a
+// nested contour are its floor (material, not openings); only cells touching neither are openings.
+function bandNested(enclosed,labels,outer,w,h,gap,t,gray,minArea){
+ const A=area(outer),near=Math.max(3,gap+1.5),touch=nearMask(outer,w,h,near),ids=new Map(enclosed.map(r=>[r.id,r])),floor=new Set();
+ const banded=new Set();for(let i=0;i<labels.length;i++)if(touch[i]&&ids.has(labels[i]))banded.add(labels[i]);
+ const inner=enclosed.filter(r=>!banded.has(r.id)&&inside(outer,[(r.x+r.X)/2,(r.y+r.Y)/2]));
+ if(inner.length<2)return {nested:[],floor};
+ // Work in the bounding box of the candidate cells (plus a margin) instead of the whole raster.
+ const keep=new Set(inner.map(r=>r.id)),m=Math.max(2,gap)+3,x0=Math.max(0,Math.min(...inner.map(r=>r.x))-m),y0=Math.max(0,Math.min(...inner.map(r=>r.y))-m),x1=Math.min(w-1,Math.max(...inner.map(r=>r.X))+m),y1=Math.min(h-1,Math.max(...inner.map(r=>r.Y))+m),W=x1-x0+1,H=y1-y0+1;
+ const sub=new Int32Array(W*H);for(let y=0;y<H;y++)for(let x=0;x<W;x++)sub[y*W+x]=labels[(y+y0)*w+x+x0];
+ let mask=Uint8Array.from(sub,v=>keep.has(v)?1:0);mask=close(mask,W,H,Math.max(2,gap));
+ const back=components(Uint8Array.from(mask,v=>1-v),W,H),gaps=new Set(back.regions.filter(r=>!r.border).map(r=>r.id));for(let i=0;i<mask.length;i++)if(gaps.has(back.labels[i]))mask[i]=1;
+ const parts=components(mask,W,H),result=[],cellsOf=new Map();
+ for(let i=0;i<mask.length;i++){const id=parts.labels[i];if(id&&keep.has(sub[i])){let c=cellsOf.get(id);if(!c)cellsOf.set(id,c=new Set());c.add(sub[i])}}
+ for(const part of parts.regions){if(part.border||part.count<A*.03||part.count>A*.9)continue;
+  const cells=cellsOf.get(part.id)||new Set();
+  if(cells.size<2)continue;
+  const loop=outline(parts.labels,part.id,W,H,part).map(([x,y])=>[x+x0,y+y0]);let poly=null;
+  for(const tol of [.85,1.2,1.6,2.2,3]){const q=safeSimplify(loop,tol);if(q.length>=3&&q.length<=110){poly=q;break}}
+  if(!poly)continue;
+  const n=repairJunctions(poly,gray,w,h,t);
+  if(!simpleLoop(n.poly)||n.poly.length>120||!n.poly.every(p=>inside(outer,p)&&edgeDist(p,outer)>1))continue;
+  const rim=nearMask(n.poly,w,h,near),floorCells=new Set();for(let i=0;i<labels.length;i++)if(rim[i]&&cells.has(labels[i]))floorCells.add(labels[i]);
+  if(floorCells.size===cells.size)continue;
+  for(const id of floorCells)floor.add(id);
+  result.push({points:n.poly,circle:null,slot:null,childCount:cells.size-floorCells.size,area:area(n.poly),threshold:t,banded:true})}
+ return {nested:result,floor};
+}
 function nestedProfiles(profiles,outer,gray,w,h,t,gap){
  const A=area(outer),result=[];
  for(const r of profiles){if(r.a<A*.012||r.a>A*.91||r.poly.length<3||!r.poly.every(p=>inside(outer,p)&&edgeDist(p,outer)>Math.max(1,gap*.6)))continue;
@@ -198,7 +255,7 @@ function tracePass(gray,w,h,threshold=120,gap=2,repair=0,semantic=false){if(!Num
  const rawOuter=outline(parts.labels,main.id,w,h,main),pruned=repairJunctions(safeSimplify(rawOuter,Math.max(.8,Math.min(1.5,Math.max(w,h)/650))),gray,w,h,threshold),outer=pruned.poly,box=bounds2(outer);if(!simpleLoop(outer)||box.w<10||box.h<10)throw Error('Outer contour could not be reconstructed as a simple closed profile');
  const profiles=enclosed.filter(r=>r.X>=box.x&&r.x<=box.x+box.w&&r.Y>=box.y&&r.y<=box.y+box.h).map(r=>{const loop=outline(labels,r.id,w,h,r);return {id:r.id,loop,poly:safeSimplify(loop,.85),a:area(loop),pixels:r.count}}).filter(r=>r.poly.length>=3&&r.a>=min);
  const candidates=profiles.filter(r=>r.a<area(outer)*.94&&r.poly.every(p=>inside(outer,p)&&edgeDist(p,outer)>Math.max(2,gap))&&!profiles.some(q=>q!==r&&q.a<r.a*.95&&inside(r.poly,q.poly[0])));
- const merged=semantic?mergeAxisFragments(candidates,labels,gray,w,h,outer,gap,threshold):{openings:candidates,recovered:0};const holes=merged.openings.sort((a,b)=>b.a-a.a).slice(0,24).map(r=>{const circle=r.circle||circleFit(r.loop)||robustCircle(r.loop,gray,w,h,threshold);const stride=Math.max(1,Math.floor(r.loop.length/120));const p=repairJunctions(r.poly,gray,w,h,threshold);return {points:p.poly,circle,sample:circle?null:r.loop.filter((_,i)=>i%stride===0),junctionRepairs:p.removed}});if(holes.some(h=>!simpleLoop(h.points)))throw Error('An opening could not be reconstructed as a simple closed profile');const interior=nestedProfiles(profiles,outer,gray,w,h,threshold,gap);
+ const band=bandNested(enclosed,labels,outer,w,h,gap,threshold,gray,min),open=candidates.filter(r=>!band.floor.has(r.id)),merged=semantic?mergeAxisFragments(open,labels,gray,w,h,outer,gap,threshold):{openings:open,recovered:0};const holes=merged.openings.sort((a,b)=>b.a-a.a).slice(0,24).map(r=>{const circle=r.circle||circleFit(r.loop)||robustCircle(r.loop,gray,w,h,threshold);const stride=Math.max(1,Math.floor(r.loop.length/120));const p=repairJunctions(r.poly,gray,w,h,threshold);return {points:p.poly,circle,sample:circle?null:r.loop.filter((_,i)=>i%stride===0),junctionRepairs:p.removed}});if(holes.some(h=>!simpleLoop(h.points)))throw Error('An opening could not be reconstructed as a simple closed profile');const interior=nestedProfiles(profiles,outer,gray,w,h,threshold,gap);for(const q of band.nested)if(!interior.some(p=>similarHole(p,q))&&!holes.some(p=>similarHole(p,q)))interior.push(q);interior.sort((a,b)=>b.area-a.area);
  const warnings=[];if(pruned.removed+holes.reduce((n,h)=>n+h.junctionRepairs,0)>0)warnings.push('Source-supported junction repairs applied; compare the overlay with the drawing.');if(parts.regions.slice(1).some(r=>r.count>main.count*.08))warnings.push('Multiple disconnected profiles: only the largest is traced. Crop individual parts.');
  if(merged.openings.length>24)warnings.push('More than 24 candidate openings; only the largest 24 are shown.');
  return {width:w,height:h,outer,box,holes,interior,threshold,gap,warnings,repair,strategy:semantic?'outline-first':'region-union',recovered:merged.recovered,junctionRepairs:pruned.removed+holes.reduce((n,h)=>n+h.junctionRepairs,0)};
@@ -220,7 +277,9 @@ function traceStrategy(gray,w,h,threshold=120,gap=2,auto=true,semantic=false){
  const useful=full.filter(q=>q.stableHoles>0&&q.stableHoles>=Math.ceil(q.holes.length*.75));
  const preferred=useful.length?useful:full;
  preferred.sort((a,b)=>a.threshold-b.threshold||a.repair-b.repair||b.stableHoles-a.stableHoles||area(b.outer)-area(a.outer));
- const best=preferred[0];const poolInterior=results.filter(q=>agreement(q,best)>.85).flatMap(q=>q.interior||[]).filter(q=>q.points.every(p=>inside(best.outer,p)&&edgeDist(p,best.outer)>1));const stableInterior=[];for(const q of poolInterior.sort((a,b)=>a.threshold-b.threshold)){if(stableInterior.some(p=>similarHole(p,q)))continue;const support=new Set(poolInterior.filter(p=>similarHole(p,q)).map(p=>p.threshold)).size;if(support>=2)stableInterior.push({...q,support})}best.interior=stableInterior.slice(0,Math.max(0,24-best.holes.length));results.sort((a,b)=>b.support-a.support||a.threshold-b.threshold||a.repair-b.repair);
+ const best=preferred[0];const poolInterior=results.filter(q=>agreement(q,best)>.85).flatMap(q=>q.interior||[]).filter(q=>q.points.every(p=>inside(best.outer,p)&&edgeDist(p,best.outer)>1));const stableInterior=[];for(const q of poolInterior.sort((a,b)=>a.threshold-b.threshold)){if(stableInterior.some(p=>similarHole(p,q))||best.holes.some(k=>similarHole(k,q)))continue;const support=new Set([...poolInterior.filter(p=>similarHole(p,q)).map(p=>p.threshold),...results.filter(r=>agreement(r,best)>.85&&r.holes.some(k=>similarHole(k,q))).map(r=>r.threshold)]).size;if(support>=2)stableInterior.push({...q,support})}// RC8: a closed contour seen as an opening at another threshold still counts as evidence that
+// it exists; only its classification differs (common when dimension lines split cells).
+best.interior=stableInterior.slice(0,Math.max(0,24-best.holes.length));results.sort((a,b)=>b.support-a.support||a.threshold-b.threshold||a.repair-b.repair);
  best.warnings=[...best.warnings];if(preferred.some(p=>p.stableHoles!==best.stableHoles||p.holes.length!==best.holes.length))best.warnings.push('Candidate opening counts differ across thresholds; inspect all small or faint features against the source.');if(best.support<2)best.warnings.push('Contour has limited agreement across thresholds. Inspect before building.');if(!best.holes.length)best.warnings.push('No openings detected: verify or adjust the trace.');
  best.alternatives=results.filter(q=>q!==best).filter((q,i,a)=>a.findIndex(p=>agreement(q,p)>.96&&q.holes.length===p.holes.length)===i).slice(0,5).map(({outer,box,holes,interior,threshold,gap,repair,warnings,support,stableHoles,strategy,recovered,junctionRepairs})=>({outer,box,holes,interior,threshold,gap,repair,warnings,support,stableHoles,strategy,recovered,junctionRepairs}));
  best.alternatives.forEach(recognizeOpenings);return recognizeOpenings(best);

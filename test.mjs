@@ -1,5 +1,7 @@
 import {lineWeightLayer,materialIoU,semanticScan,chooseSemanticCandidate} from './semantic-scanner-100.mjs';
 import {semanticFixture} from './semantic-fixture-100.mjs';
+import {nestedAnnotatedFixture} from './nested-annotated-fixture-100.mjs';
+import {removeNecks} from './drawing-geometry-100.mjs';
 import {recordRevision,serializeProject,HISTORY_LIMIT,LIVE_MERGE_MS,PROJECT_MAX_BYTES} from './history-100.mjs';
 import {RELEASE,LABEL} from './version-100.mjs';
 import {readFileSync} from 'node:fs';
@@ -295,6 +297,17 @@ check('RC7 history bounded to HISTORY_LIMIT',()=>{let st={history:[],cursor:-1,l
 check('RC7 saved project stays under the reopen limit',()=>{const big={type:'program',pts:Array.from({length:3000},(_,i)=>[i/3001,Math.sin(i)])},h=Array.from({length:HISTORY_LIMIT},()=>big),out=serializeProject(big,h,h.length-1,400000),p=JSON.parse(out.text);return new TextEncoder().encode(out.text).length<=400000&&out.dropped>0&&p.cursor===p.history.length-1&&JSON.stringify(p.history[p.cursor])===JSON.stringify(big)&&!out.text.includes('\n')});
 check('RC7 realistic traced project with full history fits',()=>{const f=reliabilityFixture('many'),s=compile100(create100(trace100(f.gray,f.w,f.h),100,5)),out=serializeProject(s,Array(HISTORY_LIMIT).fill(s),HISTORY_LIMIT-1);return out.dropped===0&&out.text.length<PROJECT_MAX_BYTES});
 check('RC7 one release identifier everywhere',()=>{const pkg=JSON.parse(readFileSync('package.json','utf8')).version,html=readFileSync('index.html','utf8'),hard=['app-100.mjs','kernel-100.mjs','smoke.mjs'].filter(f=>/1\.0\.0-rc\.\d/.test(readFileSync(f,'utf8')));return pkg===RELEASE&&html.includes('<span class="version">'+LABEL+'</span>')&&LABEL==='1.0.0 '+RELEASE.split('-')[1].replace('rc.','RC')&&hard.length===0});
+const rc8Area=p=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-b[0]*a[1]},0))/2;
+check('RC8 sub-stroke slit from a touching leader is bridged',()=>{const p=[[0,0],[40,0],[40,40],[22,40],[22,30],[20,30],[20,40],[0,40]],r=removeNecks(p,null,600,400,180);return r.removed===1&&r.poly.length===6&&Math.abs(rc8Area(r.poly)-1600)<1});
+check('RC8 genuine narrow slot wider than a stroke is kept',()=>{const p=[[0,0],[40,0],[40,40],[24,40],[24,20],[16,20],[16,40],[0,40]];return removeNecks(p,null,600,400,180).removed===0});
+check('RC8 rectangle and circle samples unchanged by neck removal',()=>{const c=Array.from({length:40},(_,i)=>[50+30*Math.cos(i*Math.PI/20),50+30*Math.sin(i*Math.PI/20)]);return removeNecks([[0,0],[50,0],[50,20],[0,20]],null,600,400,180).removed===0&&removeNecks(c,null,600,400,180).removed===0});
+const rc8Fx=nestedAnnotatedFixture(),rc8Q=trace100(rc8Fx.gray,rc8Fx.w,rc8Fx.h);
+check('RC8 nested contour split by dimension lines recovered as one contour',()=>(rc8Q.interior||[]).length===1&&Math.abs(rc8Area(rc8Q.interior[0].points)/rc8Area(rc8Fx.truth.inner)-1)<.08);
+check('RC8 nested floor cells are not reported as openings',()=>rc8Q.holes.length===1&&Math.abs(rc8Area(rc8Q.holes[0].points)/rc8Area(rc8Fx.truth.triangle)-1)<.15);
+check('RC8 opening touched by a leader has no slit',()=>removeNecks(rc8Q.holes[0].points,null,rc8Fx.w,rc8Fx.h,180).removed===0&&simpleLoop(rc8Q.holes[0].points));
+check('RC8 unannotated control gives the same interpretation',()=>{const f=nestedAnnotatedFixture(false),q=trace100(f.gray,f.w,f.h);return q.holes.length===1&&(q.interior||[]).length===1});
+check('RC8 plate with holes but no nested contour reports none',()=>{const f=reliabilityFixture('many'),q=trace100(f.gray,f.w,f.h);return (q.interior||[]).length===0&&q.holes.length>=10});
+check('RC8 nested contour compiles to a buildable plan',()=>{const d=create100(rc8Q,100,5);d.holes.forEach(h=>{if(h.nested){h.mode='pocket';h.enabled=true}});return !!compile100(d)});
 check('RC6 uniform thin drawing not promoted as thick layer',()=>{const g=new Uint8Array(10000).fill(255);for(let x=10;x<90;x++)g[50*100+x]=0;return lineWeightLayer(g,100,100,120,1).retained===0});
 check('RC6 material IoU distinguishes a missing hole',()=>{const {truth}=semanticFixture(false);return materialIoU(truth,truth)===1&&materialIoU(truth,{...truth,holes:[]})<.97});
 check('RC6 annotation layer recovers two circles with ground-truth material IoU',()=>{const f=semanticFixture(),l=lineWeightLayer(f.gray,f.w,f.h,120,1),q=traceRC4(l.gray,f.w,f.h,120,2,false,true);return q.holes.length===2&&q.holes.every(h=>h.circle)&&materialIoU(f.truth,q)>.90});
