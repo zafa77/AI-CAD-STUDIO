@@ -26,3 +26,6 @@ Conservative line threshold ranking (not maximum opening count), annotation micr
 New bounded robust line/arc segmentation shared by review overlay and solid kernel. Accept only fewer primitives with bidirectional deviation, area, extent and simple-loop checks. Fallback to previous fitting when not justified. A local raster estimate is not a dimension solver. Industrial original drawing not yet validated.
 
 RC5 includes opt-out live dimension editing (450 ms debounce), preserves viewport and form during dimension edits, and queues newer edits instead of overwriting them. Invalid inputs retain previous geometry; export remains disabled until a valid rebuild.
+
+## RC6 semantic line-weight scanner
+A conservative morphology-derived thick-stroke layer for native raster images <=1 MP. Candidates compared using material-region IoU, analytic opening preservation, outer area/extent, complexity and source line evidence. Original variant remains. No trained neural segmentation; thin genuine features may be ambiguous. Procedural ground truth tests added.

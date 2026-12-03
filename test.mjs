@@ -1,3 +1,5 @@
+import {lineWeightLayer,materialIoU,semanticScan,chooseSemanticCandidate} from './semantic-scanner-100.mjs';
+import {semanticFixture} from './semantic-fixture-100.mjs';
 import {fitEngineeringProfile} from './engineering-fit-100.mjs';
 import {simpleLoop,traceDrawing as traceRC4} from './drawing-geometry-100.mjs';
 import {preflightCandidates} from './drawing-progressive-100.mjs';
@@ -275,5 +277,17 @@ check('RC5 regularizes noisy straight geometry with fewer primitives',()=>{const
 check('RC5 retains real deep notch',()=>{const p=[[0,0],[30,0],[30,12],[50,12],[50,0],[100,0],[100,50],[0,50]],q=sampleCurve(fitEngineeringProfile(p,1));return q.some(v=>v[1]>=11&&v[1]<=13&&v[0]>=29&&v[0]<=51)});
 check('RC5 rectangle remains exactly four sides',()=>{const p=fitEngineeringProfile([[0,0],[100,0],[100,60],[0,60]],1);return p.lines===4&&p.arcs===0});
 check('RC5 exact capsule retains circular ends',()=>fitEngineeringProfile(exactCapsule,.7).arcs===2);
+
+
+// RC6 fix: the former probe (110,92) lies 1 px outside the 4.4 px circle ring, exactly where the
+// thin axis joins it; opening with a radius-1 element legitimately restores that junction pixel.
+// Measure instead against the annotation-free ground truth: probes stay >=5 px from thick strokes.
+check('RC6 line-weight scanner removes thin axes and retains thick contours',()=>{const f=semanticFixture(true),c=semanticFixture(false),l=lineWeightLayer(f.gray,f.w,f.h,120,1),at=([x,y])=>l.gray[y*f.w+x];let annot=0,annotKept=0,part=0,partKept=0;for(let i=0;i<f.gray.length;i++){if(c.gray[i]===0){part++;if(l.gray[i]===0)partKept++}else if(f.gray[i]===0){annot++;if(l.gray[i]===0)annotKept++}}return [[120,92],[60,55],[190,55],[130,130],[200,111]].every(p=>at(p)===255)&&[[130,28],[30,100],[88,73],[169,133]].every(p=>at(p)===0)&&1-annotKept/annot>=.90&&partKept/part>=.98&&l.retained>.4&&l.retained<.95});
+check('RC6 junction residue stays local to thick strokes',()=>{const f=semanticFixture(true),c=semanticFixture(false),l=lineWeightLayer(f.gray,f.w,f.h,120,1),W=f.w;const near=(x,y)=>{for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(c.gray[(y+dy)*W+x+dx]===0)return true;return false};let far=0;for(let y=3;y<f.h-3;y++)for(let x=3;x<W-3;x++){const i=y*W+x;if(l.gray[i]===0&&c.gray[i]!==0&&!near(x,y))far++}return far<=12});
+check('RC6 speck filter keeps a small genuine thick hole',()=>{const w=80,h=80,g=new Uint8Array(w*h).fill(255);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(Math.abs(Math.hypot(x-40,y-40)-5)<=2)g[y*w+x]=0;const l=lineWeightLayer(g,w,h,120,1);return l.gray[40*w+45]===0&&l.gray[40*w+35]===0&&l.retained>.9&&l.specks===0});
+check('RC6 uniform thin drawing not promoted as thick layer',()=>{const g=new Uint8Array(10000).fill(255);for(let x=10;x<90;x++)g[50*100+x]=0;return lineWeightLayer(g,100,100,120,1).retained===0});
+check('RC6 material IoU distinguishes a missing hole',()=>{const {truth}=semanticFixture(false);return materialIoU(truth,truth)===1&&materialIoU(truth,{...truth,holes:[]})<.97});
+check('RC6 annotation layer recovers two circles with ground-truth material IoU',()=>{const f=semanticFixture(),l=lineWeightLayer(f.gray,f.w,f.h,120,1),q=traceRC4(l.gray,f.w,f.h,120,2,false,true);return q.holes.length===2&&q.holes.every(h=>h.circle)&&materialIoU(f.truth,q)>.90});
+check('RC6 semantic selection rejects loss of recognized hole',()=>{const f=semanticFixture(false),q=traceRC4(f.gray,f.w,f.h,120,2,false,true);return !chooseSemanticCandidate(q,{...q,holes:[]},{retained:.7,removed:100}).accept});
 
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
