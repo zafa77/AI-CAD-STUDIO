@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## 1.0.0 RC7 — în lucru (ramura `v100-rc7-stability`)
+## 1.0.0 RC7 — publicat 2026-12-03 (PR #22, merge `81f1044`)
 - Istoric limitat la 100 de revizii; editările live consecutive devin o singură revizie anulabilă (BUG-002).
 - Salvare JSON compactă, limita de deschidere de 8 MB, omiterea automată a reviziilor vechi: fișierul salvat se poate redeschide mereu (BUG-001).
 - Repornirea automată a motorului CAD după timeout sau crash (BUG-005).
