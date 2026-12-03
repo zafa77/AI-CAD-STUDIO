@@ -1,0 +1,18 @@
+# CHANGELOG
+
+## 1.0.0 RC7 — în lucru (ramura `v100-rc7-stability`)
+- Istoric limitat la 100 de revizii; editările live consecutive devin o singură revizie anulabilă (BUG-002).
+- Salvare JSON compactă, limita de deschidere de 8 MB, omiterea automată a reviziilor vechi: fișierul salvat se poate redeschide mereu (BUG-001).
+- Repornirea automată a motorului CAD după timeout sau crash (BUG-005).
+- `version-100.mjs` este sursa unică a versiunii, cu test de concordanță (BUG-006).
+- Corecturi mici: Undo configurat o singură dată, titlul README, verificarea sintaxei noilor module în CI.
+- Documente de continuitate: AGENTS, PROJECT, HANDOFF, DECISIONS, ROADMAP, BUGS, RESEARCH, TESTING, CHANGELOG.
+
+## 1.0.0 RC6 — publicat 2026-12-03 (PR #20 + PR #21)
+- Scanner semantic după grosimea liniilor (deschidere morfologică), material-region IoU, revenire la interpretarea originală.
+- PR #21: testul eșuat reparat (cauza: poziția de măsurare) și eliminarea punctelor izolate de la intersecțiile liniilor subțiri.
+
+## 1.0.0 RC5
+- Reconstrucție robustă linii și arce (`engineering-fit-100.mjs`), actualizare live a dimensiunilor (debounce 450 ms).
+
+Istoricul anterior (v0.7–RC4): vezi README.md.

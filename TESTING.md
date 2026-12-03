@@ -1,0 +1,19 @@
+# TESTING — metodologie și rezultate
+
+## Comenzi
+- `node test.mjs` — teste unitare (geometrie, trasare, scanner, istoric, versiune). Ies cu cod 1 la orice eșec.
+- `node smoke.mjs` — audit în Chromium real: construcții CAD, editare live, plasare, Undo/Redo, salvare și redeschidere,
+  exporturi STEP/OBJ/STL, Image-to-CAD, recuperarea după crashul workerului.
+- CI: `.github/workflows/audit.yml` rulează ambele la fiecare PR.
+
+## Rezultate
+| Data | Ramură | test.mjs | smoke.mjs |
+|---|---|---|---|
+| 2026-12-03 | RC6 original (`372f5eb`) | 220/221 (testul de grosime eșua) | — |
+| 2026-12-03 | RC6 + PR #21 | 223/223 | trecut (local și CI) |
+| 2026-12-03 | RC7 `v100-rc7-stability` | 231/231 | trecut local, inclusiv recuperarea workerului |
+
+## Limite ale testării
+- Testele Image-to-CAD folosesc fixture-uri procedurale; desenul industrial original nu e încă în repository.
+- Un STEP care conține `ISO-10303-21` nu este reimportat independent (de făcut: reimport cu OpenCascade).
+- Nu există încă un benchmark de memorie sau de performanță pe mai multe browsere.

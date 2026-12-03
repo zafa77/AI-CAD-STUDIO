@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import assert from 'node:assert/strict';
+import {RELEASE,LABEL} from './version-100.mjs';
 const root=resolve('.');
 const mime={'.html':'text/html','.css':'text/css','.mjs':'text/javascript','.json':'application/json'};
 const server=createServer(async(req,res)=>{try{const p=resolve(root,'.'+new URL(req.url,'http://localhost').pathname);const path=p===root?resolve(root,'index.html'):p;if(!path.startsWith(root+sep))throw Error();res.setHeader('Content-Type',mime[extname(path)]||'application/octet-stream');res.end(await readFile(path))}catch{res.statusCode=404;res.end()}});
@@ -12,7 +13,7 @@ try{
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
  await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1');
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
- await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.match(await page.locator('#kernelStatus').textContent(),/CAD 1\.0\.0-rc\.6/);
+ await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.ok((await page.locator('#kernelStatus').textContent()).includes('CAD '+RELEASE));assert.equal(await page.locator('header .version').textContent(),LABEL);
  await page.locator('#p-module').fill('3');
  await page.waitForFunction(()=>document.querySelector('#stats').textContent.includes('78.00'),null,{timeout:30000});
  assert.equal(await page.locator('#p-module').inputValue(),'3');
@@ -220,5 +221,6 @@ try{
  assert.ok(builds.some(e=>e.spec.type==='custom'&&e.spec.ops.some(o=>o.op==='body')&&Math.abs(e.quality.volume-250000)<0.01));
  assert.ok(builds.some(e=>e.source==='cloud-ai'&&e.preflight&&e.attempts===3));
  console.log('Real CAD preflight with mocked provider: invalid profile rejected, nonintersecting cut rejected, repaired solid accepted. No live AI inference tested.');
+ await page.evaluate(()=>window.__cadAudit.crashWorker());await page.waitForFunction(()=>!document.querySelector('#apply').disabled,null,{timeout:10000});await page.locator('#apply').click();await wait();assert.ok((await page.locator('#kernelStatus').textContent()).includes('CAD '+RELEASE));console.log('Worker recovery audit: simulated CAD worker crash, engine restarted, rebuild succeeded without page reload.');
  assert.deepEqual(errors,[]);console.log('Browser smoke passed: real Chromium CAD geometry, templates, cone, custom boolean features, independent bodies, gear routing, program parts, exact measured extents, edits, STEP/OBJ/STL downloads, image mode checks.');
 }finally{await browser?.close();server.close()}

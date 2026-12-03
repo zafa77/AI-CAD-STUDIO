@@ -1,0 +1,37 @@
+# AGENTS.md — reguli obligatorii pentru orice agent AI care modifică AI CAD STUDIO
+
+## Înainte de orice modificare
+1. Citește HANDOFF.md (ultimul stadiu verificat), BUGS.md, DECISIONS.md și CHANGELOG.md.
+2. Verifică `main`, ramurile active și PR-urile deschise; nu suprascrie munca altui agent.
+3. Lucrează pe o ramură dedicată (`v100-rcN-<subiect>`), niciodată direct pe `main`. Fără force push.
+
+## Ce cod este activ
+Aplicația încarcă doar `index.html` → `app-100.mjs` și graful lui de importuri. Cele ~180 de fișiere
+`*-0xx.mjs` sunt în mare parte istorice. Înainte să modifici un fișier, verifică că este importat:
+```
+app-100.mjs → kernel-100.mjs (worker CAD), drawing-ui-100.mjs → drawing-worker-100.mjs →
+drawing-progressive-100.mjs → semantic-scanner-100.mjs, drawing-geometry-100.mjs,
+engineering-fit-100.mjs, drawing-model-100.mjs, drawing-vector-100.mjs, history-100.mjs, version-100.mjs ...
+```
+Atenție: `test.mjs` testează și unele module istorice (ex. `drawing-model-0913`, `placement-091`, `delete-094`).
+
+## Versiunea
+Se schimbă DOAR în `version-100.mjs` (RELEASE, LABEL), plus `package.json` și eticheta din `index.html`.
+Testul „one release identifier everywhere” pică dacă cele trei nu concordă sau dacă reapare o versiune
+scrisă de mână în `app-100.mjs`, `kernel-100.mjs` sau `smoke.mjs`.
+
+## Testare obligatorie înainte de PR
+```
+node test.mjs
+npm install --ignore-scripts --no-audit --no-fund
+node node_modules/playwright/cli.js install chromium   # pe Windows, dacă `npx` eșuează din cauza caracterelor din cale
+node smoke.mjs
+```
+Nu elimina și nu slăbi un test pentru a obține PASS. Dacă un test pică, stabilește dacă problema este în
+algoritm, în fixture sau în poziția de măsurare și documentează cauza în BUGS.md.
+
+## Onestitate
+- Nu declara implementat ceva simulat; nu numi „antrenare” calibrarea de reguli.
+- „Commit creat”, „PR deschis”, „PR integrat” și „publicat pe GitHub Pages” sunt stadii diferite.
+- Un solid valid topologic nu înseamnă că este piesa din desen.
+- Fără chei API sau secrete în repository. Costul utilizării normale trebuie să rămână zero.
