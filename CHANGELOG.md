@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 1.0.0 RC23 — Fix: fila Scan 3D folosește mereu modul cu rotirea obiectului
+- Bug raportat pe iPhone (Safari): „Start scan” pornea ghidarea veche („Low round”, „Walk slowly to your left”) în loc de „Turn the object about 15°”. Cauza: modul era citit dintr-o listă ascunsă, iar browserul restaurase valoarea veche „walk”. Fila simplă forțează acum modul cu rotire; lista contează doar cu `?allscans`. Lista are și `autocomplete="off"`.
+- Smoke nou: valoarea „walk” e impusă în listă înainte de pornire, iar ghidarea trebuie să rămână în modul cu rotire.
+
 ## 1.0.0 RC22 — Scanare cu telefonul în mână, obiectul rotit; fila Scan 3D simplificată
 - Cerință: telefonul ținut în mână (fără suport), obiectul rotit pe loc cu cealaltă mână pe biroul obișnuit.
 - Fiecare poză se aliniază la prima printr-o omografie potrivită (RANSAC) pe punctele din marginea cadrului, unde e fundalul (`stabilize`, sfm-100). Fundalul nemișcat se caută pe pozele aliniate, cu toleranță de ±2 px, iar dungile subțiri (marginea birou–perete) se elimină. Masca se proiectează înapoi pe fiecare poză originală; reconstrucția folosește pozele neschimbate.
