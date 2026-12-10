@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 1.0.0 RC12 — Scan to print (beta)
+- Fila nouă **Scan 3D**: se încarcă o rețea scanată cu telefonul (OBJ, PLY ascii/binar, STL ascii/binar, GLB necomprimat), se verifică (triunghiuri, muchii deschise/ne-manifold, volum dacă e închisă), se scalează la dimensiunea reală (2 puncte + distanța măsurată, sau o cotă de gabarit), se convertește Y-sus → Z-sus, se așază pe platou și se exportă STL binar în mm.
+- Reconstrucția 3D din poze NU se face în pagină: o face aplicația de scanare (gratuită). Rezultatul este rețea, nu solid CAD editabil.
+- `scan-mesh-100.mjs` (nucleu pur, 7 teste noi) + `scan-ui-100.mjs`; audit Playwright nou (încărcare OBJ, scalare 40 mm, STL închis 64 cm³).
+
 ## 1.0.0 RC11 — chenar de planșă
 - Chenarul planșei și indicatorul (cartușul) nu mai sunt luate drept piesă: profilul exterior dreptunghiular aproape de marginile imaginii este eliminat (și cartușul atașat, ca gol sau ca decupaj), apoi piesa este retrasată în interior, cu avertisment explicit.
 - Limită cunoscută (BUG-017): liniile ajutătoare de cotă care ating conturul închid zone false lipite de piesă.

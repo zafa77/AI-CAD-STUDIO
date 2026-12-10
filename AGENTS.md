@@ -11,7 +11,8 @@ Aplicația încarcă doar `index.html` → `app-100.mjs` și graful lui de impor
 ```
 app-100.mjs → kernel-100.mjs (worker CAD), drawing-ui-100.mjs → drawing-worker-100.mjs →
 drawing-progressive-100.mjs → semantic-scanner-100.mjs, drawing-geometry-100.mjs,
-engineering-fit-100.mjs, drawing-model-100.mjs, drawing-vector-100.mjs, history-100.mjs, version-100.mjs ...
+engineering-fit-100.mjs, drawing-model-100.mjs, drawing-vector-100.mjs, history-100.mjs, version-100.mjs,
+scan-ui-100.mjs → scan-mesh-100.mjs (Scan to print) ...
 ```
 Atenție: `test.mjs` testează și unele module istorice (ex. `drawing-model-0913`, `placement-091`, `delete-094`).
 
