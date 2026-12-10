@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 1.0.0 RC16 — Fotogrammetrie în browser, fără covoraș (beta)
+- Fila Scan 3D are acum o reconstrucție de tip „photo mode” ca la aplicațiile de scanare, calculată local (Web Worker), din 20–40 de poze obișnuite făcute pe rând în jurul obiectului; fără markere, fără server, fără cost.
+- `sfm-100.mjs` (structure from motion): colțuri multi-scală + descriptori binari rotiți, potrivire reciprocă cu test de raport, matrice esențială prin RANSAC (8 puncte + plan-și-paralaxă pentru mese texturate), urmărire KLT afină sub-pixel prin secvență (cu verificare înapoi și închiderea buclei), înregistrare incrementală (poză relativă + rezecție robustă cu poartă descrescătoare), triangulare multi-vedere, bundle adjustment Levenberg-Marquardt cu complement Schur și focală comună.
+- `mvs-100.mjs` (multi-view stereo): planul mesei (RANSAC), cadrul obiectului, hărți de adâncime NCC de-a lungul razei fiecărui pixel în cutia obiectului, filtru de consistență între vederi, sculptare volumetrică după adâncime (un voxel e gol dacă pozele văd dincolo de el), rețea închisă (surface nets), orientare pe dreptunghiul minim.
+- Focală din EXIF (FocalLengthIn35mmFilm) când există; altfel ghicită și rafinată în bundle adjustment. Scara: lungimea reală introdusă sau uneltele REAL SIZE.
+- Rezultate verificate pe 24 de poze ray-traced cu adevăr cunoscut (cutie 60×40×30 cu buzunar 30×20×18, textură pe obiect și pe masă): 24/24 poze plasate, reproiecție 0,08 px, focală regăsită din ghicire greșită cu 12 % (eroare < 3 %), camere la < 0,5 mm; model 60 × 40,9 × 29 mm, volum −8 %, buzunarul (concavitate) refăcut. În browser: 60 × 41 × 28,8 mm în ~65 s.
+- Limite declarate: pozele trebuie făcute în ordine, cu suprapunere mare; masa trebuie să aibă model (ziar, față de masă imprimată); suprafețele fără textură, lucioase sau transparente ies doar ca siluetă față de masă (în test, o cutie netexturată 50×30×30 → 50×34×33); fără LiDAR (o pagină web nu are acces); netestat încă pe poze reale de telefon.
+- 4 teste noi (poze, focală, dimensiuni, buzunar, refuz, EXIF) + audit Playwright care încarcă 24 de PNG-uri și reconstruiește în worker.
+
 ## 1.0.0 RC15 — Quick scan: a 3-a poză (din față) măsoară secțiunea
 - Quick scan acceptă opțional o poză din față (telefonul pe masă): profilul frontal, normalizat la înălțimea din profilul lateral, intră în intersecție, deci secțiunea transversală este măsurată, nu presupusă.
 - Rotunjire implicită „auto”: 0 cu poză frontală, 0,3 fără (în RC14 era 0,6, prea bombat pe un mouse real).
