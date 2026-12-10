@@ -1,4 +1,5 @@
 import {semanticScan} from './semantic-scanner-100.mjs';
+import {removeDimensions} from './annotation-filter-100.mjs';
 import {createDrawing,compileDrawing} from './drawing-model-100.mjs';
 import {normalizePolarity} from './drawing-intake-100.mjs';
 import {traceDrawing,refineDrawing,area,bounds2,inside,inspectInk,silhouetteTrace,sourceCheck,attachContourEvidence} from './drawing-geometry-100.mjs';
@@ -21,13 +22,31 @@ export function stripSheet(gray,w,h,frame,holes,scale=1){
  if(frame.notched){const P=frame.outer.map(p=>[p[0]*scale,p[1]*scale]),n=P.length;for(let y=Math.ceil(F.y);y<F.y+F.h;y++)for(let x=Math.ceil(F.x);x<F.x+F.w;x++){let inside=false,d=1e9;for(let i=0,j=n-1;i<n;j=i++){const [ax,ay]=P[j],[bx,by]=P[i];if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside;const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));d=Math.min(d,Math.hypot(x-ax-t*dx,y-ay-t*dy))}if(!inside||d<m)g[y*w+x]=255}}
  return {gray:g,titleBlock:!!tb||!!frame.notched};
 }
+// RC19: dimensions drawn in the same line weight. Filled arrowheads with straight shafts are recognised, the
+// dimension (arrows, shafts, extension lines, label) is erased and the drawing traced again. The cleaned trace is
+// used only if its outline lies within the raw one and every recognised opening inside it is kept; else it is an alternative.
 export function progressiveTrace(gray,w,h,options={},progress=()=>{}){
+ if(options.dimsChecked||options.auto===false||options.semantic===false)return traceCore(gray,w,h,options,progress);
+ const pol=normalizePolarity(gray,w,h),st=qualityStats(pol.gray,w,h),thr=Math.max(120,Math.min(235,Math.round((st.dark+st.background)/2)));let d=null;try{d=removeDimensions(pol.gray,w,h,{threshold:thr})}catch{}
+ if(!d||!d.dimensions)return traceCore(gray,w,h,{...options,dimsChecked:true},progress);
+ progress('Removing '+d.dimensions+' dimension(s) drawn in the part line weight…');let clean=null,raw=null,err=null;try{clean=traceCore(d.gray,w,h,{...options,dimsChecked:true},progress)}catch(e){err=e}
+ try{raw=traceCore(gray,w,h,{...options,dimsChecked:true},progress)}catch(e){if(!clean)throw e}
+ const note=d.dimensions+' dimension(s) recognised by their arrowheads ('+d.arrows+' arrows, '+d.text+' label marks) and removed before tracing.';
+ if(!raw)return {...clean,dimensionFilter:d.dimensions,warnings:[note,...clean.warnings]};if(!clean)return raw;
+ const B=raw.box,C=clean.box,inBox=C.x>=B.x-3&&C.y>=B.y-3&&C.x+C.w<=B.x+B.w+3&&C.y+C.h<=B.y+B.h+3,an=q=>q.holes.filter(k=>k.circle||k.slot),centre=k=>k.circle?[k.circle.cx,k.circle.cy]:k.slot?k.slot.center:[0,0];
+ // an opening may disappear only if the filter erased its ink (a label character such as "0"), never by retracing
+ const erased=k=>{const P=k.points;let white=0;for(const [x,y] of P){const X=Math.round(x),Y=Math.round(y);if(X>=0&&Y>=0&&X<w&&Y<h&&d.gray[Y*w+X]>=thr&&pol.gray[Y*w+X]<thr)white++}return white>=.6*P.length};
+ const kept=an(raw).every(k=>erased(k)||an(clean).some(m=>Math.hypot(centre(k)[0]-centre(m)[0],centre(k)[1]-centre(m)[1])<4));
+ const {alternatives:ra,...rawRest}=raw,{alternatives:ca,...cleanRest}=clean;
+ if(inBox&&kept&&area(clean.outer)<=area(raw.outer)*1.02)return {...clean,dimensionFilter:d.dimensions,warnings:[note+' Original trace kept as an alternative.',...clean.warnings],alternatives:[rawRest,...(ca||[])].slice(0,6)};
+ return {...raw,warnings:[...raw.warnings,'Possible dimensions found; the trace without them changed the part, so it is offered only as an alternative.'],alternatives:[cleanRest,...(ra||[])].slice(0,6)}}
+function traceCore(gray,w,h,options={},progress=()=>{}){
  const start=performance.now(),polarity=normalizePolarity(gray,w,h),stats=qualityStats(polarity.gray,w,h),processed=options.enhance?stretchContrast(polarity.gray,stats):polarity.gray,coarse=reduce(processed,w,h);
  progress('Searching contrast on '+coarse.w+' × '+coarse.h+' px…');
  const threshold=options.auto===false?(options.threshold??120):Math.max(120,Math.min(235,Math.round((stats.dark+stats.background)/2)));let q=silhouetteTrace(coarse.gray,coarse.w,coarse.h,threshold);
  if(!q)q=traceDrawing(coarse.gray,coarse.w,coarse.h,options.threshold??120,options.gap??2,options.auto!==false,options.semantic!==false);
  const frame=!options.sheetRemoved&&sheetFrame(q,coarse.w,coarse.h);
- if(frame){progress('Removing drawing-sheet frame and title block…');try{const st=stripSheet(polarity.gray,w,h,frame,q.holes,w/coarse.w),r=progressiveTrace(st.gray,w,h,{...options,sheetRemoved:true},progress);r.warnings=['Drawing-sheet frame'+(st.titleBlock?' and title block':'')+' removed before tracing; the part was traced inside the frame.',...(r.warnings||[])];return r}catch(e){q.warnings=[...(q.warnings||[]),'Outer profile looks like a drawing-sheet frame; tracing inside it failed ('+e.message+'). Crop the drawing to the part.']}}
+ if(frame){progress('Removing drawing-sheet frame and title block…');try{const st=stripSheet(polarity.gray,w,h,frame,q.holes,w/coarse.w),r=traceCore(st.gray,w,h,{...options,sheetRemoved:true},progress);r.warnings=['Drawing-sheet frame'+(st.titleBlock?' and title block':'')+' removed before tracing; the part was traced inside the frame.',...(r.warnings||[])];return r}catch(e){q.warnings=[...(q.warnings||[]),'Outer profile looks like a drawing-sheet frame; tracing inside it failed ('+e.message+'). Crop the drawing to the part.']}}
  if(options.auto!==false&&options.semantic!==false&&q.strategy!=='filled-silhouette'&&w===coarse.w&&h===coarse.h){progress('Separating visible outlines from thin annotations…');q=semanticScan(q,coarse.gray,coarse.w,coarse.h,q.threshold,options.gap??2);}
  const check=sourceCheck(q,inspectInk(coarse.gray,coarse.w,coarse.h,q.threshold));if(check.status==='rejected')throw Error(check.reason);
  q.sourceCheck=check;q.inverted=polarity.inverted;if(polarity.inverted)q.warnings.push('Dark background normalized automatically.');

@@ -10,7 +10,7 @@ Aplicația încarcă doar `index.html` → `app-100.mjs` și graful lui de impor
 `*-0xx.mjs` sunt în mare parte istorice. Înainte să modifici un fișier, verifică că este importat:
 ```
 app-100.mjs → kernel-100.mjs (worker CAD), drawing-ui-100.mjs → drawing-worker-100.mjs →
-drawing-progressive-100.mjs → semantic-scanner-100.mjs, drawing-geometry-100.mjs,
+drawing-progressive-100.mjs → annotation-filter-100.mjs (cote/culori, RC19; fixture: dim-fixture-100.mjs), semantic-scanner-100.mjs, drawing-geometry-100.mjs,
 engineering-fit-100.mjs, drawing-model-100.mjs, drawing-vector-100.mjs, history-100.mjs, version-100.mjs,
 scan-ui-100.mjs → scan-mesh-100.mjs (Scan to print), photo-scan-ui-100.mjs → photo-scan-100.mjs (Photo scan), quick-scan-ui-100.mjs → quick-scan-100.mjs (Quick scan, 2 poze), photogrammetry-ui-100.mjs → capture-guide-ui-100.mjs → capture-guide-100.mjs (captură ghidată), photogrammetry-worker-100.mjs → photogrammetry-100.mjs → sfm-100.mjs, mvs-100.mjs (Fotogrammetrie; fixture de test: pg-fixture-100.mjs) ...
 ```
