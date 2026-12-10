@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.0 RC24 — Declanșare automată corectă cu telefonul în mână
+- Bug raportat pe iPhone: în modul cu rotire, pozele se făceau în continuu, fără ca obiectul să fie rotit și cu mâna în cadru; din 24 de poze aproape identice s-au plasat doar 7.
+- Cauza: schimbarea se măsura pe toată imaginea, iar tremuratul mâinii mișca fundalul texturat (monitor, perete, tastatură).
+- Acum (`alignedChange`, capture-guide-100): fundalul (marginea cadrului) și obiectul (mijlocul) se aliniază fiecare cu deplasarea lor cea mai bună; în mijloc contează doar pixelii texturați care s-au schimbat de fapt. Poza se face când mijlocul s-a schimbat peste prag (minim 6,5 %, ridicat automat după tremuratul măsurat în secunda de după fiecare poză) și marginea a rămas neschimbată. Mâna în cadru (marginea schimbată) blochează poza, cu mesaj.
+- Test nou pe cadre generate la rezoluția de previzualizare: tremurat ±6 mm sub prag, rotire de 15° peste prag, mână la margine blochează.
+- Limită: pragurile sunt verificate pe cadre generate, nu încă pe telefon.
+
 ## 1.0.0 RC23 — Fix: fila Scan 3D folosește mereu modul cu rotirea obiectului
 - Bug raportat pe iPhone (Safari): „Start scan” pornea ghidarea veche („Low round”, „Walk slowly to your left”) în loc de „Turn the object about 15°”. Cauza: modul era citit dintr-o listă ascunsă, iar browserul restaurase valoarea veche „walk”. Fila simplă forțează acum modul cu rotire; lista contează doar cu `?allscans`. Lista are și `autocomplete="off"`.
 - Smoke nou: valoarea „walk” e impusă în listă înainte de pornire, iar ghidarea trebuie să rămână în modul cu rotire.
