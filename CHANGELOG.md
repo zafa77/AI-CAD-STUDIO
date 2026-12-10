@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 1.0.0 RC13 — Photo scan: 3D din pozele telefonului (beta)
+- Reconstrucție proprie, integral în browser, din poze obișnuite: covoraș A4 tipăribil cu 8 markere codate (distanță Hamming ≥ 5 inclusiv la rotații), detecție markere cu colțuri sub-pixel, omografie DLT normalizată, focală comună estimată din constrângerile de ortonormalitate, poză cameră per fotografie (cu eliminarea markerelor inconsistente), siluetă față de hârtia albă, sculptare voxeli (visual hull), umplerea contactelor diagonale (rețea manifold), surface nets + netezire Taubin, scară reală în mm din covoraș (corectabilă prin bara de 100 mm).
+- Limite declarate: concavitățile se umplu (visual hull); obiectele albe ca hârtia nu se pot separa; partea de sus devine exactă doar cu poze joase pe fundal deschis.
+- Teste noi pe poze sintetice ray-traced cu adevăr cunoscut (cilindru 50×40, cutie 40×30×30): focală < 3 %, poză cameră < 3 %, rețea închisă, dimensiuni +2…+18 %; audit Playwright cu încărcarea a 16 PNG și reconstrucție în pagină.
+
 ## 1.0.0 RC12 — Scan to print (beta)
 - Fila nouă **Scan 3D**: se încarcă o rețea scanată cu telefonul (OBJ, PLY ascii/binar, STL ascii/binar, GLB necomprimat), se verifică (triunghiuri, muchii deschise/ne-manifold, volum dacă e închisă), se scalează la dimensiunea reală (2 puncte + distanța măsurată, sau o cotă de gabarit), se convertește Y-sus → Z-sus, se așază pe platou și se exportă STL binar în mm.
 - Reconstrucția 3D din poze NU se face în pagină: o face aplicația de scanare (gratuită). Rezultatul este rețea, nu solid CAD editabil.

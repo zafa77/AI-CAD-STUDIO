@@ -4,6 +4,8 @@ import {nestedAnnotatedFixture} from './nested-annotated-fixture-100.mjs';
 import {removeNecks} from './drawing-geometry-100.mjs';
 import {recordRevision,serializeProject,HISTORY_LIMIT,LIVE_MERGE_MS,PROJECT_MAX_BYTES} from './history-100.mjs';
 import {RELEASE,LABEL} from './version-100.mjs';
+import {CODES,MARKERS,matSVG,detectMarkers,toGray,viewHomography,estimateFocal,poseFromH,reconstruct as photoReconstruct} from './photo-scan-100.mjs';
+import {cylinder as psCylinder,box as psBox,orbit as psOrbit,renderPhoto as psRender} from './photo-scan-fixture-100.mjs';
 import {parseOBJ,parseSTL,parsePLY,parseScan,meshStats,scaleFromPoints,transformScan,writeSTL} from './scan-mesh-100.mjs';
 import {readFileSync} from 'node:fs';
 import {fitEngineeringProfile,tangentize,junctionKinks} from './engineering-fit-100.mjs';
@@ -332,4 +334,15 @@ check('RC12 PLY ascii and binary meshes parse; point clouds are refused',()=>{co
 check('RC12 two-point and overall-size scaling give real millimetres on the bed',()=>{const P=parseOBJ(cubeOBJ(2)),k=scaleFromPoints([0,0,0],[2,0,0],50),T=transformScan(P,{scale:k}),st=meshStats(T);return k===25&&Math.abs(st.size[0]-50)<1e-4&&Math.abs(st.min[2])<1e-6&&Math.abs(st.min[0]+25)<1e-4&&Math.abs(st.volume-125000)<1e-1});
 check('RC12 Y-up scans become Z-up without mirroring',()=>{const P=parseOBJ(cubeOBJ().replace(/^v (\S+) (\S+) (\S+)$/gm,(m,x,y,z)=>'v '+x+' '+(y*3)+' '+z)),T=transformScan(P,{up:'y'}),b=meshStats(T);return Math.abs(b.size[2]-3)<1e-6&&b.watertight&&Math.abs(b.volume-3)<1e-6&&meshStats(P).volume===b.volume});
 check('RC12 scan input rejects bad scale, unknown formats and dangling faces',()=>{const bad=f=>{try{f();return false}catch{return true}};return bad(()=>scaleFromPoints([0,0,0],[0,0,0],10))&&bad(()=>scaleFromPoints([0,0,0],[1,0,0],0))&&bad(()=>parseScan('a.fbx',new ArrayBuffer(4)))&&bad(()=>parseOBJ('v 0 0 0\nf 1 2 3'))&&bad(()=>transformScan(new Float32Array(9),{scale:-1}))});
+// RC13 photo scan: ground truth from ray-traced photos of known solids on the printed mat.
+const psOpt={w:420,h:315,f:370},psCyl=psCylinder(25,40),psBx=psBox(40,30,30),psRun=async o=>{try{const r=await photoReconstruct(psOrbit(o,12,psOpt),{height:70});return {...r,st:meshStats(r.positions)}}catch(e){return {error:e.message}}};
+const psC=await psRun(psCyl),psB=await psRun(psBx);let psWhite;try{await photoReconstruct(psOrbit(psCyl,6,{...psOpt,color:[236,234,229]}),{height:70});psWhite='built'}catch(e){psWhite=e.message}
+let psFew;try{await photoReconstruct(psOrbit(psCyl,2,psOpt).slice(0,3),{height:70});psFew='built'}catch(e){psFew=e.message}
+check('RC13 mat codes stay distinct under rotation and the printable mat carries every marker',()=>{const svg=matSVG();return CODES.length===MARKERS.length&&new Set(CODES).size===CODES.length&&/width="210mm"/.test(svg)&&/100 mm/.test(svg)});
+check('RC13 all mat markers are decoded with sub-pixel corners in a rendered photo',()=>{const p=psRender(psCyl,{...psOpt,az:20,el:75}),ms=detectMarkers(toGray(p.rgba,p.w,p.h),p.w,p.h);return ms.length===8&&new Set(ms.map(m=>m.id)).size===ms.length});
+check('RC13 shared focal length is recovered from mat homographies within 3 %',()=>!psC.error&&Math.abs(psC.report.focal35-370/420*36)/(370/420*36)<.03&&psC.report.rms<1);
+check('RC13 camera pose from the mat places the camera at the true position',()=>{const p=psRender(psCyl,{...psOpt,az:40,el:45}),H0=viewHomography(detectMarkers(toGray(p.rgba,p.w,p.h),p.w,p.h)),s=Math.max(p.w,p.h),H=[[1/s,0,-p.w/2/s],[0,1/s,-p.h/2/s],[0,0,1]].map(r=>[0,1,2].map(j=>r.reduce((a,v,k)=>a+v*H0[k][j],0))),f=estimateFocal([H]),c=poseFromH(H,f),C=[0,1,2].map(i=>-(c.R[0][i]*c.t[0]+c.R[1][i]*c.t[1]+c.R[2][i]*c.t[2]));return Math.hypot(...C.map((v,i)=>v-p.C[i]))<.03*380});
+check('RC13 cylinder reconstructed in real mm: closed mesh, size and volume near ground truth',()=>{if(psC.error)return false;const z=psC.st.size;return psC.st.watertight&&z.every((v,i)=>v>=psCyl.size[i]*.97&&v<=psCyl.size[i]*1.18)&&psC.st.volume/psCyl.volume>.98&&psC.st.volume/psCyl.volume<1.2});
+check('RC13 box reconstructed in real mm: closed mesh, size and volume near ground truth',()=>{if(psB.error)return false;const z=psB.st.size;return psB.st.watertight&&z.every((v,i)=>v>=psBx.size[i]*.97&&v<=psBx.size[i]*1.2)&&psB.st.volume/psBx.volume>.98&&psB.st.volume/psBx.volume<1.3});
+check('RC13 photo scan refuses too few photos and paper-white objects instead of inventing a shape',()=>/at least 4/.test(psFew)&&psWhite!=='built');
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

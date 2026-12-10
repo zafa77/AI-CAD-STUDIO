@@ -1,0 +1,15 @@
+// Photo scan UI: printable mat, camera / gallery photos, in-browser reconstruction into the Scan to print viewer.
+import {matSVG,reconstruct} from './photo-scan-100.mjs';
+const $=id=>document.getElementById(id),MAX_SIDE=1600;
+async function decodePhoto(file){const bmp=await createImageBitmap(file),k=Math.min(1,MAX_SIDE/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*k),h=Math.round(bmp.height*k),c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bmp,0,0,w,h);bmp.close?.();return {rgba:g.getImageData(0,0,w,h).data,w,h}}
+export function setupPhotoScan({message,loadPositions}){let photos=[],running=false;
+ const list=()=>{$('photoCount').textContent=photos.length?photos.length+' photo(s) ready'+(photos.length<12?' · aim for 20–30':''):'No photos yet.';$('photoBuild').disabled=running||photos.length<4;$('photoClear').disabled=running||!photos.length};
+ const add=files=>{for(const f of files)if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name))photos.push(f);list()};
+ $('photoMat').onclick=()=>{const url=URL.createObjectURL(new Blob([matSVG()],{type:'image/svg+xml'})),a=document.createElement('a');a.href=url;a.download='ai-cad-studio-photo-scan-mat-A4.svg';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);message('Mat downloaded. Print it on A4 at 100 % (actual size, no "fit to page") and measure the 100 mm bar.')};
+ $('photoCamera').onchange=()=>{add($('photoCamera').files);$('photoCamera').value=''};$('photoPick').onchange=()=>{add($('photoPick').files);$('photoPick').value=''};
+ $('photoClear').onclick=()=>{photos=[];list();$('photoReport').textContent=''};
+ $('photoBuild').onclick=async()=>{if(running)return;running=true;list();const t0=performance.now();try{const bar=+$('photoBar').value||100,height=+$('photoHeight').value,budget=+$('photoDetail').value;if(!(height>0&&height<=250))throw new Error('Object height must be between 1 and 250 mm.');if(bar<80||bar>120)throw new Error('Measured bar length looks wrong ('+bar+' mm). Print at 100 % and measure the 100 mm bar.');
+  const r=await reconstruct(photos.map(f=>({name:f.name,load:()=>decodePhoto(f)})),{height:height*100/bar,budget,progress:m=>{$('photoReport').textContent=m},tick:()=>new Promise(r=>setTimeout(r,0))}),k=bar/100,P=r.positions;if(k!==1)for(let i=0;i<P.length;i++)P[i]*=k;
+  loadPositions(P,'photo-scan.stl');const R=r.report;$('photoReport').textContent='Used '+R.used+' / '+R.photos+' photos · marker fit '+R.rms+' px · lens ≈ '+R.focal35+' mm (35 mm equiv.) · voxel '+(R.voxel*k).toFixed(2)+' mm · '+((performance.now()-t0)/1000).toFixed(1)+' s'+(R.rejected.length?' · skipped: '+R.rejected.join('; '):'')+(R.warnings.length?' · '+R.warnings.join(' '):'');
+  message('3D model reconstructed from your photos, in real millimetres from the mat. It is a visual hull: concave pockets are filled. Check one dimension, then export STL.')}catch(e){$('photoReport').textContent='';message(e.message,true)}finally{running=false;list()}};
+ list()}

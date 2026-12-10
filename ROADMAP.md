@@ -11,4 +11,5 @@
 ## Scan to print (din RC12)
 - [x] Faza 1: import rețea scanată (OBJ/PLY/STL/GLB), verificare, scalare reală (2 puncte / cotă de gabarit), așezare pe platou, export STL.
 - [ ] Faza 2: marker tipărit (ArUco/tablă de șah) pentru scară automată; tăierea planului de bază; închiderea găurilor mici.
-- [ ] Faza 3 (cercetare, opțional): reconstrucție din poze direct în browser (WebGPU), cu limite declarate.
+- [x] Faza 3a (RC13): reconstrucție proprie din poze cu covoraș cu markere (calibrare + visual hull), în browser.
+- [ ] Faza 3b: rafinare foto-consistentă (space carving pe culoare) pentru concavități; optimizare comună a pozelor (bundle adjustment); texturi.
