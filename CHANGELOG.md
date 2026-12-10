@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.0 RC20 — Desen izometric → 3D (semi-automat)
+- Butonul „Isometric drawing → 3D” din fila Image deschide desenul pe tot ecranul. Utilizatorul marchează originea și câte o muchie pe X, Y, Z (lungimea X obligatorie; Y/Z goale = aceeași scară, desen izometric). Orice proiecție paralelă e acceptată (izometric, dimetric, oblic).
+- O proiecție paralelă duce fiecare plan al piesei afin pe desen, deci click-urile pe o față cu plan cunoscut (z = h, y = c, x = c) se transformă înapoi în mm reali (`isometric-100.mjs`). Elemente: corp cu contur pe o față orizontală, frontală (XZ) sau laterală (YZ), cu segmente drepte și arce din 3 puncte, între „from” și „to”; gaură verticală din 3 click-uri pe elipsa marginii (centru și diametru reale).
+- Fiecare element apare imediat ca schelet 3D peste desen, pentru verificare. „Build 3D” generează un plan CAD obișnuit (extrudare, rotire, translație, unire, decupare cilindru) construit de motorul existent; poate fi editat apoi din „Advanced CAD plan”.
+- Limite: nu recunoaște automat fețele; dimensiunile provin din muchiile marcate și din valorile introduse (eroare de ordinul unui pixel de click, ~0,1–0,2 mm în test); doar găuri verticale; fețe înclinate față de toate cele trei plane nu sunt încă suportate.
+- 3 teste noi (transformare plan↔desen, cerc/arc din 3 puncte, plan CAD valid) + audit Playwright: desen izometric generat, 4 elemente marcate prin click, model 100,06 × 50,19 × 40,11 mm față de 100 × 50 × 40.
+
 ## 1.0.0 RC19 — Cote separate de piesă fără să depindă de grosimea liniei
 - Culoare: dacă desenul are mai multe culori de cerneală, piesa se conturează doar din cerneala neagră/cea mai închisă (cotele albastre, roșii, magenta etc. sunt ignorate). Selectorul „Part ink” apare automat și permite altă culoare sau toate.
 - Structură (`annotation-filter-100.mjs`): săgețile pline sunt găsite prin deschidere morfologică; direcția se fixează după linia de cotă care pleacă din bază; se resping penele de la liniile tangente la cercuri (două trasee divergente în spatele bazei) și „săgețile” a căror linie se continuă ca muchie curbă. Se șterg săgeata, linia de cotă/indicație, liniile ajutătoare (capătul scurt liber + partea lungă până la muchia piesei) și cifrele de lângă linie (și restul etichetei aliniate). Liniile subțiri gri (anti-aliasing) sunt urmărite pe o mască mai slabă.
