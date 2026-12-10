@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.0 RC15 — Quick scan: a 3-a poză (din față) măsoară secțiunea
+- Quick scan acceptă opțional o poză din față (telefonul pe masă): profilul frontal, normalizat la înălțimea din profilul lateral, intră în intersecție, deci secțiunea transversală este măsurată, nu presupusă.
+- Rotunjire implicită „auto”: 0 cu poză frontală, 0,3 fără (în RC14 era 0,6, prea bombat pe un mouse real).
+- Avertisment dacă proporția înălțime/lățime din poza frontală nu se potrivește cu sus + lateral (poză nefăcută de la nivelul mesei).
+- Limită declarată în interfață: adânciturile de pe suprafața de sus (butoane, șanțuri) nu se văd în siluete.
+- Test nou (cutie cu profil frontal în două ape: volum ±8 %, înălțime, fără rotunjire presupusă); auditul Playwright încarcă și poza frontală.
+
 ## 1.0.0 RC14 — Quick scan: 3D din 2 poze, fără covoraș (beta)
 - În fila Scan 3D: o poză de sus + o poză din profil (telefon la nivelul mesei) ale unui obiect închis la culoare pe fundal deschis → solid închis, gata de STL, în ~1 s, în browser.
 - Metodă: mască obiect (prag Otsu ajustat spre fundal, blobul central care nu atinge marginea, umplere goluri), axa lungă din PCA, intersecția conturului de sus cu profilul lateral pe grilă voxel, orientarea profilului aleasă automat (sau manual), rotunjire opțională a muchiilor, surface nets + netezire.

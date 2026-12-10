@@ -38,8 +38,14 @@ export function sideShape(M){const {mask,w,h}=M;let x0=w,x1=-1,yb=-1;const top=n
  const L=x1-x0+1,at=(u,flip)=>{const x=Math.round(x0+(flip?1-u:u)*(L-1));if(x<x0||x>x1||top[x]<0)return null;return {lo:0,hi:(yb-top[x]+1)/L}};
  let H=0;for(let x=x0;x<=x1;x++)if(top[x]>=0)H=Math.max(H,yb-top[x]+1);return {at,height:H/L}}
 
+// Front (or back) profile: per column across the width, top height relative to the tallest column (0..1). Its absolute height comes from the side view.
+export function frontShape(M){const {mask,w,h}=M;let x0=w,x1=-1,yb=-1;const top=new Float32Array(w).fill(-1);
+ for(let x=0;x<w;x++)for(let y=0;y<h;y++)if(mask[y*w+x]){if(top[x]<0)top[x]=y;x0=Math.min(x0,x);x1=Math.max(x1,x);yb=Math.max(yb,y)}
+ let H=0;for(let x=x0;x<=x1;x++)if(top[x]>=0)H=Math.max(H,yb-top[x]+1);const L=x1-x0+1;
+ return {at:t=>{const x=Math.round(x0+t*(L-1));return x<x0||x>x1||top[x]<0?0:(yb-top[x]+1)/H},aspect:H/L}}
+
 // Builds the solid. length = nominal length in mm (scale it later). round = edge-rounding radius as a fraction of local height (0 = sharp extrusion intersection).
-export function quickSolid(top,side,{length=100,flip=null,round=.6,res=150}={}){
+export function quickSolid(top,side,{front=null,length=100,flip=null,round=null,res=150}={}){if(round===null)round=front?0:.3;
  if(flip===null){// pick the side orientation whose height profile best follows the top width profile
   const S=20;let a=0,b=0;for(let i=0;i<S;i++){const u=(i+.5)/S,wd=top.widthAt(u),p=side.at(u,false),q=side.at(u,true);a+=wd*(p?p.hi:0);b+=wd*(q?q.hi:0)}flip=b>a}
  const v=length/res,W=top.width*length,Hm=side.height*length,nx=res+2,ny=Math.ceil(W/v)+2,nz=Math.ceil(Hm/v)+2,x0=-length/2-v,y0=-W/2-v,occ=new Uint8Array(nx*ny*nz);
@@ -47,13 +53,14 @@ export function quickSolid(top,side,{length=100,flip=null,round=.6,res=150}={}){
  const T=new Uint8Array(nx*ny),D=new Float32Array(nx*ny);for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const u=(x0+(i+.5)*v)/length+.5,vv=(y0+(j+.5)*v+W/2)/length;T[i+nx*j]=u>=0&&u<=1&&vv>=0&&vv<=top.width&&top.inside(u,vv)?1:0;D[i+nx*j]=T[i+nx*j]?1e9:0}
  for(let pass=0;pass<2;pass++)for(let jj=0;jj<ny;jj++)for(let ii=0;ii<nx;ii++){const i=pass?nx-1-ii:ii,j=pass?ny-1-jj:jj,p=i+nx*j;if(!D[p])continue;const s=pass?1:-1;for(const [di,dj,c] of [[s,0,1],[0,s,1],[s,s,1.414],[-s,s,1.414]]){const a=i+di,b=j+dj;if(a<0||b<0||a>=nx||b>=ny)continue;D[p]=Math.min(D[p],D[a+nx*b]+c)}}
  let filled=0;for(let i=0;i<nx;i++){const u=(x0+(i+.5)*v)/length+.5,pr=u>=0&&u<=1?side.at(u,flip):null;if(!pr)continue;const lo=pr.lo*length,hi=pr.hi*length,r=round*(hi-lo);
-  for(let j=0;j<ny;j++){const p=i+nx*j;if(!T[p])continue;let top2=hi;if(r>0){const d=Math.min(1,D[p]*v/r);top2=lo+(hi-lo)*Math.sqrt(1-(1-d)**2)}
+  for(let j=0;j<ny;j++){const p=i+nx*j;if(!T[p])continue;let top2=hi;if(front){const y=(y0+(j+.5)*v+W/2)/length/top.width;top2=Math.min(top2,lo+(hi-lo)*front.at(Math.max(0,Math.min(1,y))))}if(r>0){const d=Math.min(1,D[p]*v/r);top2=Math.min(top2,lo+(hi-lo)*Math.sqrt(1-(1-d)**2))}
    for(let k=0;k<nz;k++){const z=(k+.5)*v;if(z>=lo&&z<=top2){occ[p+nx*ny*k]=1;filled++}}}}
  if(!filled)throw new Error('The top view and the side view do not overlap: check that the side photo is a true side view of the same object.');
  const g=manifoldFill(largestComponent({occ,nx,ny,nz,v,x0,y0,filled,volume:filled*v**3}));
- return {positions:surfaceNets(g,20),report:{length,width:+W.toFixed(1),height:+Hm.toFixed(1),voxel:+v.toFixed(2),volume:g.volume,flipped:flip}}}
+ return {positions:surfaceNets(g,20),report:{length,width:+W.toFixed(1),height:+Hm.toFixed(1),voxel:+v.toFixed(2),volume:g.volume,flipped:flip,front:!!front,rounding:round}}}
 
-// photos: {top:{rgba,w,h}, side:{rgba,w,h}}
-export function quickScan({top,side},opt={}){const mt=objectMask(top.rgba,top.w,top.h),ms=objectMask(side.rgba,side.w,side.h),warnings=[];
+// photos: {top, side, front?: {rgba,w,h}}
+export function quickScan({top,side,front},opt={}){const mt=objectMask(top.rgba,top.w,top.h),ms=objectMask(side.rgba,side.w,side.h),mf=front?objectMask(front.rgba,front.w,front.h):null,warnings=[];if(mf?.touchesBorder)warnings.push('The object touches the edge of the front photo.');
  if(mt.touchesBorder)warnings.push('The object touches the edge of the top photo: step back so it is fully visible.');if(ms.touchesBorder)warnings.push('The object touches the edge of the side photo.');
- const r=quickSolid(topShape(mt),sideShape(ms),opt);r.report.warnings=warnings;r.masks={top:mt,side:ms};return r}
+ const T=topShape(mt),S=sideShape(ms),F=mf?frontShape(mf):null;if(F){const exp=S.height/T.width;if(Math.abs(F.aspect/exp-1)>.35)warnings.push('Front photo height/width ('+F.aspect.toFixed(2)+') differs from top + side ('+exp.toFixed(2)+'): retake the side or front photo with the phone at table level.')}
+ const r=quickSolid(T,S,{...opt,front:F});r.report.warnings=warnings;r.masks={top:mt,side:ms,front:mf};return r}

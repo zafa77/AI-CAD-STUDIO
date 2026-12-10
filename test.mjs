@@ -357,5 +357,9 @@ const qsW=quickScan({top:qsWT,side:qsWS},{length:100,round:0.5}),qsWSt=meshStats
 let qsBlank;try{quickScan({top:qsImg(300,200,()=>false),side:qsSide});qsBlank='built'}catch(e){qsBlank=e.message}
 check('RC14 quick scan: box from top + side photos keeps the proportions and gives a closed printable mesh',()=>{const z=qsBoxSt.size;return qsBoxSt.watertight&&Math.abs(z[0]-80)<2&&Math.abs(z[1]-40)<2&&Math.abs(z[2]-30)<2&&Math.abs(qsBoxSt.volume/96000-1)<.08});
 check('RC14 quick scan: side profile orientation is matched automatically and rounding stays inside the silhouettes',()=>{const z=qsWSt.size;return qsWSt.watertight&&qsW.report.flipped===true&&z[2]<=40.8&&z[2]>33&&Math.abs(z[1]-50)<2&&qsWSt.volume<95000*1.03&&qsWSt.volume>95000*.5});
+// RC15 front profile: same 80 x 40 x 30 box seen from the front as a gable (30 mm at the centre, 10 mm at both sides) -> volume 80 * 40 * (10+30)/2 = 64000
+const qsFront=qsImg(400,300,(x,y)=>x>=100&&x<300&&y<250&&y>=250-(10+20*(1-Math.abs(x-200)/100))*5);
+const qsF=quickScan({top:qsTop,side:qsSide,front:qsFront},{length:80}),qsFSt=meshStats(qsF.positions);
+check('RC15 quick scan: a front photo measures the cross-section (gable box volume and height near truth, no assumed rounding)',()=>qsFSt.watertight&&qsF.report.front&&qsF.report.rounding===0&&Math.abs(qsFSt.volume/64000-1)<.08&&Math.abs(qsFSt.size[2]-30)<2.5&&Math.abs(qsFSt.size[1]-40)<2&&!qsF.report.warnings.length);
 check('RC14 quick scan refuses a photo with no object instead of inventing one',()=>/No dark object/.test(qsBlank));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
