@@ -4,6 +4,7 @@ import {nestedAnnotatedFixture} from './nested-annotated-fixture-100.mjs';
 import {removeNecks} from './drawing-geometry-100.mjs';
 import {recordRevision,serializeProject,HISTORY_LIMIT,LIVE_MERGE_MS,PROJECT_MAX_BYTES} from './history-100.mjs';
 import {RELEASE,LABEL} from './version-100.mjs';
+import {parseOBJ,parseSTL,parsePLY,parseScan,meshStats,scaleFromPoints,transformScan,writeSTL} from './scan-mesh-100.mjs';
 import {readFileSync} from 'node:fs';
 import {fitEngineeringProfile,tangentize,junctionKinks} from './engineering-fit-100.mjs';
 import {simpleLoop,traceDrawing as traceRC4} from './drawing-geometry-100.mjs';
@@ -321,4 +322,14 @@ check('RC6 semantic selection rejects loss of recognized hole',()=>{const f=sema
 
 const sheetRaster=()=>{const w=480,h=340,g=new Uint8Array(w*h).fill(255),rect=(x0,y0,x1,y1,s)=>{for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(!s||x<x0+s||x>x1-s||y<y0+s||y>y1-s)g[y*w+x]=0};rect(12,12,467,327,3);rect(300,260,467,327,2);rect(160,110,300,200,3);return {g,w,h}};
 check('RC11 drawing-sheet frame and title block are removed before tracing',()=>{const f=sheetRaster(),q=trace100(f.g,f.w,f.h),b=q.box;return b&&b.w<170&&b.h<120&&Math.abs(b.x-160)<8&&Math.abs(b.y-110)<8&&q.warnings.some(x=>/title block/.test(x))});
+const cubeV=[0,0,0,1,0,0,1,1,0,0,1,0,0,0,1,1,0,1,1,1,1,0,1,1],cubeF=[[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]],cubeOBJ=(s=1)=>cubeV.reduce((a,v,i)=>i%3?a:a+'v '+cubeV[i]*s+' '+cubeV[i+1]*s+' '+cubeV[i+2]*s+'\n','')+cubeF.map(f=>'f '+f.map(i=>i+1).join(' ')).join('\n');
+check('RC12 OBJ scan parses quads into a closed mesh with exact volume',()=>{const st=meshStats(parseOBJ(cubeOBJ(10)));return st.triangles===12&&st.watertight&&Math.abs(st.volume-1000)<1e-6&&Math.abs(st.area-600)<1e-6});
+check('RC12 open scan is reported, not certified',()=>{const P=parseOBJ(cubeOBJ().split('\n').slice(0,-1).join('\n')),st=meshStats(P);return !st.watertight&&st.openEdges===4&&st.volume===null});
+check('RC12 binary STL round-trips and ASCII STL parses',()=>{const P=parseOBJ(cubeOBJ(5)),B=parseSTL(writeSTL(P));const a='solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid',A=parseSTL(new TextEncoder().encode(a).buffer);return B.length===P.length&&B.every((v,i)=>Math.abs(v-P[i])<1e-6)&&A.length===9&&A[3]===1});
+check('RC12 PLY ascii and binary meshes parse; point clouds are refused',()=>{const h=f=>'ply\nformat '+f+' 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 2\nproperty list uchar int vertex_indices\nend_header\n';const asc=new TextEncoder().encode(h('ascii')+'0 0 0\n1 0 0\n1 1 0\n0 1 0\n3 0 1 2\n3 0 2 3\n').buffer;
+ const hb=new TextEncoder().encode(h('binary_little_endian')),buf=new ArrayBuffer(hb.length+48+26),dv=new DataView(buf);new Uint8Array(buf).set(hb);[0,0,0,1,0,0,1,1,0,0,1,0].forEach((v,i)=>dv.setFloat32(hb.length+4*i,v,true));let o=hb.length+48;for(const f of [[0,1,2],[0,2,3]]){dv.setUint8(o++,3);for(const i of f){dv.setInt32(o,i,true);o+=4}}
+ const pts=new TextEncoder().encode('ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\nend_header\n0 0 0\n').buffer;let refused=false;try{parsePLY(pts)}catch{refused=true}const a=parsePLY(asc),b=parsePLY(buf);return a.length===18&&b.length===18&&a.every((v,i)=>v===b[i])&&refused});
+check('RC12 two-point and overall-size scaling give real millimetres on the bed',()=>{const P=parseOBJ(cubeOBJ(2)),k=scaleFromPoints([0,0,0],[2,0,0],50),T=transformScan(P,{scale:k}),st=meshStats(T);return k===25&&Math.abs(st.size[0]-50)<1e-4&&Math.abs(st.min[2])<1e-6&&Math.abs(st.min[0]+25)<1e-4&&Math.abs(st.volume-125000)<1e-1});
+check('RC12 Y-up scans become Z-up without mirroring',()=>{const P=parseOBJ(cubeOBJ().replace(/^v (\S+) (\S+) (\S+)$/gm,(m,x,y,z)=>'v '+x+' '+(y*3)+' '+z)),T=transformScan(P,{up:'y'}),b=meshStats(T);return Math.abs(b.size[2]-3)<1e-6&&b.watertight&&Math.abs(b.volume-3)<1e-6&&meshStats(P).volume===b.volume});
+check('RC12 scan input rejects bad scale, unknown formats and dangling faces',()=>{const bad=f=>{try{f();return false}catch{return true}};return bad(()=>scaleFromPoints([0,0,0],[0,0,0],10))&&bad(()=>scaleFromPoints([0,0,0],[1,0,0],0))&&bad(()=>parseScan('a.fbx',new ArrayBuffer(4)))&&bad(()=>parseOBJ('v 0 0 0\nf 1 2 3'))&&bad(()=>transformScan(new Float32Array(9),{scale:-1}))});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;

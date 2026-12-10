@@ -7,3 +7,8 @@
 5. **Benchmark:** set sintetic generat din geometrii cunoscute (măști pentru material, goluri, text, axe), set real cu drepturi de utilizare, metrici IoU, F1 pe goluri, Hausdorff, erori de rază și centru.
 6. **Vector și multi-view:** SVG path, DXF, corespondența între vederi.
 7. **V1.0:** doar când criteriile din RELEASE-GATES-1.0.md sunt îndeplinite și măsurate.
+
+## Scan to print (din RC12)
+- [x] Faza 1: import rețea scanată (OBJ/PLY/STL/GLB), verificare, scalare reală (2 puncte / cotă de gabarit), așezare pe platou, export STL.
+- [ ] Faza 2: marker tipărit (ArUco/tablă de șah) pentru scară automată; tăierea planului de bază; închiderea găurilor mici.
+- [ ] Faza 3 (cercetare, opțional): reconstrucție din poze direct în browser (WebGPU), cu limite declarate.
