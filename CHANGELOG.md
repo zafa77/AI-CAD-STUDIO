@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.0.0 RC21 — Scanare cu obiectul rotit (telefon fix)
+- Nou în Scan 3D: „How you take the photos” → „I turn the object · phone still”. Telefonul stă pe un suport sau pe cărți, obiectul se rotește pe loc cu ~15° între poze (24 de poze), pe orice birou simplu, inclusiv lângă perete.
+- Fundalul nemișcat (birou, perete) se detectează pixel cu pixel din variația pe toată secvența și se ignoră la detectarea și urmărirea punctelor (`staticMask`, sfm-100). Urmărirea compensează și schimbarea de luminozitate a fețelor care se întorc spre lumină sau dinspre ea (câștig fotometric în LK afin).
+- Sistemul de coordonate al obiectului vine din cercul descris de camere în jurul axei de rotație, nu din planul mesei (`turntableFrame`, mvs-100). Silueta față de biroul simplu taie volumul (`deskSilhouettes`), cu golurile închise ca părțile întunecate ale obiectului să nu fie confundate cu biroul.
+- Captura ghidată în acest mod: nu folosește busola, așteaptă rotirea, cere ca mâna să iasă din cadru, refuză poza dacă telefonul s-a mișcat (marginea cadrului se compară cu prima poză) și umple 24 de poziții.
+- Limite: obiectul trebuie să aibă textură vizibilă (imprimeu, etichete, autocolante); unul complet uni e refuzat cu explicație. Baza pe care stă obiectul nu se vede, deci e închisă plat. Scara se dă din lungimea reală.
+- 4 teste noi și audit în browser: 24 de poze generate cu obiectul rotit, cameră fixă, birou închis la culoare și perete texturat în spate → 60 × 41,7 × 28,6 mm (adevărat 60 × 40 × 30); în testul unitar volumul diferă cu mai puțin de 10 % (59,4 față de 61,2 cm³).
+
 ## 1.0.0 RC20 — Desen izometric → 3D (semi-automat)
 - Butonul „Isometric drawing → 3D” din fila Image deschide desenul pe tot ecranul. Utilizatorul marchează originea și câte o muchie pe X, Y, Z (lungimea X obligatorie; Y/Z goale = aceeași scară, desen izometric). Orice proiecție paralelă e acceptată (izometric, dimetric, oblic).
 - O proiecție paralelă duce fiecare plan al piesei afin pe desen, deci click-urile pe o față cu plan cunoscut (z = h, y = c, x = c) se transformă înapoi în mm reali (`isometric-100.mjs`). Elemente: corp cu contur pe o față orizontală, frontală (XZ) sau laterală (YZ), cu segmente drepte și arce din 3 puncte, între „from” și „to”; gaură verticală din 3 click-uri pe elipsa marginii (centru și diametru reale).

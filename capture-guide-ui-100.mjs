@@ -1,15 +1,17 @@
 // Live camera overlay for guided photogrammetry capture: arrows, tilt and coverage ring, automatic shutter.
 import {createGuide,lapVar,meanDiff} from './capture-guide-100.mjs';
+// mean change of the outer frame border (background) since the first photo: the phone should not move in turntable mode
+const borderDiff=(a,b)=>{let s=0,n=0;for(let y=0;y<120;y++)for(let x=0;x<160;x++){if(x>=16&&x<144&&y>=12&&y<108)continue;s+=Math.abs(a[y*160+x]-b[y*160+x]);n++}return s/n};
 const ARROW={up:'↑',down:'↓',left:'←',right:'→'};
-export function setupGuidedCapture({addPhotos,message}){const btn=document.getElementById('pgGuide');if(!btn)return;
+export function setupGuidedCapture({addPhotos,message,turntable=()=>false}){const btn=document.getElementById('pgGuide');if(!btn)return;
  btn.onclick=async()=>{
   // iOS asks for motion-sensor permission, and only inside the tap itself
-  let sensor='none';try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)sensor=(await DeviceOrientationEvent.requestPermission())==='granted'?'ok':'denied';else if(typeof DeviceOrientationEvent!=='undefined')sensor='ok'}catch{sensor='denied'}
+  const tt=turntable();let sensor='none';if(!tt)try{if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)sensor=(await DeviceOrientationEvent.requestPermission())==='granted'?'ok':'denied';else if(typeof DeviceOrientationEvent!=='undefined')sensor='ok'}catch{sensor='denied'}
   let stream;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false})}catch(e){message('Camera not available ('+(e.name||e.message)+'). Use “Take photo” or the gallery instead.',true);return}
   const ov=document.createElement('div');ov.id='pgOverlay';ov.style.cssText='position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;color:#fff;font:15px system-ui,sans-serif';
   ov.innerHTML='<div style="position:relative;flex:1;overflow:hidden"><video playsinline muted autoplay style="width:100%;height:100%;object-fit:contain"></video><canvas style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"></canvas><div id="pgFlash" style="position:absolute;inset:0;background:#fff;opacity:0;transition:opacity .25s;pointer-events:none"></div></div><div style="padding:10px 14px;background:#111"><div id="pgGuideMsg" role="status" aria-live="polite" style="font-size:18px;font-weight:600;min-height:2.6em"></div><div id="pgGuideInfo" style="opacity:.75;font-size:13px;margin:4px 0 8px"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="pgShutter" type="button">Take photo now</button><button id="pgGuideDone" type="button" class="primary">Use photos</button><button id="pgGuideCancel" type="button" class="subtle">Cancel</button></div></div>';
   document.body.appendChild(ov);const video=ov.querySelector('video'),cv=ov.querySelector('canvas'),msg=ov.querySelector('#pgGuideMsg'),info=ov.querySelector('#pgGuideInfo');video.srcObject=stream;await video.play().catch(()=>{});
-  const guide=createGuide(),shots=[];let heading=null,lookDown=null,prev=null,lastShot=null,busy=false,manual=false,timer=0;
+  const guide=createGuide({turntable:tt}),shots=[];let heading=null,lookDown=null,prev=null,lastShot=null,first=null,busy=false,manual=false,timer=0;
   const onOri=e=>{const land=Math.abs(screen.orientation?.angle??window.orientation??0)===90;if(e.webkitCompassHeading!=null)heading=360-e.webkitCompassHeading;else if(e.alpha!=null)heading=e.alpha;if(e.beta!=null)lookDown=land?90-Math.abs(e.gamma??90):90-e.beta};
   const evName='ondeviceorientationabsolute' in window?'deviceorientationabsolute':'deviceorientation';if(sensor==='ok')addEventListener(evName,onOri);
   const small=document.createElement('canvas');small.width=160;small.height=120;const sx=small.getContext('2d',{willReadFrequently:true});
@@ -24,7 +26,7 @@ export function setupGuidedCapture({addPhotos,message}){const btn=document.getEl
    if(st.arrow){x.fillStyle='#b8f25c';x.font='bold '+Math.round(R*.55)+'px system-ui';x.textAlign='center';x.textBaseline='middle';const off={up:[0,-R*1.5],down:[0,R*1.5],left:[-R*1.5,0],right:[R*1.5,0]}[st.arrow];x.fillText(ARROW[st.arrow],cx+off[0],cy+off[1])}};
   ov.querySelector('#pgShutter').onclick=()=>{manual=true};ov.querySelector('#pgGuideCancel').onclick=close;
   ov.querySelector('#pgGuideDone').onclick=()=>{close();if(shots.length){addPhotos(shots);message(shots.length+' guided photo(s) added. Tap “Reconstruct 3D (photogrammetry)”.')}};
-  timer=setInterval(()=>{if(!video.videoWidth||busy)return;const g=grab(),motion=prev?meanDiff(g,prev):0,change=lastShot?meanDiff(g,lastShot):Infinity;prev=g;
-   const st=guide.update({heading,lookDown,sharp:lapVar(g,160,120),motion,change,now:performance.now()});
-   if(st.ready||manual){manual=false;lastShot=g;snap()}msg.textContent=(st.arrow?ARROW[st.arrow]+' ':'')+st.msg;
-   info.textContent=(st.done?'':st.ringName+': '+st.ringCount+' / '+st.ringShots+' · ')+'total '+shots.length+' photo(s)'+(heading===null?' · no compass on this device: step about 15° between photos':'')+(lookDown!==null?' · tilt '+Math.round(lookDown)+'°':'')+(shots.length>=20?' · enough for a model — the high round improves the top':'');draw(st)},150)}}
+  timer=setInterval(()=>{if(!video.videoWidth||busy)return;const g=grab(),motion=prev?meanDiff(g,prev):0,change=lastShot?meanDiff(g,lastShot):Infinity,bgShift=first?borderDiff(g,first):0;prev=g;
+   const st=guide.update({heading,lookDown,sharp:lapVar(g,160,120),motion,change,now:performance.now(),bgShift});
+   if(st.ready||manual){manual=false;lastShot=g;if(!first)first=g;snap()}msg.textContent=(st.arrow?ARROW[st.arrow]+' ':'')+st.msg;
+   info.textContent=(st.done?'':st.ringName+': '+st.ringCount+' / '+st.ringShots+' · ')+'total '+shots.length+' photo(s)'+(tt?' · phone still, turn the object ~15° each time':heading===null?' · no compass on this device: step about 15° between photos':'')+(lookDown!==null?' · tilt '+Math.round(lookDown)+'°':'')+(shots.length>=20?' · enough for a model — the high round improves the top':'');draw(st)},150)}}

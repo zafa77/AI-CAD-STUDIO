@@ -21,3 +21,13 @@ export function renderView(obj,{az,el,dist=260,target=[0,0,10],w=480,h=360,f=.8}
  return {rgba,w,h,cam:{R,t,f},eye}}
 export function orbitViews(obj,{n=12,els=[30,55],w=480,h=360,f=.8,dist=260}={}){const out=[];for(const el of els)for(let i=0;i<n;i++)out.push(renderView(obj,{az:i*360/n+(el>40?15:0),el,w,h,f,dist}));return out}
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{const l=Math.hypot(...a);return a.map(x=>x/l)};
+// RC21 turntable: fixed camera, the object turned by `rot` degrees about the vertical axis on a plain desk
+// (texture and shading move with the object; the desk and an optional textured wall behind stay still).
+export function renderTurntable(obj,{rot,el=35,dist=220,target=[0,0,12],w=480,h=360,f=.8,desk=25,wall=true}){const ca=1,sa=0,ce=Math.cos(el*Math.PI/180),se=Math.sin(el*Math.PI/180);
+ const eye=[target[0]+dist*ce*ca,target[1]+dist*ce*sa,target[2]+dist*se],fw=norm(sub(target,eye)),rt=norm(cross(fw,[0,0,1])),dn=cross(fw,rt),s=Math.max(w,h),L=norm([.5,-.4,1]),c=Math.cos(-rot*Math.PI/180),sn=Math.sin(-rot*Math.PI/180),toObj=v=>[c*v[0]-sn*v[1],sn*v[0]+c*v[1],v[2]],toWorld=v=>[c*v[0]+sn*v[1],-sn*v[0]+c*v[1],v[2]];
+ const rgba=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const u=(x+.5-w/2)/s/f,v=(y+.5-h/2)/s/f,d=norm([rt[0]*u+dn[0]*v+fw[0],rt[1]*u+dn[1]*v+fw[1],rt[2]*u+dn[2]*v+fw[2]]);let col=[desk,desk,desk+3];
+  const hit=obj.hit(toObj(eye),toObj(d)),tg=d[2]<0?-eye[2]/d[2]:Infinity,tw=wall&&d[0]<0?(-150-eye[0])/d[0]:Infinity;
+  if(hit&&hit.t<tg&&hit.t<tw){const P=toObj([eye[0]+d[0]*hit.t,eye[1]+d[1]*hit.t,eye[2]+d[2]*hit.t]),a=obj.flat?.15:texture(P[0],P[1],P[2],.18),sh=.35+.65*Math.max(0,dot(toWorld(hit.n),L));col=[(70+150*a)*sh,(40+120*a)*sh,(30+90*a)*sh]}
+  else if(tw<tg){const P=[eye[0]+d[0]*tw,eye[1]+d[1]*tw,eye[2]+d[2]*tw],a=texture(0,P[1],P[2],.1);col=[120+100*a,120+90*a,110+80*a]}
+  const i=4*(y*w+x);rgba[i]=col[0];rgba[i+1]=col[1];rgba[i+2]=col[2];rgba[i+3]=255}
+ return {rgba,w,h,cam:{f},eye,rot}}
