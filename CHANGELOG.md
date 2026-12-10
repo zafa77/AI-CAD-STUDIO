@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.0 RC14 — Quick scan: 3D din 2 poze, fără covoraș (beta)
+- În fila Scan 3D: o poză de sus + o poză din profil (telefon la nivelul mesei) ale unui obiect închis la culoare pe fundal deschis → solid închis, gata de STL, în ~1 s, în browser.
+- Metodă: mască obiect (prag Otsu ajustat spre fundal, blobul central care nu atinge marginea, umplere goluri), axa lungă din PCA, intersecția conturului de sus cu profilul lateral pe grilă voxel, orientarea profilului aleasă automat (sau manual), rotunjire opțională a muchiilor, surface nets + netezire.
+- Fără scară absolută: modelul iese la lungimea introdusă (implicit 100 mm) și se scalează apoi cu uneltele REAL SIZE.
+- Limite declarate: secțiunea transversală e plină, baza e plată, rotunjirea muchiilor e presupusă, nu măsurată; poza laterală trebuie să fie profil adevărat (altfel înălțimea iese mai mare).
+- 3 teste noi (cutie 80×40×30 cu umbră: dimensiuni ±2 mm, volum ±8 %; pană cu orientare automată; refuz fără obiect) + audit Playwright (poze desenate în canvas → 80×40×30 mm, rețea închisă).
+
 ## 1.0.0 RC13 — Photo scan: 3D din pozele telefonului (beta)
 - Reconstrucție proprie, integral în browser, din poze obișnuite: covoraș A4 tipăribil cu 8 markere codate (distanță Hamming ≥ 5 inclusiv la rotații), detecție markere cu colțuri sub-pixel, omografie DLT normalizată, focală comună estimată din constrângerile de ortonormalitate, poză cameră per fotografie (cu eliminarea markerelor inconsistente), siluetă față de hârtia albă, sculptare voxeli (visual hull), umplerea contactelor diagonale (rețea manifold), surface nets + netezire Taubin, scară reală în mm din covoraș (corectabilă prin bara de 100 mm).
 - Limite declarate: concavitățile se umplu (visual hull); obiectele albe ca hârtia nu se pot separa; partea de sus devine exactă doar cu poze joase pe fundal deschis.
