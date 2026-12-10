@@ -4,7 +4,8 @@ import {setupGuidedCapture} from './capture-guide-ui-100.mjs';
 const $=id=>document.getElementById(id),MAX_SIDE=900;
 async function decodeGray(file){const bmp=await createImageBitmap(file),k=Math.min(1,MAX_SIDE/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*k),h=Math.round(bmp.height*k),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,w,h);bmp.close?.();
  const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=d[4*i]*.299+d[4*i+1]*.587+d[4*i+2]*.114;return {g,w,h}}
-export function setupPhotogrammetry({message,loadPositions}){let photos=[],worker=null;
+export function setupPhotogrammetry({message,loadPositions}){// RC22: the Scan 3D tab shows only the turn-the-object scan; ?allscans shows the other methods (kept for audits)
+ if(new URLSearchParams(location.search).has('allscans')&&$('scanAll'))$('scanAll').hidden=false;let photos=[],worker=null;
  const busy=()=>!!worker,list=()=>{$('pgCount').textContent=photos.length?photos.length+' photo(s) ready'+(photos.length<20?' · aim for 20–40':''):'No photos yet.';$('pgBuild').disabled=busy()||photos.length<8;$('pgClear').disabled=busy()||!photos.length;$('pgCancel').hidden=!busy()};
  const add=files=>{for(const f of files)if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name))photos.push(f);photos.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})||a.lastModified-b.lastModified);list()};
  $('pgCamera').onchange=()=>{add($('pgCamera').files);$('pgCamera').value=''};$('pgPick').onchange=()=>{add($('pgPick').files);$('pgPick').value=''};
@@ -17,7 +18,7 @@ export function setupPhotogrammetry({message,loadPositions}){let photos=[],worke
    const w=worker;if(!w)return;w.onmessage=e=>{const d=e.data;if(d.type==='progress'){$('pgReport').textContent=d.message;return}stop();
     if(d.type==='error'){$('pgReport').textContent='';message(d.message,true);return}const R=d.report;loadPositions(d.positions,'photogrammetry.stl');
     $('pgReport').textContent='Placed '+R.registered+' / '+R.photos+' photos · '+R.points+' 3D points · reprojection '+R.rmsPx+' px · lens ≈ '+R.focal35+' mm'+(f35?' (EXIF '+f35+' mm)':'')+' · depth found on '+R.depthCoverage+' % of pixels · '+((performance.now()-t0)/1000).toFixed(0)+' s'+(R.warnings.length?' · '+R.warnings.join(' '):'');
-    message(R.scaled?'3D model reconstructed from your photos and scaled to the length you entered. Check it, then export STL.':'3D model reconstructed from your photos. Photos carry no absolute scale: set the real size under REAL SIZE, then export STL.')};
+    message(R.scaled?'3D model reconstructed from your photos and scaled to the length you entered. Check it, then export STL.':'3D model reconstructed from your photos. Photos carry no absolute scale: enter the real length and build again, then export STL.')};
    w.onerror=e=>{stop();message('Photogrammetry worker failed: '+(e.message||'unknown error'),true)};
    w.postMessage({images,f0:f35?f35/36:.8,length,budget:+$('pgDetail').value,turntable:$('pgMode').value==='turn'},images.map(im=>im.g.buffer))}catch(e){stop();message(e.message,true)}};
  setupGuidedCapture({addPhotos:add,message,turntable:()=>$('pgMode').value==='turn'});list()}

@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.0.0 RC22 — Scanare cu telefonul în mână, obiectul rotit; fila Scan 3D simplificată
+- Cerință: telefonul ținut în mână (fără suport), obiectul rotit pe loc cu cealaltă mână pe biroul obișnuit.
+- Fiecare poză se aliniază la prima printr-o omografie potrivită (RANSAC) pe punctele din marginea cadrului, unde e fundalul (`stabilize`, sfm-100). Fundalul nemișcat se caută pe pozele aliniate, cu toleranță de ±2 px, iar dungile subțiri (marginea birou–perete) se elimină. Masca se proiectează înapoi pe fiecare poză originală; reconstrucția folosește pozele neschimbate.
+- Ghidarea acceptă tremuratul mâinii și refuză doar un telefon îndreptat în altă parte.
+- Fila Scan 3D arată doar: Start scan (camera), Take photo / Add from gallery, lungimea reală, Build 3D, Export STL. Celelalte metode (mers în jurul obiectului, 3 poze, covoraș printat, încărcare mesh, scalare din puncte) nu mai apar în interfață; codul și testele lor rămân, accesibile pentru audit cu `?allscans`.
+- Teste: nou, tremurat de ±6 mm cu perete texturat în spate → 60 × 40 × 30 mm reconstruit (volum în 10 %); testul ghidării actualizat pentru telefonul ținut în mână (un decalaj mic de fundal e acceptat, unul mare refuzat). Smoke: rotire cu tremurat → 60 × 41,81 × 29,37 mm; fila implicită arată doar scanarea cu obiectul rotit. 282/282.
+- Limite neschimbate: obiectul trebuie să aibă textură; sticla, oglinzile, obiectele lucioase sau negre uni pe birou negru nu pot fi reconstruite din poze.
+
 ## 1.0.0 RC21 — Scanare cu obiectul rotit (telefon fix)
 - Nou în Scan 3D: „How you take the photos” → „I turn the object · phone still”. Telefonul stă pe un suport sau pe cărți, obiectul se rotește pe loc cu ~15° între poze (24 de poze), pe orice birou simplu, inclusiv lângă perete.
 - Fundalul nemișcat (birou, perete) se detectează pixel cu pixel din variația pe toată secvența și se ignoră la detectarea și urmărirea punctelor (`staticMask`, sfm-100). Urmărirea compensează și schimbarea de luminozitate a fețelor care se întorc spre lumină sau dinspre ea (câștig fotometric în LK afin).
