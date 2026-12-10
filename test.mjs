@@ -345,4 +345,17 @@ check('RC13 camera pose from the mat places the camera at the true position',()=
 check('RC13 cylinder reconstructed in real mm: closed mesh, size and volume near ground truth',()=>{if(psC.error)return false;const z=psC.st.size;return psC.st.watertight&&z.every((v,i)=>v>=psCyl.size[i]*.97&&v<=psCyl.size[i]*1.18)&&psC.st.volume/psCyl.volume>.98&&psC.st.volume/psCyl.volume<1.2});
 check('RC13 box reconstructed in real mm: closed mesh, size and volume near ground truth',()=>{if(psB.error)return false;const z=psB.st.size;return psB.st.watertight&&z.every((v,i)=>v>=psBx.size[i]*.97&&v<=psBx.size[i]*1.2)&&psB.st.volume/psBx.volume>.98&&psB.st.volume/psBx.volume<1.3});
 check('RC13 photo scan refuses too few photos and paper-white objects instead of inventing a shape',()=>/at least 4/.test(psFew)&&psWhite!=='built');
+// RC14 quick scan: synthetic top and side photos of known shapes (dark object, light table, soft shadow).
+const {quickScan}=await import('./quick-scan-100.mjs');
+const qsImg=(w,h,inside)=>{const rgba=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=4*(y*w+x),o=inside(x,y),sh=!o&&inside(x-6,y-4);const v=o?45:sh?185:228;rgba[i]=v;rgba[i+1]=v;rgba[i+2]=v-4;rgba[i+3]=255}return {rgba,w,h}};
+// box 80 x 40 x 30: top view rotated 25 deg, 4 px/mm; side view 3 px/mm
+const qsA=25*Math.PI/180,qsTop=qsImg(640,480,(x,y)=>{const u=(x-320)*Math.cos(qsA)+(y-240)*Math.sin(qsA),v=-(x-320)*Math.sin(qsA)+(y-240)*Math.cos(qsA);return Math.abs(u)<=160&&Math.abs(v)<=80}),qsSide=qsImg(480,360,(x,y)=>x>=120&&x<360&&y>=200&&y<290);
+const qsBox=quickScan({top:qsTop,side:qsSide},{length:80,round:0}),qsBoxSt=meshStats(qsBox.positions);
+// wedge: side profile 10 mm high at x=0 rising to 40 mm at x=100; top outline a trapezoid wide where the side is high
+const qsWT=qsImg(600,400,(x,y)=>x>=100&&x<500&&Math.abs(y-200)<=40+60*(x-100)/400),qsWS=qsImg(600,400,(x,y)=>x>=100&&x<500&&y<300&&y>=300-(40-30*(x-100)/400)*4);
+const qsW=quickScan({top:qsWT,side:qsWS},{length:100,round:0.5}),qsWSt=meshStats(qsW.positions);
+let qsBlank;try{quickScan({top:qsImg(300,200,()=>false),side:qsSide});qsBlank='built'}catch(e){qsBlank=e.message}
+check('RC14 quick scan: box from top + side photos keeps the proportions and gives a closed printable mesh',()=>{const z=qsBoxSt.size;return qsBoxSt.watertight&&Math.abs(z[0]-80)<2&&Math.abs(z[1]-40)<2&&Math.abs(z[2]-30)<2&&Math.abs(qsBoxSt.volume/96000-1)<.08});
+check('RC14 quick scan: side profile orientation is matched automatically and rounding stays inside the silhouettes',()=>{const z=qsWSt.size;return qsWSt.watertight&&qsW.report.flipped===true&&z[2]<=40.8&&z[2]>33&&Math.abs(z[1]-50)<2&&qsWSt.volume<95000*1.03&&qsWSt.volume>95000*.5});
+check('RC14 quick scan refuses a photo with no object instead of inventing one',()=>/No dark object/.test(qsBlank));
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
