@@ -13,4 +13,5 @@
 - [ ] Faza 2: marker tipărit (ArUco/tablă de șah) pentru scară automată; tăierea planului de bază; închiderea găurilor mici.
 - [x] Faza 3a (RC13): reconstrucție proprie din poze cu covoraș cu markere (calibrare + visual hull), în browser.
 - [x] Faza 3c (RC14): scanare rapidă din 2 poze fără covoraș (contur de sus + profil lateral), scalare ulterioară.
+- [x] Faza 4 (RC16): fotogrammetrie fără covoraș (SfM + MVS + sculptare după adâncime) în Web Worker.
 - [ ] Faza 3b: rafinare foto-consistentă (space carving pe culoare) pentru concavități; optimizare comună a pozelor (bundle adjustment); texturi.

@@ -1,6 +1,7 @@
 // Scan-to-print workspace: load a phone photogrammetry mesh, set real size, export STL. Runs fully in the browser.
 import {setupPhotoScan} from './photo-scan-ui-100.mjs';
 import {setupQuickScan} from './quick-scan-ui-100.mjs';
+import {setupPhotogrammetry} from './photogrammetry-ui-100.mjs';
 import {parseScan,meshStats,scaleFromPoints,transformScan,writeSTL,bounds,MAX_SCAN_BYTES} from './scan-mesh-100.mjs';
 const $=id=>document.getElementById(id),fmt=v=>v>=100?v.toFixed(1):v.toFixed(2);
 async function parseGLB(THREE,buf){const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');const gltf=await new Promise((ok,fail)=>new GLTFLoader().parse(buf,'',ok,e=>fail(new Error('GLB could not be read ('+(e?.message||e)+'). Compressed (Draco/Meshopt) GLB is not supported; export OBJ, PLY or STL instead.'))));
@@ -29,5 +30,5 @@ export function setupScan({THREE,view,message,enter,leave}){
  $('scanSize').onclick=()=>{try{const v=+$('scanSizeValue').value,ax=$('scanAxis').value,b=bounds(shown()),cur=ax==='max'?Math.max(...b.size):b.size['xyz'.indexOf(ax)];if(!(v>0))throw new Error('Enter the real dimension in mm (greater than 0).');if(!(cur>1e-9))throw new Error('The scan has no extent along that axis.');scale*=v/cur;render(true);message('Scan scaled so its '+(ax==='max'?'largest dimension':ax.toUpperCase()+' size')+' is '+v+' mm.')}catch(e){message(e.message,true)}};
  $('scanReset').onclick=()=>{if(!raw)return;scale=1;render(true);message('Scale reset to the file units.')};
  $('scanExport').onclick=()=>{const P=shown();if(!P)return;const url=URL.createObjectURL(new Blob([writeSTL(P,'AI CAD Studio scan '+name)],{type:'model/stl'})),a=document.createElement('a');a.href=url;a.download=name.replace(/\.[^.]+$/,'')+'-scaled.stl';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);message('STL exported in millimetres, centred on the bed (Z = 0).')};
- const loadPositions=(P,n)=>{raw=P;name=n;scale=1;up='z';$('scanUp').value='z';render(true)};setupPhotoScan({message,loadPositions});setupQuickScan({message,loadPositions});
+ const loadPositions=(P,n)=>{raw=P;name=n;scale=1;up='z';$('scanUp').value='z';render(true)};setupPhotoScan({message,loadPositions});setupQuickScan({message,loadPositions});setupPhotogrammetry({message,loadPositions});
  return {loadPositions,activate(){active=true;enter();if(mesh){mesh.visible=true;for(const m of markers)m.visible=true;fit(mesh.geometry.attributes.position.array)}view.invalidate()},deactivate(){active=false;picking=false;$('scanMeasure').setAttribute('aria-pressed','false');if(mesh)mesh.visible=false;for(const m of markers)m.visible=false;leave();view.invalidate()},get active(){return active},load}}
