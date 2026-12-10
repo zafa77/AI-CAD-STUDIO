@@ -7,7 +7,7 @@ export function photogrammetry(images,{f0=.8,length=null,budget=1.2e6,turntable=
  if(images.length<8)throw new Error('At least 8 photos are needed (20–40 recommended), taken in order while walking around the object.');
  const sp=reconstructSparse(images,{f0,progress,turntable}),need=Math.max(6,Math.ceil(.5*images.length));
  if(sp.report.registered<need)throw new Error('Only '+sp.report.registered+' of '+images.length+' photos could be placed in 3D. '+(turntable?'Keep the phone completely still and turn the object about 10–15° between photos; the object needs visible texture (print, labels, stickers).':'Take the photos in order around the object, about 10–15° apart, on a patterned surface, without zoom.'));
- const d=reconstructDense(images,sp,{length,budget,turntable,progress}),warnings=[];
+ const d=reconstructDense(images,sp,{length,budget,turntable,regions:sp.regions,progress}),warnings=[];
  if(sp.report.registered<images.length)warnings.push((images.length-sp.report.registered)+' photo(s) could not be placed and were skipped.');
  if(!turntable&&d.report.objectPoints<20)warnings.push('Few 3D points on the object itself (plain surface): its shape comes from the outline against the table, concave parts are filled.');
  return {positions:d.positions,report:{...sp.report,focal35:+(sp.f*36).toFixed(1),...d.report,scaled:!!length,warnings}}}

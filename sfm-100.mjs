@@ -141,7 +141,7 @@ function corners(B,G,exist,{max,minDist,margin,mask=null}){const {w,h}=B,R=new F
 // images: gray {g,w,h}; F: descriptor features; M: verified descriptor matches per pair "i,j" (used to predict where each point moves).
 export function trackSequence(images,F,M,{maxPts=1200,minDist=7,win=6,progress=()=>{},mask=null}={}){const n=images.length,B=images.map(im=>({g:blur(im.g,im.w,im.h,1),w:im.w,h:im.h})),G=B.map(({g,w,h})=>{const gx=new Float32Array(w*h),gy=new Float32Array(w*h);for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;gx[i]=(g[i+1]-g[i-1])/2;gy[i]=(g[i+w]-g[i-w])/2}return {gx,gy}});
  const pts=Array.from({length:n},()=>({x:[],y:[]})),tracks=[],margin=win+3;let active=[];const add=(i,x,y,tid)=>{const k=pts[i].x.length;pts[i].x.push(x);pts[i].y.push(y);tracks[tid].push([i,k]);return k};
- for(const [x,y] of corners(B[0],G[0],[],{max:maxPts,minDist,margin,mask})){const tid=tracks.length;tracks.push([]);add(0,x,y,tid);active.push({tid,x,y,M:[[1,0],[0,1]]})}
+ for(const [x,y] of corners(B[0],G[0],[],{max:maxPts,minDist,margin,mask:mask?.[0]})){const tid=tracks.length;tracks.push([]);add(0,x,y,tid);active.push({tid,x,y,M:[[1,0],[0,1]]})}
  for(let i=0;i<n;i++){const j=(i+1)%n;if(j===0&&n<4)break;progress('Tracking points '+(i+1)+' / '+n+'…');const P=M.get(Math.min(i,j)+','+Math.max(i,j));let next=[];
   if(P){const ab=P.i===i,mm=P.m.map(([a,b])=>{const [u,v]=ab?[a,b]:[b,a];return [F[i].x[u],F[i].y[u],F[j].x[v],F[j].y[v],F[j].angle[v]-F[i].angle[u],F[j].scale[v]/F[i].scale[u]]}),cs=48,grid=new Map();mm.forEach((m,k)=>{const key=((m[0]/cs)|0)+','+((m[1]/cs)|0);let c=grid.get(key);if(!c)grid.set(key,c=[]);c.push(k)});
    for(const p of active){const near=[];const cx=(p.x/cs)|0,cy=(p.y/cs)|0;for(let r=1;r<=3&&near.length<8;r++){near.length=0;for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const c=grid.get((cx+dx)+','+(cy+dy));if(c)for(const k of c)near.push(k)}}if(!near.length){continue}
@@ -161,30 +161,63 @@ export function trackSequence(images,F,M,{maxPts=1200,minDist=7,win=6,progress=(
     if(best>=0){const o=own.get(best);if(o!==undefined&&o!==p.tid){const imgs=new Set(tracks[o].map(([im])=>im));if(t.every(([im])=>!imgs.has(im))){for(const ob of t)tracks[o].push(ob);tracks[p.tid]=[]}continue}}add(0,p.x,p.y,p.tid)}
    break}
   for(const p of next)add(j,p.x,p.y,p.tid);active=next;
-  if(active.length<maxPts*.85)for(const [x,y] of corners(B[j],G[j],active,{max:maxPts-active.length,minDist,margin,mask})){const tid=tracks.length;tracks.push([]);add(j,x,y,tid);active.push({tid,x,y})}}
+  if(active.length<maxPts*.85)for(const [x,y] of corners(B[j],G[j],active,{max:maxPts-active.length,minDist,margin,mask:mask?.[j]})){const tid=tracks.length;tracks.push([]);add(j,x,y,tid);active.push({tid,x,y})}}
  return {pts,tracks:tracks.filter(t=>t.length>=2)}}
 
 // ---------- incremental reconstruction ----------
 // images: [{g,w,h}] gray; opts.f0: focal guess (normalised to max side). Returns cameras (null if unregistered), sparse points, focal, report.
 // RC21 turntable: with a fixed camera the desk, walls and everything else that does not turn stay at the same pixels.
 // Pixels whose brightness hardly changes over the whole sequence are background; only the turning object is used.
-export function staticMask(images){const n=images.length,{w,h}=images[0];if(images.some(im=>im.w!==w||im.h!==h))throw new Error('Turntable photos must all have the same size (same camera, no zoom).');
- const sd=new Float32Array(w*h);for(let i=0;i<w*h;i++){let s=0,s2=0;for(const im of images){const v=im.g[i];s+=v;s2+=v*v}sd[i]=Math.sqrt(Math.max(0,s2/n-(s/n)**2))}
- const sorted=Float32Array.from(sd).sort(),noise=sorted[Math.floor(.3*sorted.length)],thr=Math.max(6,3*noise),m0=new Uint8Array(w*h);for(let i=0;i<w*h;i++)m0[i]=sd[i]>thr?1:0;
- const mask=new Uint8Array(w*h),R=4;for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(!m0[y*w+x])continue;for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<w&&Y<h)mask[Y*w+X]=1}}
+export function staticMask(images,{tol=2,thr=14}={}){const n=images.length,{w,h}=images[0];if(images.some(im=>im.w!==w||im.h!==h))throw new Error('Turntable photos must all have the same size (same camera, no zoom).');
+ // a pixel is still when, in most photos, it matches the first photo within a shift of ±tol px (hand-held photos never line up exactly)
+ const ref=images[0].g,cnt=new Uint16Array(w*h);for(let k=1;k<n;k++){const g=images[k].g;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=g[y*w+x];let best=1e9;for(let dy=-tol;dy<=tol&&best>thr;dy++){const Y=y+dy;if(Y<0||Y>=h)continue;for(let dx=-tol;dx<=tol;dx++){const X=x+dx;if(X<0||X>=w)continue;const d=Math.abs(v-ref[Y*w+X]);if(d<best)best=d}}
+   // and the first photo matches photo k the same way (the object may have left this pixel in photo k)
+   if(best>thr)cnt[y*w+x]++;else{const r=ref[y*w+x];let b2=1e9;for(let dy=-tol;dy<=tol&&b2>thr;dy++){const Y=y+dy;if(Y<0||Y>=h)continue;for(let dx=-tol;dx<=tol;dx++){const X=x+dx;if(X<0||X>=w)continue;const d=Math.abs(r-g[Y*w+X]);if(d<b2)b2=d}}if(b2>thr)cnt[y*w+x]++}}}
+ const m0=new Uint8Array(w*h),need=Math.max(1,Math.ceil(.15*(n-1)));for(let i=0;i<w*h;i++)m0[i]=cnt[i]>=need?1:0;
+ // thin bands (parallax along the edge between desk and wall) are not the object: open by 3 px before growing
+ {const e=new Uint8Array(w*h),E=3;for(let y=E;y<h-E;y++)for(let x=E;x<w-E;x++){let ok=1;for(let dy=-E;dy<=E&&ok;dy++)for(let dx=-E;dx<=E;dx++)if(!m0[(y+dy)*w+x+dx]){ok=0;break}e[y*w+x]=ok}m0.set(e)}
+ const mask=new Uint8Array(w*h),R=7;for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(!m0[y*w+x])continue;for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const X=x+dx,Y=y+dy;if(X>=0&&Y>=0&&X<w&&Y<h)mask[Y*w+X]=1}}
  let mv=0;for(const v of mask)mv+=v;return {mask,w,h,moving:mv/(w*h),thr}}
+// RC22 hand-held turntable: the phone is held by hand, so the still background shifts a little between photos.
+// Each photo is aligned to the first one by a similarity fitted (RANSAC) to features near the frame border, where the
+// background is; then the still parts line up again and staticMask can find them. A plain background has no features and
+// needs no alignment (it gives no false features either), so such photos are left as they are.
+// homography from >= 4 point pairs (normalised DLT, least squares through the 8x8 normal equations, h33 = 1)
+function homography(P){const n=P.length;let mx=0,my=0,mu=0,mv=0;for(const p of P){mx+=p[0];my+=p[1];mu+=p[2];mv+=p[3]}mx/=n;my/=n;mu/=n;mv/=n;let sx=0,su=0;for(const p of P){sx+=Math.hypot(p[0]-mx,p[1]-my);su+=Math.hypot(p[2]-mu,p[3]-mv)}const ka=Math.SQRT2*n/(sx||1),kb=Math.SQRT2*n/(su||1);
+ const A=Array.from({length:8},()=>new Array(8).fill(0)),b=new Array(8).fill(0);for(const p of P){const x=(p[0]-mx)*ka,y=(p[1]-my)*ka,u=(p[2]-mu)*kb,v=(p[3]-mv)*kb;for(const [r,t] of [[[x,y,1,0,0,0,-u*x,-u*y],u],[[0,0,0,x,y,1,-v*x,-v*y],v]])for(let i=0;i<8;i++){b[i]+=r[i]*t;for(let j=0;j<8;j++)A[i][j]+=r[i]*r[j]}}
+ for(let i=0;i<8;i++)A[i][i]+=1e-12;const hh=cholSolve(A,b);if(!hh)return null;const H=[[hh[0],hh[1],hh[2]],[hh[3],hh[4],hh[5]],[hh[6],hh[7],1]];
+ // undo the normalisation: H = Tb^-1 * Hn * Ta
+ const Ta=[[ka,0,-ka*mx],[0,ka,-ka*my],[0,0,1]],Tbi=[[1/kb,0,mu],[0,1/kb,mv],[0,0,1]],mul=(X,Y)=>X.map(r=>[0,1,2].map(j=>r[0]*Y[0][j]+r[1]*Y[1][j]+r[2]*Y[2][j]));return mul(mul(Tbi,H),Ta)}
+const happly=(H,x,y)=>{const z=H[2][0]*x+H[2][1]*y+H[2][2];return [(H[0][0]*x+H[0][1]*y+H[0][2])/z,(H[1][0]*x+H[1][1]*y+H[1][2])/z]};
+function hinv(M){const [a,b,c]=M[0],[d,e,f]=M[1],[g,h,i]=M[2],A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,D=a*A+b*B+c*C;return [[A/D,-(b*i-c*h)/D,(b*f-c*e)/D],[B/D,(a*i-c*g)/D,-(a*f-c*d)/D],[C/D,-(a*h-b*g)/D,(a*e-b*d)/D]]}
+// RC22 hand-held turntable: the phone is held by hand, so the still background shifts a little between photos.
+// Each photo is aligned to the first one by a homography fitted (RANSAC) to features near the frame border, where the
+// background is (a wall, the desk: planes, which a homography maps exactly); then the still parts line up again and
+// staticMask can find them. A plain background has no features and needs no alignment (it gives no false features either).
+export function stabilize(images){const ref=images[0],{w,h}=ref,band=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)band[y*w+x]=x<.2*w||x>.8*w||y<.2*h||y>.8*h?1:0;
+ const F0=detectFeatures(ref,{max:900,mask:band});let aligned=0,shift=0;const out=[ref],Hs=[null];
+ for(let i=1;i<images.length;i++){const im=images[i];if(F0.n<12){out.push(im);Hs.push(null);continue}const Fi=detectFeatures(im,{max:900,mask:band}),m=matchFeatures(Fi,F0).map(([p,q])=>[Fi.x[p],Fi.y[p],F0.x[q],F0.y[q]]);let best=null,bn=0;
+  const inl=H=>m.filter(p=>{const q=happly(H,p[0],p[1]);return Math.hypot(q[0]-p[2],q[1]-p[3])<1.5});
+  if(m.length>=12)for(let it=0;it<500;it++){const S=[0,1,2,3].map(()=>m[(rnd()*m.length)|0]);const H=homography(S);if(!H)continue;const c=happly(H,w/2,h/2);if(!isFinite(c[0])||Math.hypot(c[0]-w/2,c[1]-h/2)>.25*w)continue;const k=inl(H).length;if(k>bn){bn=k;best=H}}
+  if(!best||bn<12){out.push(im);Hs.push(null);continue}for(let r=0;r<2;r++){const H=homography(inl(best));if(H)best=H}
+  // resample photo i in the frame of the first photo (outside: the first photo's pixels)
+  const Hi=hinv(best),g=new Float32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const [sx,sy]=happly(Hi,x,y);if(!(sx>=0&&sy>=0&&sx<=w-2&&sy<=h-2)){g[y*w+x]=ref.g[y*w+x];continue}const ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy,j=iy*w+ix;g[y*w+x]=(im.g[j]*(1-fx)+im.g[j+1]*fx)*(1-fy)+(im.g[j+w]*(1-fx)+im.g[j+w+1]*fx)*fy}
+  const c=happly(best,w/2,h/2);shift=Math.max(shift,Math.hypot(c[0]-w/2,c[1]-h/2));out.push({g,w,h});Hs.push(best);aligned++}
+ return {images:out,Hs,aligned,shift}}
 function keepMasked(F,mask,w){const keep=[];for(let k=0;k<F.n;k++)if(mask[Math.round(F.y[k])*w+Math.round(F.x[k])])keep.push(k);const desc=new Uint32Array(8*keep.length);keep.forEach((k,i)=>desc.set(F.desc.subarray(8*k,8*k+8),8*i));
  return {n:keep.length,x:Float32Array.from(keep,k=>F.x[k]),y:Float32Array.from(keep,k=>F.y[k]),scale:Float32Array.from(keep,k=>F.scale[k]),angle:Float32Array.from(keep,k=>F.angle[k]),desc}}
 export function reconstructSparse(images,{f0=.8,progress=()=>{},maxFeatures=1500,window=3,turntable=false}={}){seed=12345;const n=images.length,S=images.map(im=>Math.max(im.w,im.h));
- let SM=null;if(turntable){progress('Separating the turning object from the still background…');SM=staticMask(images);if(SM.moving<.01)throw new Error('Nothing moved between the photos: turn the object a little (10–15°) between shots, without moving the phone.');if(SM.moving>.85)throw new Error('Almost the whole picture changes between photos: in turntable mode keep the phone completely still (a stand or a stack of books).')}
- progress('Finding features…');let F=images.map(im=>detectFeatures(im,{max:maxFeatures,mask:SM?.mask}));if(SM)F=F.map(x=>keepMasked(x,SM.mask,SM.w));const norm=(i,k)=>[(F[i].x[k]-images[i].w/2+.5)/S[i],(F[i].y[k]-images[i].h/2+.5)/S[i]];
+ let SM=null,ST=null;if(turntable){progress('Lining up the photos on the background…');if(images.some(im=>im.w!==images[0].w||im.h!==images[0].h))throw new Error('Turntable photos must all have the same size (same camera, no zoom).');ST=stabilize(images);seed=12345;progress('Separating the turning object from the still background…');SM=staticMask(ST.images);
+  // the mask was found on the aligned photos; carry it back to each original photo (the photos themselves stay untouched)
+  SM.masks=images.map((im,i)=>{const H=ST.Hs[i];if(!H)return SM.mask;const {w,h}=im,m=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const [u,v]=happly(H,x,y),X=Math.round(u),Y=Math.round(v);m[y*w+x]=X>=0&&Y>=0&&X<w&&Y<h?SM.mask[Y*w+X]:0}return m});if(SM.moving<.01)throw new Error('Nothing moved between the photos: turn the object a little (10–15°) between shots, without moving the phone.');if(SM.moving>.85)throw new Error('Almost the whole picture changes between photos: keep the phone in the same place and pointed at the object, and turn only the object.')}
+ progress('Finding features…');let F=images.map((im,i)=>detectFeatures(im,{max:maxFeatures,mask:SM?.masks[i]}));if(SM)F=F.map((x,i)=>keepMasked(x,SM.masks[i],SM.w));const norm=(i,k)=>[(F[i].x[k]-images[i].w/2+.5)/S[i],(F[i].y[k]-images[i].h/2+.5)/S[i]];
  // pair selection: neighbours in capture order (wrapping), plus every 3rd image against all others for loop closure
  const pairs=new Set();for(let i=0;i<n;i++)for(let d=1;d<=Math.min(window,n-1);d++){const j=(i+d)%n;pairs.add(Math.min(i,j)+','+Math.max(i,j))}if(n<=16)for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)pairs.add(i+','+j);
  const M=new Map();let pk=0;for(const key of pairs){progress('Matching photos ('+(++pk)+' / '+pairs.size+')…');const [i,j]=key.split(',').map(Number),m=matchFeatures(F[i],F[j]);if(m.length<20)continue;
   const P1=m.map(([a])=>norm(i,a).map(v=>v/f0)),P2=m.map(([,b])=>norm(j,b).map(v=>v/f0)),thr=2.5/Math.max(S[i],S[j])/f0,r=ransacEssential(P1,P2,thr,300);if(!r||r.inliers.length<20)continue;
   const PA=Array.from({length:F[i].n},(_,k)=>norm(i,k).map(v=>v/f0)),PB=Array.from({length:F[j].n},(_,k)=>norm(j,k).map(v=>v/f0)),g=guidedMatch(F[i],F[j],PA,PB,r.E,thr);M.set(key,{i,j,m:g.length>r.inliers.length?g:r.inliers.map(k=>m[k]),E:r.E})}
  if(!M.size)throw new Error(turntable?'No photo pair could be matched. In turntable mode the object itself needs visible texture (print, labels, stickers or marked tape), and only small turns (10–15°) between photos.':'No photo pair could be matched. Use a textured object or put it on a patterned surface (newspaper, printed cloth), and keep a large overlap between consecutive photos.');
- const TR=trackSequence(images,F,M,{progress,mask:SM?.mask}),TP=TR.pts,tracks=TR.tracks,normT=(i,k)=>[(TP[i].x[k]-images[i].w/2+.5)/S[i],(TP[i].y[k]-images[i].h/2+.5)/S[i]];
+ const TR=trackSequence(images,F,M,{progress,mask:SM?.masks}),TP=TR.pts,tracks=TR.tracks,normT=(i,k)=>[(TP[i].x[k]-images[i].w/2+.5)/S[i],(TP[i].y[k]-images[i].h/2+.5)/S[i]];
  const trackOf=Array.from({length:n},()=>new Map());tracks.forEach((tk,ti)=>{for(const [i,k] of tk)trackOf[i].set(k,ti)});
  // initial pair: many inliers and enough parallax
  let init=null,bestScore=0;for(const P of M.values()){const P1=P.m.map(([a])=>norm(P.i,a)),P2=P.m.map(([,b])=>norm(P.j,b));let par=0;const ds=P1.map((p,k)=>Math.hypot(p[0]-P2[k][0],p[1]-P2[k][1])).sort((a,b)=>a-b);par=ds[ds.length>>1];const score=P.m.length*Math.min(1,par/.05);if(score>bestScore){bestScore=score;init=P}}
@@ -220,4 +253,4 @@ export function reconstructSparse(images,{f0=.8,progress=()=>{},maxFeatures=1500
   for(const [i,k] of vis){const q=normT(i,k),pr=projectR(cams[i].R,cams[i].t,f,P);if(!pr||Math.hypot(pr[0]-q[0],pr[1]-q[1])>2/S[i]){ok=false;break}}if(!ok)return;
   for(let a=0;a<Cs.length;a++)for(let b=a+1;b<Cs.length;b++){const u=nrm([P[0]-Cs[a][0],P[1]-Cs[a][1],P[2]-Cs[a][2]]),v=nrm([P[0]-Cs[b][0],P[1]-Cs[b][1],P[2]-Cs[b][2]]);maxAng=Math.max(maxAng,Math.acos(Math.min(1,dot(u,v))))}if(maxAng<5*Math.PI/180)return;
   points.push(P);pointViews.push(vis.map(([i])=>i))});
- return {cams,f,points,pointViews,report:{photos:n,registered:reg.length,points:points.length,rmsPx:no?+Math.sqrt(e2/no).toFixed(2):null,pairs:M.size,tracks:tracks.length,longTracks:tracks.filter(t=>t.length>=4).length,features:Math.round(F.reduce((s,x)=>s+x.n,0)/n)}}}
+ return {cams,f,points,pointViews,regions:SM?.masks,report:{aligned:ST?ST.aligned:undefined,photos:n,registered:reg.length,points:points.length,rmsPx:no?+Math.sqrt(e2/no).toFixed(2):null,pairs:M.size,tracks:tracks.length,longTracks:tracks.filter(t=>t.length>=4).length,features:Math.round(F.reduce((s,x)=>s+x.n,0)/n)}}}
