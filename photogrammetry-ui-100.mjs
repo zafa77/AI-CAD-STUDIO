@@ -19,5 +19,5 @@ export function setupPhotogrammetry({message,loadPositions}){let photos=[],worke
     $('pgReport').textContent='Placed '+R.registered+' / '+R.photos+' photos · '+R.points+' 3D points · reprojection '+R.rmsPx+' px · lens ≈ '+R.focal35+' mm'+(f35?' (EXIF '+f35+' mm)':'')+' · depth found on '+R.depthCoverage+' % of pixels · '+((performance.now()-t0)/1000).toFixed(0)+' s'+(R.warnings.length?' · '+R.warnings.join(' '):'');
     message(R.scaled?'3D model reconstructed from your photos and scaled to the length you entered. Check it, then export STL.':'3D model reconstructed from your photos. Photos carry no absolute scale: set the real size under REAL SIZE, then export STL.')};
    w.onerror=e=>{stop();message('Photogrammetry worker failed: '+(e.message||'unknown error'),true)};
-   w.postMessage({images,f0:f35?f35/36:.8,length,budget:+$('pgDetail').value},images.map(im=>im.g.buffer))}catch(e){stop();message(e.message,true)}};
- setupGuidedCapture({addPhotos:add,message});list()}
+   w.postMessage({images,f0:f35?f35/36:.8,length,budget:+$('pgDetail').value,turntable:$('pgMode').value==='turn'},images.map(im=>im.g.buffer))}catch(e){stop();message(e.message,true)}};
+ setupGuidedCapture({addPhotos:add,message,turntable:()=>$('pgMode').value==='turn'});list()}
