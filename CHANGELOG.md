@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.0.0 RC17 — Captură ghidată pentru fotogrammetrie
+- Butonul „Guided capture (live camera)” deschide camera telefonului cu ghidare, ca la aplicațiile de scanare: săgeți și text („Raise the phone and tilt it down…”, „Walk slowly to your right…”, „Hold still…”, „Image blurry…”), un inel care se umple pe măsură ce fiecare unghi e acoperit și declanșare automată când imaginea e clară și stabilă.
+- Plan: cercul de jos la ~35° deasupra mesei, o poză la 15° (24); cercul de sus la ~60°, o poză la 30° (12, opțional). Unghiul din busola telefonului (deviceorientation), înclinarea din senzorul de orientare; claritatea din varianța laplacianului, mișcarea din diferența între cadre.
+- Fără busolă (laptop, permisiune refuzată): face poza când imaginea s-a schimbat suficient față de ultima, iar utilizatorul e rugat să facă pași de ~15°. Pe iOS se cere permisiunea senzorilor la apăsare.
+- Pozele ghidate intră în ordinea capturii în lista de fotogrammetrie; nimic nu e încărcat pe server.
+- Limite: busola telefonului poate devia câteva grade lângă metal sau magneți (doar ghidarea e afectată, reconstrucția își calculează singură camerele); nu detectează automat obiectul în cadru — utilizatorul îl ține în cercul punctat.
+- 2 teste noi pentru logica ghidării + audit Playwright cu camera falsă Chromium și senzori simulați.
+
 ## 1.0.0 RC16 — Fotogrammetrie în browser, fără covoraș (beta)
 - Fila Scan 3D are acum o reconstrucție de tip „photo mode” ca la aplicațiile de scanare, calculată local (Web Worker), din 20–40 de poze obișnuite făcute pe rând în jurul obiectului; fără markere, fără server, fără cost.
 - `sfm-100.mjs` (structure from motion): colțuri multi-scală + descriptori binari rotiți, potrivire reciprocă cu test de raport, matrice esențială prin RANSAC (8 puncte + plan-și-paralaxă pentru mese texturate), urmărire KLT afină sub-pixel prin secvență (cu verificare înapoi și închiderea buclei), înregistrare incrementală (poză relativă + rezecție robustă cu poartă descrescătoare), triangulare multi-vedere, bundle adjustment Levenberg-Marquardt cu complement Schur și focală comună.

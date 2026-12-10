@@ -1,5 +1,6 @@
 // Photogrammetry UI: phone photos (camera or gallery) -> worker -> mesh in the Scan to print viewer.
 import {exifFocal35} from './photogrammetry-100.mjs';
+import {setupGuidedCapture} from './capture-guide-ui-100.mjs';
 const $=id=>document.getElementById(id),MAX_SIDE=900;
 async function decodeGray(file){const bmp=await createImageBitmap(file),k=Math.min(1,MAX_SIDE/Math.max(bmp.width,bmp.height)),w=Math.round(bmp.width*k),h=Math.round(bmp.height*k),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,w,h);bmp.close?.();
  const d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=d[4*i]*.299+d[4*i+1]*.587+d[4*i+2]*.114;return {g,w,h}}
@@ -19,4 +20,4 @@ export function setupPhotogrammetry({message,loadPositions}){let photos=[],worke
     message(R.scaled?'3D model reconstructed from your photos and scaled to the length you entered. Check it, then export STL.':'3D model reconstructed from your photos. Photos carry no absolute scale: set the real size under REAL SIZE, then export STL.')};
    w.onerror=e=>{stop();message('Photogrammetry worker failed: '+(e.message||'unknown error'),true)};
    w.postMessage({images,f0:f35?f35/36:.8,length,budget:+$('pgDetail').value},images.map(im=>im.g.buffer))}catch(e){stop();message(e.message,true)}};
- list()}
+ setupGuidedCapture({addPhotos:add,message});list()}
