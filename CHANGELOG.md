@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.0.0 RC19 — Cote separate de piesă fără să depindă de grosimea liniei
+- Culoare: dacă desenul are mai multe culori de cerneală, piesa se conturează doar din cerneala neagră/cea mai închisă (cotele albastre, roșii, magenta etc. sunt ignorate). Selectorul „Part ink” apare automat și permite altă culoare sau toate.
+- Structură (`annotation-filter-100.mjs`): săgețile pline sunt găsite prin deschidere morfologică; direcția se fixează după linia de cotă care pleacă din bază; se resping penele de la liniile tangente la cercuri (două trasee divergente în spatele bazei) și „săgețile” a căror linie se continuă ca muchie curbă. Se șterg săgeata, linia de cotă/indicație, liniile ajutătoare (capătul scurt liber + partea lungă până la muchia piesei) și cifrele de lângă linie (și restul etichetei aliniate). Liniile subțiri gri (anti-aliasing) sunt urmărite pe o mască mai slabă.
+- Siguranță: conturul fără cote e folosit doar dacă stă în interiorul celui original, nu e mai mare și păstrează fiecare gaură/canal recunoscut (o gaură poate dispărea doar dacă filtrul i-a șters cerneala, de ex. cifra „0”); altfel rămâne alternativă. Varianta originală e mereu în lista de variante.
+- Audit pe 7 desene reale (folosite doar local, nu sunt în repository): un desen care înainte eșua („closed region much smaller…”, 120 s) iese acum corect în 11 s, cu cota 80 și indicațiile R36/R54/R64/R9 eliminate; la un desen cu cote încrucișate filtrul găsește cotele, dar varianta curățată nu trece verificarea, deci rezultatul rămâne cel vechi; la un desen cu linie tangentă la cerc filtrul nu mai strică muchia. Celelalte 4 neschimbate (fără săgeți pline sau cote deja separate).
+- Limite: săgeți deschise (în V), cote cu bife sau puncte, linii de axă și cote unghiulare cu arc nu sunt încă eliminate; liniile ajutătoare care se încrucișează între ele pot rămâne.
+- 5 teste noi (cote de aceeași grosime la 2/3/5 px, indicație pe gaură, cote colorate, desen fără săgeți, linie tangentă).
+
 ## 1.0.0 RC18 — Interfață simplificată în Image și Scan 3D
 - Textele explicative din filele Image și Scan 3D au fost mutate sub câte un buton discret „How to” (închis implicit); pe ecran rămân butoanele, câmpurile și mesajele de stare.
 - Titluri de secțiune scurtate (3D SCAN · 20–40 PHOTOS, QUICK SCAN · 3 PHOTOS, SCAN WITH PRINTED MAT, LOAD A MESH) și etichete de câmp mai scurte. Limitele declarate au rămas, doar ascunse sub „How to”.
