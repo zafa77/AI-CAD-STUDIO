@@ -32,3 +32,5 @@ dialog{max-height:90dvh;overflow:auto}#modelChoice{width:100%;padding:10px;backg
 #drawingQuality{display:block;color:#e3bf77;line-height:1.55;border-left:2px solid #ad8952;padding-left:7px;margin:6px 0}
 
 .scan-mode label[for=prompt],.scan-mode #prompt,.scan-mode .engine,.scan-mode #generate,.scan-mode #tryAI,.scan-mode #externalPlan,.scan-mode #cancelAI,.scan-mode .manip-bar{display:none!important}#scanPanel small{display:block;line-height:1.45;margin:6px 0}#scanStats .warn{color:#e3bf77}.scan-row{display:flex;gap:6px}.scan-row select,.scan-row input{flex:1;min-width:0}#scanMeasure[aria-pressed=true]{outline:2px solid #ff515b}
+
+details.precise.help{border:0;background:none;padding:0;margin:2px 0 6px}details.precise.help>summary{font-size:12px;opacity:.65;padding:2px 0;cursor:pointer}details.precise.help[open]>summary{opacity:1}

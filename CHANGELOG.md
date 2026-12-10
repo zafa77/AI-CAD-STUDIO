@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 1.0.0 RC18 — Interfață simplificată în Image și Scan 3D
+- Textele explicative din filele Image și Scan 3D au fost mutate sub câte un buton discret „How to” (închis implicit); pe ecran rămân butoanele, câmpurile și mesajele de stare.
+- Titluri de secțiune scurtate (3D SCAN · 20–40 PHOTOS, QUICK SCAN · 3 PHOTOS, SCAN WITH PRINTED MAT, LOAD A MESH) și etichete de câmp mai scurte. Limitele declarate au rămas, doar ascunse sub „How to”.
+- Funcționalitatea nu s-a schimbat; teste și audit Playwright neschimbate, trecute.
+
 ## 1.0.0 RC17 — Captură ghidată pentru fotogrammetrie
 - Butonul „Guided capture (live camera)” deschide camera telefonului cu ghidare, ca la aplicațiile de scanare: săgeți și text („Raise the phone and tilt it down…”, „Walk slowly to your right…”, „Hold still…”, „Image blurry…”), un inel care se umple pe măsură ce fiecare unghi e acoperit și declanșare automată când imaginea e clară și stabilă.
 - Plan: cercul de jos la ~35° deasupra mesei, o poză la 15° (24); cercul de sus la ~60°, o poză la 30° (12, opțional). Unghiul din busola telefonului (deviceorientation), înclinarea din senzorul de orientare; claritatea din varianța laplacianului, mișcarea din diferența între cadre.
