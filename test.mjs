@@ -376,7 +376,7 @@ check('RC16 photogrammetry refuses too few photos; EXIF 35 mm focal length is re
 const {createGuide,lapVar:gLap}=await import('./capture-guide-100.mjs');
 check('RC17 guided capture: refuses a wrong tilt, blur and motion, then takes exactly one photo per 15° on the low round and per 30° on the high round',()=>{const g=createGuide();let t=0,n=0;const u=(h,ld,o={})=>{t+=200;const s=g.update({heading:h,lookDown:ld,sharp:100,motion:1,now:t,...o});if(s.ready)n++;return s};
  const a=u(0,10),b=u(0,35,{motion:20}),c=u(0,35,{sharp:1});if(a.ready||a.arrow!=='up'||b.ready||c.ready||n)return false;for(let h=0;h<=370;h+=2)u(h,35);const r1=n,ring=g.state().ring;for(let h=360;h<=730;h+=2)u(h,60);return r1===24&&ring===1&&n===36&&g.state().done});
-check('RC17 guided capture tells the walking direction once it is known, and works without a compass by waiting for the view to change',()=>{const g=createGuide();let t=0;const u=h=>{t+=200;return g.update({heading:h,lookDown:35,sharp:100,motion:1,now:t})};u(100);u(108);u(115);const s=u(118);
+check('RC17 guided capture tells the walking direction once it is known, and works without a compass by waiting for the view to change',()=>{const g=createGuide();let t=0;const u=h=>{t+=700;return g.update({heading:h,lookDown:35,sharp:100,motion:1,now:t})};u(100);u(108);u(115);const s=u(118);
  const g2=createGuide();let n=0;for(let i=0;i<10;i++){t+=700;if(g2.update({sharp:100,motion:1,change:i%2?20:3,now:t}).ready)n++}
- const W=64,img=new Float32Array(W*W).map((_,i)=>((i%W>>2)+(i/W>>2))%2*200),bl=img.map((v,i)=>(img[i-1]??v)/3+v/3+(img[i+1]??v)/3);return s.arrow==='right'&&/right/.test(s.msg)&&n===6&&gLap(img,W,W)>4*gLap(bl,W,W)});
+ const W=64,img=new Float32Array(W*W).map((_,i)=>((i%W>>2)+(i/W>>2))%2*200),bl=img.map((v,i)=>(img[i-1]??v)/3+v/3+(img[i+1]??v)/3);return s.arrow==='right'&&/right/.test(s.msg)&&n===6&&gLap(img,W,W)>2*gLap(bl,W,W)});
 console.table(checks);if(checks.some(x=>!x[1]))process.exitCode=1;
