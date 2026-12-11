@@ -156,6 +156,7 @@ nonisolated enum Carver {
         hull(g, views, seen: &seen, outside: &outside, progress: progress, label: "Carving the shape", p0: 0.3, p1: 0.5)
         var occ = solid(g, seen, outside)
         seen = []
+        trimSkirt(&occ, g)
         keepComponents(&occ, g)
         photoConsistency(&occ, outside: outside, g: g, views: views, progress: progress)
         outside = []
@@ -286,6 +287,32 @@ nonisolated enum Carver {
             }
         }
         return out
+    }
+
+    /// Removes the thin "skirt" around the foot of the object: the shadow on the table is often cut out together
+    /// with the object, which leaves a flat lip on one side. The bottom 10 mm may not reach further out than the
+    /// object 12 mm above the table (plus 2.5 mm). Skipped for flat objects lower than 25 mm.
+    static func trimSkirt(_ occ: inout [UInt8], _ g: Grid) {
+        let refJ = Int((0.012 / g.step).rounded())
+        let topJ = Int((0.025 / g.step).rounded())
+        if refJ < 2 || topJ >= g.ny { return }
+        var high = false
+        for k in 0..<g.nz { for i in 0..<g.nx where occ[g.id(i, topJ, k)] != 0 { high = true; break }; if high { break } }
+        if !high { return }
+        let r = max(1, Int((0.0025 / g.step).rounded()))
+        var foot = [UInt8](repeating: 0, count: g.nx * g.nz)
+        for k in 0..<g.nz {
+            for i in 0..<g.nx where occ[g.id(i, refJ, k)] != 0 {
+                for kk in max(0, k - r)...min(g.nz - 1, k + r) {
+                    for ii in max(0, i - r)...min(g.nx - 1, i + r) { foot[kk * g.nx + ii] = 1 }
+                }
+            }
+        }
+        for j in 0..<refJ {
+            for k in 0..<g.nz {
+                for i in 0..<g.nx where foot[k * g.nx + i] == 0 { occ[g.id(i, j, k)] = 0 }
+            }
+        }
     }
 
     /// Keeps, in one photo, only the Vision instances that lie mostly inside the object's box (seen in that photo).
