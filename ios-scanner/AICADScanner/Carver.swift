@@ -422,7 +422,7 @@ nonisolated enum Carver {
 
     /// Paints a texture atlas from the full-resolution photos: every triangle takes the photo that sees it best
     /// (straight on, close, away from the edge), neighbouring triangles prefer the same photo (fewer seams), and
-    /// every photo's exposure is matched to the shared vertex colours.
+    /// every photo is colour-corrected per vertex to the robust colours, so photo patches do not show.
     static func texture(pos: [SIMD3<Float>], normals: [SIMD3<Float>], colors: [SIMD3<Float>], idx: [UInt32],
                         views: [CamView], maps: [DepthMap], step: Float,
                         progress: @escaping @Sendable (String, Double) -> Void) -> TextureMap {
@@ -545,41 +545,120 @@ nonisolated enum Carver {
         for k in 0..<nv where ratios[k].count >= 20 {
             gain[k] = simd_clamp(median(ratios[k]), SIMD3<Float>(repeating: 0.75), SIMD3<Float>(repeating: 1.33))
         }
-        // 5. atlas layout: two triangles share one square cell
-        let cells = (triCount + 1) / 2
-        let perRow = max(1, Int(Double(cells).squareRoot().rounded(.up)))
-        var A = 4096
-        var T = A / perRow
-        if T < 6 { A = 8192; T = max(4, A / perRow) }
+        // 5. atlas layout. The two triangles of one surface-nets quad share one square cell and their common edge
+        //    is the cell's diagonal, so a quad is painted without a seam inside it. Cells are power-of-two sized
+        //    and placed in 3D (Morton) order: neighbouring cells hold neighbouring surface, so the mipmaps (which
+        //    remove the sparkle when the model is small on screen) only mix colours that belong together.
+        func sharedCount(_ a: Int, _ b: Int) -> Int {
+            var n = 0
+            for i in 0..<3 { for j in 0..<3 where idx[3 * a + i] == idx[3 * b + j] { n += 1 } }
+            return n
+        }
+        var units: [(Int32, Int32)] = []                         // (triangle, second triangle of the quad or -1)
+        units.reserveCapacity(triCount / 2 + 1)
+        var ut = 0
+        while ut < triCount {
+            if ut + 1 < triCount && sharedCount(ut, ut + 1) == 2 {
+                units.append((Int32(ut), Int32(ut + 1)))
+                ut += 2
+            } else {
+                units.append((Int32(ut), -1))
+                ut += 1
+            }
+        }
+        var lo3 = pos[0], hi3 = pos[0]
+        for p in pos { lo3 = simd_min(lo3, p); hi3 = simd_max(hi3, p) }
+        let span = simd_max(hi3 - lo3, SIMD3<Float>(repeating: 1e-6))
+        func spread(_ v: UInt64) -> UInt64 {
+            var r: UInt64 = 0
+            for b in 0..<10 { r |= ((v >> UInt64(b)) & 1) << UInt64(3 * b) }
+            return r
+        }
+        var keyed: [(UInt64, Int32)] = []
+        keyed.reserveCapacity(units.count)
+        for (u, un) in units.enumerated() {
+            let a = Int(un.0)
+            let ctr = (pos[Int(idx[3 * a])] + pos[Int(idx[3 * a + 1])] + pos[Int(idx[3 * a + 2])]) / 3
+            let q = simd_clamp((ctr - lo3) / span, SIMD3<Float>(repeating: 0), SIMD3<Float>(repeating: 1)) * 1023
+            let code = spread(UInt64(q.x)) | (spread(UInt64(q.y)) << 1) | (spread(UInt64(q.z)) << 2)
+            keyed.append((code, Int32(u)))
+        }
+        keyed.sort { $0.0 < $1.0 }
+        var side = 1
+        while side * side < units.count { side *= 2 }
+        var T = min(32, 4096 / side)
+        if T < 8 { T = max(2, min(32, 8192 / side)) }
+        let A = T * side
+        func compact(_ x: Int) -> Int {
+            var v = x & 0x5555_5555
+            v = (v | (v >> 1)) & 0x3333_3333
+            v = (v | (v >> 2)) & 0x0F0F_0F0F
+            v = (v | (v >> 4)) & 0x00FF_00FF
+            v = (v | (v >> 8)) & 0x0000_FFFF
+            return v
+        }
         let Tf = Float(T), pad: Float = 1
-        let local0: [SIMD2<Float>] = [SIMD2<Float>(pad, pad), SIMD2<Float>(Tf - 2 * pad, pad), SIMD2<Float>(pad, Tf - 2 * pad)]
-        let local1: [SIMD2<Float>] = [SIMD2<Float>(Tf - pad, Tf - pad), SIMD2<Float>(2 * pad, Tf - pad), SIMD2<Float>(Tf - pad, 2 * pad)]
+        let pA = SIMD2<Float>(pad, pad), pB = SIMD2<Float>(Tf - pad, pad)
+        let pC = SIMD2<Float>(Tf - pad, Tf - pad), pD = SIMD2<Float>(pad, Tf - pad)
+        var cellX = [Int32](repeating: 0, count: triCount)
+        var cellY = [Int32](repeating: 0, count: triCount)
+        var region = [UInt8](repeating: 0, count: triCount)     // 0 whole cell, 1 where x >= y, 2 where x < y
+        var loc = [SIMD2<Float>](repeating: SIMD2<Float>(0, 0), count: triCount * 3)
+        for (slot, ku) in keyed.enumerated() {
+            let un = units[Int(ku.1)]
+            let ox = Int32(compact(slot) * T), oy = Int32(compact(slot >> 1) * T)
+            let a = Int(un.0)
+            cellX[a] = ox; cellY[a] = oy
+            if un.1 < 0 {
+                loc[3 * a] = pA; loc[3 * a + 1] = pB; loc[3 * a + 2] = pD
+                region[a] = 0
+                continue
+            }
+            let b = Int(un.1)
+            cellX[b] = ox; cellY[b] = oy
+            var shared: [UInt32] = []
+            for i in 0..<3 {
+                let va = idx[3 * a + i]
+                for j in 0..<3 where idx[3 * b + j] == va { shared.append(va) }
+            }
+            let s1 = shared[0], s2 = shared[1]
+            for c in 0..<3 {
+                let va = idx[3 * a + c], vb = idx[3 * b + c]
+                loc[3 * a + c] = va == s1 ? pA : (va == s2 ? pC : pB)
+                loc[3 * b + c] = vb == s1 ? pA : (vb == s2 ? pC : pD)
+            }
+            region[a] = 1
+            region[b] = 2
+        }
         var uvs = [SIMD2<Float>](repeating: SIMD2<Float>(0, 0), count: triCount * 3)
         for t in 0..<triCount {
-            let cell = t / 2
-            let ox = Float((cell % perRow) * T), oy = Float((cell / perRow) * T)
-            let L = t % 2 == 0 ? local0 : local1
-            for c in 0..<3 { uvs[3 * t + c] = (SIMD2<Float>(ox, oy) + L[c]) / Float(A) }
+            let o = SIMD2<Float>(Float(cellX[t]), Float(cellY[t]))
+            for c in 0..<3 { uvs[3 * t + c] = (o + loc[3 * t + c]) / Float(A) }
         }
         var tex = [UInt8](repeating: 0, count: A * A * 4)
-        // 6. paint, one photo at a time (full resolution, released after use)
+        // 6. paint, one photo at a time (full resolution, released after use). Every triangle corner carries a
+        //    colour correction that brings this photo to the robust colour of that vertex (median of many photos),
+        //    so neighbouring triangles painted from different photos meet without visible patches.
         var byView = [[Int32]](repeating: [], count: nv + 1)     // last list: triangles no photo sees well
         for t in 0..<triCount { byView[label[t] >= 0 ? Int(label[t]) : nv].append(Int32(t)) }
-        func paint(_ t: Int, _ colourAt: (SIMD3<Float>, SIMD3<Float>) -> SIMD3<Float>) {
+        let one = SIMD3<Float>(1, 1, 1)
+        func paint(_ t: Int, _ corr: (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>),
+                   _ sample: ((SIMD3<Float>) -> SIMD3<Float>?)?) {
             let ia = Int(idx[3 * t]), ib = Int(idx[3 * t + 1]), ic = Int(idx[3 * t + 2])
             let a = pos[ia], b = pos[ib], c = pos[ic]
             let ca = colors[ia], cb = colors[ib], cc = colors[ic]
-            let cell = t / 2, half = t % 2
-            let ox = (cell % perRow) * T, oy = (cell / perRow) * T
-            let L = half == 0 ? local0 : local1
-            let v0 = L[1] - L[0], v1 = L[2] - L[0]
+            let L0 = loc[3 * t], L1 = loc[3 * t + 1], L2 = loc[3 * t + 2]
+            let v0 = L1 - L0, v1 = L2 - L0
             let den = v0.x * v1.y - v1.x * v0.y
             if abs(den) < 1e-9 { return }
+            let ox = Int(cellX[t]), oy = Int(cellY[t])
+            let reg = region[t]
             for y in 0..<T {
                 for x in 0..<T {
                     let px = Float(x) + 0.5, py = Float(y) + 0.5
-                    if (px + py < Tf) != (half == 0) { continue }
-                    let v2 = SIMD2<Float>(px, py) - L[0]
+                    if reg == 1 && px < py { continue }
+                    if reg == 2 && px >= py { continue }
+                    let v2 = SIMD2<Float>(px, py) - L0
                     var wb = (v2.x * v1.y - v1.x * v2.y) / den
                     var wc = (v0.x * v2.y - v2.x * v0.y) / den
                     wb = max(0, wb); wc = max(0, wc)
@@ -587,8 +666,11 @@ nonisolated enum Carver {
                     if sw > 1 { wb /= sw; wc /= sw }
                     let wa = 1 - wb - wc
                     let p3 = wa * a + wb * b + wc * c
-                    let fallback = wa * ca + wb * cb + wc * cc
-                    let col = simd_clamp(colourAt(p3, fallback), SIMD3<Float>(repeating: 0), SIMD3<Float>(repeating: 1))
+                    var col = wa * ca + wb * cb + wc * cc
+                    if let sample, let s = sample(p3) {
+                        col = s * (wa * corr.0 + wb * corr.1 + wc * corr.2)
+                    }
+                    col = simd_clamp(col, SIMD3<Float>(repeating: 0), SIMD3<Float>(repeating: 1))
                     let o = ((oy + y) * A + (ox + x)) * 4
                     tex[o] = UInt8((col.x * 255).rounded())
                     tex[o + 1] = UInt8((col.y * 255).rounded())
@@ -597,7 +679,7 @@ nonisolated enum Carver {
                 }
             }
         }
-        for t in byView[nv] { paint(Int(t)) { _, fallback in fallback } }
+        for t in byView[nv] { paint(Int(t), (one, one, one), nil) }
         var donePhotos = 0
         let usedPhotos = max(1, (0..<nv).filter { !byView[$0].isEmpty }.count)
         for k in 0..<nv where !byView[k].isEmpty {
@@ -606,15 +688,27 @@ nonisolated enum Carver {
             let v = views[k]
             guard let src = CGImageSourceCreateWithURL(v.file as CFURL, nil),
                   let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
-                for t in byView[k] { paint(Int(t)) { _, fallback in fallback } }
+                for t in byView[k] { paint(Int(t), (one, one, one), nil) }
                 continue
             }
             let full = rasterRGB(cg, w: v.fullW, h: v.fullH)
             let gk = gain[k]
+            // correction of this photo at a vertex: robust colour / this photo's colour there (both at the same
+            // small resolution), limited, and only the exposure gain where the photo is too dark to tell
+            func corrAt(_ vi: Int) -> SIMD3<Float> {
+                guard let pr = project(v, pos[vi]) else { return gk }
+                let s = sampleSmall(v, pr.x * v.rs, pr.y * v.rs)
+                let r = simd_clamp(colors[vi] / simd_max(s, SIMD3<Float>(repeating: 0.02)),
+                                   SIMD3<Float>(repeating: 0.7), SIMD3<Float>(repeating: 1.45))
+                let w = min(1, max(0, (max(s.x, max(s.y, s.z)) - 0.04) / 0.12))
+                return gk + (r - gk) * w
+            }
             for t in byView[k] {
-                paint(Int(t)) { p3, fallback in
-                    guard let pr = project(v, p3) else { return fallback }
-                    return bilinear(full, v.fullW, v.fullH, pr.x - 0.5, pr.y - 0.5) * gk
+                let ti = Int(t)
+                let corr = (corrAt(Int(idx[3 * ti])), corrAt(Int(idx[3 * ti + 1])), corrAt(Int(idx[3 * ti + 2])))
+                paint(ti, corr) { p3 in
+                    guard let pr = project(v, p3) else { return nil }
+                    return bilinear(full, v.fullW, v.fullH, pr.x - 0.5, pr.y - 0.5)
                 }
             }
         }

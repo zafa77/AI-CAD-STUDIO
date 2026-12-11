@@ -3,6 +3,8 @@
 // 2. While the user walks slowly around, a photo is taken automatically whenever the phone looks at the object
 //    from a direction at least 5° away from every earlier photo, tracking is good and the phone moves slowly.
 //    Every photo is saved with ARKit's exact camera pose, so nothing has to be guessed later.
+// 3. Two rounds make a dome: one low (at the height of the object) and one high (looking down at it). Each photo
+//    leaves a small green dot in AR where it was taken, so the user sees the dome fill up.
 import SwiftUI
 import Combine
 import ARKit
@@ -13,11 +15,14 @@ import CoreImage
 final class CaptureController: NSObject, ObservableObject, ARSessionDelegate {
     @Published var message = "Move the phone a little, then tap the table right next to the object"
     @Published var count = 0
-    @Published var coverage = [Bool](repeating: false, count: 36)
+    @Published var coverage = [Bool](repeating: false, count: 36)       // low round
+    @Published var coverageHigh = [Bool](repeating: false, count: 36)   // high round
     @Published var centerSet = false
 
     let sceneView = ARSCNView(frame: .zero)
-    let maxShots = 120
+    let maxShots = 130
+    static let highFrom: Float = 40          // degrees above the table: from here on a photo counts for the high round
+    static let roundDone = 30                // of 36 sectors
 
     private var folder: URL?
     private var record: ScanRecord?
@@ -88,6 +93,19 @@ final class CaptureController: NSObject, ObservableObject, ARSessionDelegate {
         if let folder { ScanStore.delete(folder) }
     }
 
+    var lowDone: Bool { coverage.filter { $0 }.count >= Self.roundDone }
+    var highDone: Bool { coverageHigh.filter { $0 }.count >= Self.roundDone }
+
+    /// What the user should do next for the two rounds.
+    func roundMessage() -> String {
+        switch (lowDone, highDone) {
+        case (true, true): return "Both rounds done: tap Build the 3D model"
+        case (true, false): return "Now one more round higher, looking down at the object"
+        case (false, true): return "Now one more round lower, at the height of the object"
+        default: return "Walk slowly around the object"
+        }
+    }
+
     private func say(_ s: String) {
         if message != s { message = s }
     }
@@ -126,8 +144,8 @@ final class CaptureController: NSObject, ObservableObject, ARSessionDelegate {
         let dir = simd_normalize(cam - c)
         var nearest = Float.pi
         for d in directions { nearest = min(nearest, acos(min(1, max(-1, simd_dot(d, dir))))) }
-        guard nearest > 5 * Float.pi / 180 else {
-            say(count == 0 ? "Walk slowly around the object" : "Keep walking around the object (a second, higher round helps the top)")
+        guard nearest > 6 * Float.pi / 180 else {
+            say(count == 0 ? "Walk slowly around the object" : roundMessage())
             return
         }
         // take the photo
@@ -141,6 +159,12 @@ final class CaptureController: NSObject, ObservableObject, ARSessionDelegate {
         record = rec
         let az = atan2(dir.z, dir.x)
         let bin = Int((az + Float.pi) / (2 * Float.pi) * 36) % 36
+        let high = asin(min(1, max(-1, dir.y))) * 180 / Float.pi >= Self.highFrom
+        let dot = SCNNode(geometry: SCNSphere(radius: 0.004))
+        dot.geometry?.firstMaterial?.diffuse.contents = UIColor(red: 0.72, green: 0.95, blue: 0.36, alpha: 1)
+        dot.geometry?.firstMaterial?.lightingModel = .constant
+        dot.simdPosition = c + dir * 0.16
+        sceneView.scene.rootNode.addChildNode(dot)
         let image = CIImage(cvPixelBuffer: pb)
         let url = folder.appendingPathComponent("images").appendingPathComponent(name)
         let ctx = ciContext
@@ -151,9 +175,8 @@ final class CaptureController: NSObject, ObservableObject, ARSessionDelegate {
             Task { @MainActor in
                 self.saving = false
                 self.count += 1
-                self.coverage[bin] = true
-                let done = self.coverage.filter { $0 }.count
-                self.say(done >= 34 ? "Full circle: go round once more a little higher, or tap Done" : "Walk slowly around the object")
+                if high { self.coverageHigh[bin] = true } else { self.coverage[bin] = true }
+                self.say(self.roundMessage())
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
         }
@@ -182,19 +205,24 @@ struct ARViewContainer: UIViewRepresentable {
     }
 }
 
+/// Outer ring: the low round. Inner ring: the high round.
 struct CoverageRing: View {
     let coverage: [Bool]
+    var high: [Bool] = []
     var body: some View {
         Canvas { ctx, size in
-            let r = min(size.width, size.height) / 2 - 6
             let c = CGPoint(x: size.width / 2, y: size.height / 2)
-            let n = coverage.count
-            for i in 0..<n {
-                let a0 = Angle.degrees(Double(i) * 360 / Double(n) - 90)
-                let a1 = Angle.degrees(Double(i + 1) * 360 / Double(n) - 92)
-                var p = Path()
-                p.addArc(center: c, radius: r, startAngle: a0, endAngle: a1, clockwise: false)
-                ctx.stroke(p, with: .color(coverage[i] ? Color(red: 0.72, green: 0.95, blue: 0.36) : .white.opacity(0.25)), lineWidth: 8)
+            let outer = min(size.width, size.height) / 2 - 5
+            for (ring, r, width) in [(coverage, outer, CGFloat(8)), (high, outer - 13, CGFloat(6))] {
+                let n = ring.count
+                if n == 0 { continue }
+                for i in 0..<n {
+                    let a0 = Angle.degrees(Double(i) * 360 / Double(n) - 90)
+                    let a1 = Angle.degrees(Double(i + 1) * 360 / Double(n) - 92)
+                    var p = Path()
+                    p.addArc(center: c, radius: r, startAngle: a0, endAngle: a1, clockwise: false)
+                    ctx.stroke(p, with: .color(ring[i] ? Color(red: 0.72, green: 0.95, blue: 0.36) : .white.opacity(0.22)), lineWidth: width)
+                }
             }
         }
     }
@@ -246,13 +274,14 @@ struct CaptureView: View {
                 .padding(.horizontal, 16)
                 Spacer()
                 VStack(spacing: 14) {
-                    HStack(spacing: 8) {
-                        StepPill(active: !ctl.centerSet, done: ctl.centerSet, text: "1  Tap the table")
-                        StepPill(active: ctl.centerSet, done: ctl.count >= 40, text: "2  Walk around")
+                    HStack(spacing: 6) {
+                        StepPill(active: !ctl.centerSet, done: ctl.centerSet, text: "1  Tap table")
+                        StepPill(active: ctl.centerSet && !ctl.lowDone, done: ctl.lowDone, text: "2  Low round")
+                        StepPill(active: ctl.centerSet && !ctl.highDone, done: ctl.highDone, text: "3  High round")
                     }
                     if ctl.centerSet {
                         ZStack {
-                            CoverageRing(coverage: ctl.coverage)
+                            CoverageRing(coverage: ctl.coverage, high: ctl.coverageHigh)
                             VStack(spacing: 0) {
                                 Text("\(ctl.count)")
                                     .font(.system(size: 30, weight: .bold, design: .rounded))
@@ -261,7 +290,7 @@ struct CaptureView: View {
                                     .foregroundStyle(Color.white.opacity(0.7))
                             }
                         }
-                        .frame(width: 124, height: 124)
+                        .frame(width: 132, height: 132)
                     }
                     Text(ctl.message)
                         .font(.headline)

@@ -210,7 +210,8 @@ func makeScene(_ m: ColoredMesh) -> BuiltScene {
         geo = SCNGeometry(sources: [SCNGeometrySource(vertices: vs), SCNGeometrySource(normals: ns),
                                     SCNGeometrySource(textureCoordinates: ts)], elements: [element])
         mat.diffuse.contents = UIImage(cgImage: img)
-        mat.diffuse.mipFilter = .none                     // the atlas cells are tiny: no blurring across them
+        mat.diffuse.mipFilter = .linear                   // cells are power-of-two and in 3D order: mipmaps are safe
+        mat.diffuse.maxAnisotropy = 8
         mat.diffuse.minificationFilter = .linear
         mat.diffuse.magnificationFilter = .linear
         mat.diffuse.wrapS = .clamp
