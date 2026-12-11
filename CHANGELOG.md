@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 1.0.0 RC26 — Scanare mergând în jurul obiectului, cu poze automate
+- Decizie: scanarea rămâne integral în browser; modul principal devine „mă mișc eu în jurul obiectului” (cu birourile lângă perete, obiectul se pune pe un scaun/taburet în mijlocul camerei).
+- Captură automată, fără unghiuri de atins (ca aplicațiile comerciale de scanare): cât timp utilizatorul merge încet în jurul obiectului, se face o poză când imaginea e clară și s-a schimbat suficient, cel mult una la 0,45 s, până la 150; cercul arată acoperirea după busolă (sau după numărul de poze fără busolă). Pozele se păstrează la 1280 px.
+- Reconstrucția folosește cel mult 80 de poze distribuite uniform dintr-o scanare lungă (memorie și timp pe telefon).
+- Modul „rotesc obiectul” rămâne disponibil în listă.
+- Nu e încă implementat: culoare pe model și decuparea obiectului din fundal (urmează); calitatea pe poze reale mergând în jur nu a fost încă verificată.
+- Include modificările RC25 (nepublicat separat) de mai jos.
+
+## 1.0.0 RC25 — Lista de poze: o scanare nouă le înlocuiește pe cele vechi (nepublicat separat, inclus în RC26)
+- Bug raportat pe iPhone: după o a doua scanare apăreau 50 de poze și eroarea Safari „The object can not be found here”. Cauze: scanarea ghidată adăuga pozele peste cele vechi (amestecate apoi după nume, guided-0001…), iar iOS șterge după un timp fișierele temporare ale pozelor alese, deci citirea lor pica.
+- Acum „Use photos” din scanarea ghidată înlocuiește pozele anterioare; fiecare poză se copiază în memorie când e adăugată; o poză care nu mai poate fi citită e sărită cu un mesaj clar.
+- Smoke: 3 poze adăugate, apoi o scanare ghidată cu o poză → lista are 1 poză.
+- Modul „mă mișc eu în jurul obiectului” e din nou vizibil în tabul Scanare 3D (alegere între cele două moduri; implicit rotirea obiectului). Ghidul de mers nu se mai blochează: dispare fereastra îngustă de ±5° în jurul fiecărei poziții (busola telefonului oscilează mai mult), toleranța la înclinare e 12° în loc de 8°, iar o poză se face doar dacă imaginea s-a schimbat față de cea anterioară.
+- Când prea puține poze pot fi plasate, reconstrucția încearcă automat și alte distanțe focale tipice de telefon (pozele fără EXIF nu spun lentila).
+- Pe 11 poze reale (cana, telefon fix, pași ~15–25°) reconstrucția plasa doar 2 poze. Trei cauze găsite și corectate în modul cu rotire:
+  1. potriviri pe puncte nemișcate de lângă obiect (marginea foii, umbra, luminițe din brad), care fac geometria degenerată: acum orice potrivire sau urmă care stă pe loc față de fundal e eliminată;
+  2. urmărirea punctelor nu ține pasul cu rotirile reale: lanțurile de puncte se construiesc acum și din potrivirile verificate pe perechi (union-find);
+  3. pozele din aplicație (canvas) și cele HEIC nu au EXIF, iar distanța focală implicită era 0,8; în modul cu rotire implicitul e acum 0,72 (camera principală a telefoanelor, ~26 mm echivalent).
+  Rezultat pe pozele reale: 10 din 11 poze plasate (înainte 2). **Forma 3D încă nu iese corect** pe aceste poze (puține puncte 3D, model turtit); lucrul continuă. Pozele nu sunt în repository.
+- Analiză pe 7 poze reale trimise de utilizator (cana, telefon fix): fundalul stă pe loc (sub 1 px), dar cana e rotită 45–60° între poze, iar foaia de sub ea se deformează; reconstrucția are nevoie de pași de ~15°. Pozele nu sunt în repository.
+
 ## 1.0.0 RC24 — Declanșare automată corectă cu telefonul în mână
 - Bug raportat pe iPhone: în modul cu rotire, pozele se făceau în continuu, fără ca obiectul să fie rotit și cu mâna în cadru; din 24 de poze aproape identice s-au plasat doar 7.
 - Cauza: schimbarea se măsura pe toată imaginea, iar tremuratul mâinii mișca fundalul texturat (monitor, perete, tastatură).

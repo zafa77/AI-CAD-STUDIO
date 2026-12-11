@@ -373,9 +373,15 @@ check('RC16 photogrammetry dense stage: closed mesh with the true proportions (6
 check('RC16 photogrammetry recovers the hollow a silhouette method fills (pocket empty, floor and walls solid)',()=>!pgIn(pgM[0]+30,pgM[1]+20,pgM[2]+22)&&pgIn(pgM[0]+30,pgM[1]+20,pgM[2]+6)&&pgIn(pgM[0]+55,pgM[1]+20,pgM[2]+22));
 check('RC16 photogrammetry refuses too few photos; EXIF 35 mm focal length is read from JPEG bytes',()=>{const b=new Uint8Array([0xff,0xd8,0xff,0xe1,0,40,0x45,0x78,0x69,0x66,0,0,0x49,0x49,42,0,8,0,0,0,1,0,0x69,0x87,4,0,1,0,0,0,26,0,0,0,0,0,0,0,1,0,0x05,0xa4,3,0,1,0,0,0,26,0,0,0,0,0,0,0,0xff,0xd9]);return /At least 8/.test(pgFew)&&exifFocal35(b.buffer)===26});
 // RC17 guided capture logic
-const {createGuide,lapVar:gLap}=await import('./capture-guide-100.mjs');
+const gMod=await import('./capture-guide-100.mjs'),{createGuide,lapVar:gLap}=gMod;
 check('RC17 guided capture: refuses a wrong tilt, blur and motion, then takes exactly one photo per 15° on the low round and per 30° on the high round',()=>{const g=createGuide();let t=0,n=0;const u=(h,ld,o={})=>{t+=200;const s=g.update({heading:h,lookDown:ld,sharp:100,motion:1,now:t,...o});if(s.ready)n++;return s};
  const a=u(0,10),b=u(0,35,{motion:20}),c=u(0,35,{sharp:1});if(a.ready||a.arrow!=='up'||b.ready||c.ready||n)return false;for(let h=0;h<=370;h+=2)u(h,35);const r1=n,ring=g.state().ring;for(let h=360;h<=730;h+=2)u(h,60);return r1===24&&ring===1&&n===36&&g.state().done});
+check('RC26 walk-around auto shutter: shoots only sharp, changed views, at most one per gap, fills the ring from the compass and stops at the cap',()=>{const {createAutoShutter}=gMod;const s=createAutoShutter({maxShots:60});let t=0,n=0;const u=o=>{t+=150;const r=s.update({sharp:100,motion:2,change:10,heading:0,now:t,...o});if(r.ready)n++;return r};
+ u({});const blur=u({sharp:20}),still=u({change:1}),fast=u({motion:40});if(n!==1||blur.ready||still.ready||fast.ready||!/steadier/.test(blur.msg)||!/Slower/.test(fast.msg))return false;
+ let tt=0;for(let h=0;h<=360;h+=3){tt+=150;s.update({sharp:100,motion:2,change:10,heading:h,now:t+=150})}const st=s.state();
+ const s2=createAutoShutter({maxShots:5});let n2=0;for(let k=0;k<40;k++)if(s2.update({sharp:100,motion:2,change:10,now:k*500}).ready)n2++;
+ return st.count>=35&&st.count<=45&&st.full&&n2===5&&/Enough/.test(s2.update({sharp:100,change:10,now:1e6}).msg)});
+check('RC25 walk guide keeps shooting with a jittery compass (±7°) and an uneven tilt, one photo per new slot',()=>{const g=createGuide();let t=0,n=0,r=1;for(let h=0;h<=372;h+=2){r=(r*16807)%2147483647;t+=200;const j=(r/2147483647-.5)*14;if(g.update({heading:(h+j+360)%360,lookDown:35+j,sharp:100,motion:1,now:t,change:20}).ready)n++}return n>=22&&n<=24});
 check('RC17 guided capture tells the walking direction once it is known, and works without a compass by waiting for the view to change',()=>{const g=createGuide();let t=0;const u=h=>{t+=700;return g.update({heading:h,lookDown:35,sharp:100,motion:1,now:t})};u(100);u(108);u(115);const s=u(118);
  const g2=createGuide();let n=0;for(let i=0;i<10;i++){t+=700;if(g2.update({sharp:100,motion:1,change:i%2?20:3,now:t}).ready)n++}
  const W=64,img=new Float32Array(W*W).map((_,i)=>((i%W>>2)+(i/W>>2))%2*200),bl=img.map((v,i)=>(img[i-1]??v)/3+v/3+(img[i+1]??v)/3);return s.arrow==='right'&&/right/.test(s.msg)&&n===6&&gLap(img,W,W)>2*gLap(bl,W,W)});

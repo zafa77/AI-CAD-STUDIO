@@ -1,4 +1,4 @@
-# AI CAD Studio — 1.0.0 RC24 (release candidate)
+# AI CAD Studio — 1.0.0 RC26 (release candidate)
 
 > Current state: see HANDOFF.md, BUGS.md and CHANGELOG.md. The sections below are the historical per-version log; the active modules are those imported from app-100.mjs (see AGENTS.md).
 Free browser-based parametric CAD research prototype. https://zafa77.github.io/AI-CAD-STUDIO/
