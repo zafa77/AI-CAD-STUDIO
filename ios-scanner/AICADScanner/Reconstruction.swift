@@ -90,14 +90,18 @@ nonisolated enum Exporter {
 func makeScene(_ m: ColoredMesh) -> SCNScene {
     let verts = SCNGeometrySource(vertices: m.positions.map { SCNVector3($0.x, $0.y, $0.z) })
     let norms = SCNGeometrySource(normals: m.normals.map { SCNVector3($0.x, $0.y, $0.z) })
-    let colorData = m.colors.withUnsafeBufferPointer { Data(buffer: $0) }   // SIMD3<Float> has a 16-byte stride
+    // colours packed as plain RGBA floats (4 floats = 16 bytes per vertex)
+    var rgba = [Float](); rgba.reserveCapacity(m.colors.count * 4)
+    for c in m.colors { rgba.append(c.x); rgba.append(c.y); rgba.append(c.z); rgba.append(1) }
+    let colorData = rgba.withUnsafeBufferPointer { Data(buffer: $0) }
     let cols = SCNGeometrySource(data: colorData, semantic: .color, vectorCount: m.colors.count,
-                                 usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4,
-                                 dataOffset: 0, dataStride: MemoryLayout<SIMD3<Float>>.stride)
+                                 usesFloatComponents: true, componentsPerVector: 4, bytesPerComponent: 4,
+                                 dataOffset: 0, dataStride: 16)
     let element = SCNGeometryElement(indices: m.indices, primitiveType: .triangles)
     let geo = SCNGeometry(sources: [verts, norms, cols], elements: [element])
     let mat = SCNMaterial()
-    mat.lightingModel = .lambert
+    // the colours come from the photos, which already contain the light: show them as they are
+    mat.lightingModel = .constant
     mat.diffuse.contents = UIColor.white
     mat.isDoubleSided = true
     geo.materials = [mat]

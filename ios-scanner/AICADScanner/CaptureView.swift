@@ -44,12 +44,23 @@ final class CaptureController: NSObject, ObservableObject, ARSessionDelegate {
 
     func setCenter(at point: CGPoint) {
         guard !centerSet else { return }
-        guard let q = sceneView.raycastQuery(from: point, allowing: .estimatedPlane, alignment: .horizontal),
-              let hit = sceneView.session.raycast(q).first else {
-            message = "No table found there yet: move the phone a little, then tap the base of the object again"
+        // the tap may land on the object itself: look for the table there, then a little lower on the screen
+        var found: SIMD3<Float>? = nil
+        var y = point.y
+        while found == nil && y < point.y + 320 && y < sceneView.bounds.height {
+            for target in [ARRaycastQuery.Target.existingPlaneGeometry, .estimatedPlane] {
+                if let q = sceneView.raycastQuery(from: CGPoint(x: point.x, y: y), allowing: target, alignment: .horizontal),
+                   let hit = sceneView.session.raycast(q).first {
+                    found = hit.worldTransform.position
+                    break
+                }
+            }
+            y += 20
+        }
+        guard let p = found else {
+            message = "No table found there yet: move the phone a little, then tap the table right next to the object"
             return
         }
-        let p = hit.worldTransform.position
         do { folder = try ScanStore.newScanFolder() } catch {
             message = "Cannot create the scan folder: \(error.localizedDescription)"
             return
