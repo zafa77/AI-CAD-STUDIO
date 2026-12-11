@@ -55,6 +55,8 @@ nonisolated enum Carver {
         let fullW: Int, fullH: Int
         let mw: Int, mh: Int, ms: Float           // mask size; mask pixel = full pixel * ms
         let mask: [UInt8]
+        let labels: [UInt8]                       // Vision instance of every pixel (0 = none), lw x lh
+        let lw: Int, lh: Int
         let rw: Int, rh: Int, rs: Float           // small colour image; pixel = full pixel * rs
         let rgb: [UInt8]                          // RGBX
         let C: SIMD3<Float>                       // camera centre
@@ -91,12 +93,12 @@ nonisolated enum Carver {
                   let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { continue }
             let ms = Float(MW) / Float(fr.width)
             let mw = MW, mh = max(1, Int((Float(fr.height) * ms).rounded()))
-            guard var mask = try? foregroundMask(cg, w: mw, h: mh) else { continue }
+            guard let cut = try? foregroundMask(cg, w: mw, h: mh) else { continue }
+            var mask = cut.mask
             // a photo where the cut-out failed (nothing, or almost everything) would carve wrongly: skip it
             let frac = Float(mask.reduce(0) { $0 + Int($1) }) / Float(mw * mh)
             if frac < 0.003 || frac > 0.8 { continue }
             mask = dilate(mask, mw, mh)
-            saveMaskPNG(mask, w: mw, h: mh, to: folder.appendingPathComponent("images").appendingPathComponent("mask_" + fr.file.replacingOccurrences(of: ".jpg", with: ".png")))
             let rs = Float(RW) / Float(fr.width)
             let rw = RW, rh = max(1, Int((Float(fr.height) * rs).rounded()))
             let K = simd_float3x3(array: fr.intrinsics)
@@ -105,6 +107,7 @@ nonisolated enum Carver {
                                  fx: K.columns.0.x, fy: K.columns.1.y, cx: K.columns.2.x, cy: K.columns.2.y,
                                  fullW: fr.width, fullH: fr.height,
                                  mw: mw, mh: mh, ms: ms, mask: mask,
+                                 labels: cut.labels, lw: cut.lw, lh: cut.lh,
                                  rw: rw, rh: rh, rs: rs, rgb: rasterRGB(cg, w: rw, h: rh),
                                  C: T.position, file: url))
         }
@@ -125,6 +128,17 @@ nonisolated enum Carver {
         } } }
         guard i1 >= 0 else { throw CarveError.empty }
         cSeen = []; cOut = []; cOcc = []
+
+        // now that we know where the object is: in every photo keep only the cut-out parts that belong to it
+        // (Vision also cuts out toys, bags or the paper sheet nearby, which would make the shape fatter)
+        progress("Separating the object from other things…", 0.3)
+        let objLo = coarse.pos(i0, j0, k0) - SIMD3<Float>(repeating: 0.01)
+        let objHi = coarse.pos(i1, j1, k1) + SIMD3<Float>(repeating: 0.01)
+        for vi in views.indices { views[vi] = isolate(views[vi], lo: objLo, hi: objHi) }
+        for v in views {
+            saveMaskPNG(v.mask, w: v.mw, h: v.mh, to: folder.appendingPathComponent("images")
+                .appendingPathComponent("mask_" + v.file.lastPathComponent.replacingOccurrences(of: ".jpg", with: ".png")))
+        }
 
         // fine pass over the object only (about 1.2 mm voxels, at most 14 million of them)
         let margin: Float = 0.012
@@ -272,6 +286,52 @@ nonisolated enum Carver {
             }
         }
         return out
+    }
+
+    /// Keeps, in one photo, only the Vision instances that lie mostly inside the object's box (seen in that photo).
+    /// When that would remove much of what is inside the box (Vision merged the object with something), the photo
+    /// keeps its whole cut-out.
+    static func isolate(_ v: CamView, lo: SIMD3<Float>, hi: SIMD3<Float>) -> CamView {
+        if v.labels.isEmpty || v.lw < 1 || v.lh < 1 { return v }
+        var bx0 = Float.greatestFiniteMagnitude, by0 = Float.greatestFiniteMagnitude
+        var bx1 = -Float.greatestFiniteMagnitude, by1 = -Float.greatestFiniteMagnitude
+        for c in 0..<8 {
+            let p = SIMD3<Float>(c & 1 == 0 ? lo.x : hi.x, c & 2 == 0 ? lo.y : hi.y, c & 4 == 0 ? lo.z : hi.z)
+            guard let pr = project(v, p) else { return v }
+            bx0 = min(bx0, pr.x * v.ms); bx1 = max(bx1, pr.x * v.ms)
+            by0 = min(by0, pr.y * v.ms); by1 = max(by1, pr.y * v.ms)
+        }
+        var total = [Int](repeating: 0, count: 256), inside = [Int](repeating: 0, count: 256)
+        var insideAll = 0
+        for y in 0..<v.mh {
+            let ly = min(v.lh - 1, y * v.lh / v.mh)
+            let inY = Float(y) >= by0 && Float(y) <= by1
+            for x in 0..<v.mw where v.mask[y * v.mw + x] != 0 {
+                let l = Int(v.labels[ly * v.lw + min(v.lw - 1, x * v.lw / v.mw)])
+                let inBox = inY && Float(x) >= bx0 && Float(x) <= bx1
+                total[l] += 1
+                if inBox { inside[l] += 1; insideAll += 1 }
+            }
+        }
+        var keep = [Bool](repeating: true, count: 256)
+        var dropped = 0, droppedInside = 0
+        for l in 1..<256 where total[l] > 0 && Float(inside[l]) < 0.5 * Float(total[l]) {
+            keep[l] = false
+            dropped += 1
+            droppedInside += inside[l]
+        }
+        if dropped == 0 || Float(droppedInside) > 0.4 * Float(insideAll) { return v }
+        var mask = v.mask
+        for y in 0..<v.mh {
+            let ly = min(v.lh - 1, y * v.lh / v.mh)
+            for x in 0..<v.mw where mask[y * v.mw + x] != 0 {
+                let l = Int(v.labels[ly * v.lw + min(v.lw - 1, x * v.lw / v.mw)])
+                if !keep[l] { mask[y * v.mw + x] = 0 }
+            }
+        }
+        return CamView(P: v.P, fx: v.fx, fy: v.fy, cx: v.cx, cy: v.cy, fullW: v.fullW, fullH: v.fullH,
+                       mw: v.mw, mh: v.mh, ms: v.ms, mask: mask, labels: v.labels, lw: v.lw, lh: v.lh,
+                       rw: v.rw, rh: v.rh, rs: v.rs, rgb: v.rgb, C: v.C, file: v.file)
     }
 
     // MARK: photo consistency
@@ -914,16 +974,37 @@ nonisolated enum Carver {
 
     // MARK: images
 
-    static func foregroundMask(_ cg: CGImage, w: Int, h: Int) throws -> [UInt8] {
+    nonisolated struct Cut {
+        let mask: [UInt8]
+        let labels: [UInt8]
+        let lw: Int, lh: Int
+    }
+
+    /// The object cut-out (w x h, 1 = foreground) plus Vision's instance label of every pixel (its own resolution).
+    static func foregroundMask(_ cg: CGImage, w: Int, h: Int) throws -> Cut {
         let req = VNGenerateForegroundInstanceMaskRequest()
         let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
         try handler.perform([req])
+        guard let obs = req.results?.first, !obs.allInstances.isEmpty else {
+            return Cut(mask: [UInt8](repeating: 0, count: w * h), labels: [], lw: 0, lh: 0)
+        }
+        // instance labels
+        let lb = obs.instanceMask
+        CVPixelBufferLockBaseAddress(lb, .readOnly)
+        let lw = CVPixelBufferGetWidth(lb), lh = CVPixelBufferGetHeight(lb), lbpr = CVPixelBufferGetBytesPerRow(lb)
+        var labels = [UInt8](repeating: 0, count: lw * lh)
+        if let la = CVPixelBufferGetBaseAddress(lb) {
+            for y in 0..<lh {
+                let row = la.advanced(by: y * lbpr).assumingMemoryBound(to: UInt8.self)
+                for x in 0..<lw { labels[y * lw + x] = row[x] }
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(lb, .readOnly)
         var out = [UInt8](repeating: 0, count: w * h)
-        guard let obs = req.results?.first, !obs.allInstances.isEmpty else { return out }
         let pb = try obs.generateScaledMaskForImage(forInstances: obs.allInstances, from: handler)
         CVPixelBufferLockBaseAddress(pb, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
-        guard let baseAddr = CVPixelBufferGetBaseAddress(pb) else { return out }
+        guard let baseAddr = CVPixelBufferGetBaseAddress(pb) else { return Cut(mask: out, labels: labels, lw: lw, lh: lh) }
         let mw = CVPixelBufferGetWidth(pb), mh = CVPixelBufferGetHeight(pb), bpr = CVPixelBufferGetBytesPerRow(pb)
         for y in 0..<h {
             let my = min(mh - 1, y * mh / h)
@@ -933,7 +1014,7 @@ nonisolated enum Carver {
                 out[y * w + x] = row[mx] > 0.5 ? 1 : 0
             }
         }
-        return out
+        return Cut(mask: out, labels: labels, lw: lw, lh: lh)
     }
 
     static func saveMaskPNG(_ m: [UInt8], w: Int, h: Int, to url: URL) {
