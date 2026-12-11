@@ -1,5 +1,6 @@
 // Home screen: start a scan, see earlier scans, open a result.
 import SwiftUI
+import Combine
 import SceneKit
 import QuickLook
 

@@ -4,6 +4,7 @@
 //    from a direction at least 5° away from every earlier photo, tracking is good and the phone moves slowly.
 //    Every photo is saved with ARKit's exact camera pose, so nothing has to be guessed later.
 import SwiftUI
+import Combine
 import ARKit
 import SceneKit
 import CoreImage
