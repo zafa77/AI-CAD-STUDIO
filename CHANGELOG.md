@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.0.0 RC27 — Scanarea nu mai închide pagina pe telefon
+- Bug raportat (Chrome pe iPhone): după construirea modelului pagina se reîncărca și ajungea în tabul Text. Cauză: memoria. Măsurat local, reconstrucția din 80 de poze depășea 1 GB (și ~8 minute pe PC), iar browserul de pe telefon închidea pagina.
+- Reconstrucția folosește acum cel mult 40 de poze distribuite uniform din scanare (măsurat: ~0,67 GB în Node, față de 1,07 GB la 80 de poze); reîncercarea cu alte lentile (care repeta tot calculul de 4 ori) rămâne doar în modul cu rotire.
+- Dacă browserul totuși închide pagina în timpul construirii, după reîncărcare aplicația deschide tabul Scanare 3D și explică ce s-a întâmplat (pozele nu se pot recupera).
+- Versiunea apare și în subsolul paginii, vizibilă pe telefon.
+
 ## 1.0.0 RC26 — Scanare mergând în jurul obiectului, cu poze automate
 - Decizie: scanarea rămâne integral în browser; modul principal devine „mă mișc eu în jurul obiectului” (cu birourile lângă perete, obiectul se pune pe un scaun/taburet în mijlocul camerei).
 - Captură automată, fără unghiuri de atins (ca aplicațiile comerciale de scanare): cât timp utilizatorul merge încet în jurul obiectului, se face o poză când imaginea e clară și s-a schimbat suficient, cel mult una la 0,45 s, până la 150; cercul arată acoperirea după busolă (sau după numărul de poze fără busolă). Pozele se păstrează la 1280 px.
