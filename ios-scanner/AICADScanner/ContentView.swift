@@ -108,12 +108,13 @@ final class ProcessModel: ObservableObject {
                 }.value
                 mesh = m
                 scene = makeScene(m)
-                let obj = folder.appendingPathComponent("model.obj"), stl = folder.appendingPathComponent("model.stl")
+                let obj = folder.appendingPathComponent("model.obj"), stl = folder.appendingPathComponent("model.stl"), ply = folder.appendingPathComponent("model.ply")
                 try? await Task.detached {
                     try Exporter.writeOBJ(m, to: obj)
                     try Exporter.writeSTL(m, to: stl)
+                    try Exporter.writePLY(m, to: ply)
                 }.value
-                exports = [obj, stl].filter { FileManager.default.fileExists(atPath: $0.path) }
+                exports = [ply, obj, stl].filter { FileManager.default.fileExists(atPath: $0.path) }
                 status = "Done"
             } catch {
                 self.error = error.localizedDescription

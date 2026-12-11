@@ -57,6 +57,32 @@ nonisolated enum Exporter {
         try s.write(to: url, atomically: true, encoding: .utf8)
     }
 
+    /// Binary PLY with per-vertex colours (Blender, MeshLab, CloudCompare), millimetres.
+    static func writePLY(_ m: ColoredMesh, to url: URL) throws {
+        let triCount = m.indices.count / 3
+        let lines = ["ply", "format binary_little_endian 1.0", "comment AI CAD STUDIO Scanner, units: mm",
+                     "element vertex \(m.positions.count)", "property float x", "property float y", "property float z",
+                     "property uchar red", "property uchar green", "property uchar blue",
+                     "element face \(triCount)", "property list uchar int vertex_indices", "end_header"]
+        let header = lines.joined(separator: "\n") + "\n"
+        var data = Data(header.utf8)
+        data.reserveCapacity(data.count + m.positions.count * 15 + triCount * 13)
+        func put<T>(_ v: T) { withUnsafeBytes(of: v) { data.append(contentsOf: $0) } }
+        for (p, c) in zip(m.positions, m.colors) {
+            put(p.x.bitPattern.littleEndian); put(p.y.bitPattern.littleEndian); put(p.z.bitPattern.littleEndian)
+            data.append(UInt8(max(0, min(255, (c.x * 255).rounded()))))
+            data.append(UInt8(max(0, min(255, (c.y * 255).rounded()))))
+            data.append(UInt8(max(0, min(255, (c.z * 255).rounded()))))
+        }
+        for t in 0..<triCount {
+            data.append(UInt8(3))
+            put(Int32(m.indices[3 * t]).littleEndian)
+            put(Int32(m.indices[3 * t + 1]).littleEndian)
+            put(Int32(m.indices[3 * t + 2]).littleEndian)
+        }
+        try data.write(to: url)
+    }
+
     /// Binary STL (no colour) for CAD and 3D printing, millimetres.
     static func writeSTL(_ m: ColoredMesh, to url: URL) throws {
         let triCount = m.indices.count / 3
