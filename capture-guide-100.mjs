@@ -24,7 +24,7 @@ export function alignedChange(a,b,w,h,{maxShift=8,thr=25,inner=.2}={}){const x0=
 
 // heading: degrees (compass, any reference) or null without a sensor; lookDown: degrees the camera points below the horizon or null.
 // sharp: lapVar of the frame; motion: meanDiff to the previous frame; change: meanDiff to the frame of the last photo; now: ms.
-export function createGuide({plan,tol=8,minChange=10,stillMax=6,gapMs=600,turntable=false,bgMax=40}={}){plan=plan||(turntable?TURN_PLAN:PLAN);
+export function createGuide({plan,tol=12,minChange=10,stillMax=6,gapMs=600,turntable=false,bgMax=40}={}){plan=plan||(turntable?TURN_PLAN:PLAN);
  let ring=0,h0=null,dir=0,lastAt=-1e9,sharpRef=0,total=0;const cov=plan.map(r=>new Array(Math.round(360/r.step)).fill(false)),cnt=plan.map(()=>0);
  const state=(extra)=>({ring,ringName:plan[ring]?.name,count:total,ringCount:cnt[Math.min(ring,plan.length-1)],ringShots:plan[Math.min(ring,plan.length-1)].shots,covered:cov[Math.min(ring,plan.length-1)],done:ring>=plan.length,minDone:ring>=1,...extra});
  const advance=()=>{const r=plan[ring],full=h0===null?cnt[ring]>=r.shots:cov[ring].every(Boolean);if(full){ring++}};
@@ -39,9 +39,25 @@ export function createGuide({plan,tol=8,minChange=10,stillMax=6,gapMs=600,turnta
    if(now-lastAt<gapMs)return state({msg:'Photo taken',arrow:null,ready:false});
    let slot=-1;
    if(heading!==null){const ref=h0??heading,off=ad(heading,ref),n=cov[ring].length;slot=wrap(Math.round(off/r.step))%n;const centre=Math.round(off/r.step)*r.step;
-    if(cov[ring][slot]||Math.abs(off-centre)>r.step/3){const side=dir>0?'right':dir<0?'left':null;return state({msg:cov[ring][slot]?(side?'Walk slowly to your '+side+' around the object':'Walk slowly around the object, keep it in the circle'):'A little further…',arrow:side,ready:false})}}
-   else if(total>0&&change<need)return state({msg:turntable?'Turn the object about 15° in place, then let go':'Step about 15° further around the object',arrow:null,ready:false});
+    if(cov[ring][slot]){const side=dir>0?'right':dir<0?'left':null;return state({msg:cov[ring][slot]?(side?'Walk slowly to your '+side+' around the object':'Walk slowly around the object, keep it in the circle'):'A little further…',arrow:side,ready:false})}}
+   if(heading!==null&&!turntable&&total>0&&change<need)return state({msg:'Step a little further around the object',arrow:null,ready:false});
+   if(heading===null&&total>0&&change<need)return state({msg:turntable?'Turn the object about 15° in place, then let go':'Step about 15° further around the object',arrow:null,ready:false});
    // take the photo
    if(heading!==null){if(h0===null)h0=heading;else if(!dir&&cnt[ring]>=1){const d=ad(heading,h0);if(Math.abs(d)>=r.step/2)dir=Math.sign(d)}cov[ring][slot]=true}
    if(heading===null)cov[ring][cnt[ring]%cov[ring].length]=true;cnt[ring]++;total++;lastAt=now;const was=ring;advance();
    return state({msg:ring>was?(ring<plan.length?r.name+' done. Now the '+plan[ring].name.toLowerCase()+': look down from about '+plan[ring].lookDown+'° (optional, helps the top)':'All rounds done. Tap “Use photos”.'):'Photo '+total,arrow:null,ready:true})}}}
+// RC26 walk-around auto shutter (like commercial scanning apps): no angles to hit. While the user walks slowly around the
+// object a photo is taken whenever the view is sharp and has changed enough since the last photo, at most one per gapMs.
+// The ring shows coverage from the compass when there is one (24 slots of 15°), otherwise from the photo count.
+export function createAutoShutter({minChange=6,gapMs=450,maxShots=150,stillMax=14,slots=24,target=72}={}){let n=0,last=-1e9,sharpRef=0,h0=null;const cov=new Array(slots).fill(0);
+ const covered=()=>cov.map(c=>c>0),full=()=>cov.every(c=>c>0);
+ return {update({sharp=0,motion=0,change=Infinity,heading=null,now=0}){sharpRef=sharpRef?Math.max(sharp,.97*sharpRef):sharp;
+   const st=(msg,ready=false)=>({ready,msg,count:n+(ready?1:0),covered:covered(),done:n>=maxShots,full:full()});
+   if(n>=maxShots)return st('Enough photos — tap “Use photos”');
+   if(motion>stillMax)return st('Slower — keep walking slowly');
+   if(sharp<.45*sharpRef)return st('Hold the phone steadier');
+   if(now-last<gapMs)return st('Walk slowly around the object');
+   if(change<minChange)return st(n?'Keep walking around the object':'Point at the object, then walk slowly around it');
+   n++;last=now;if(heading!==null){if(h0===null)h0=heading;cov[Math.floor((((heading-h0)%360+360)%360)/(360/slots))%slots]++}else cov[Math.min(slots-1,Math.floor((n-1)*slots/target))]++;
+   return st(full()?'Full circle done — go round once more a bit higher, or tap “Use photos”':'Walk slowly around the object',true)},
+  state:()=>({count:n,covered:covered(),full:full()})}}
