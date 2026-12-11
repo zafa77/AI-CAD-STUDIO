@@ -1,0 +1,225 @@
+// Guided capture with ARKit world tracking (works without LiDAR).
+// 1. The user taps the base of the object: ARKit finds the table there (raycast) = centre of the scan.
+// 2. While the user walks slowly around, a photo is taken automatically whenever the phone looks at the object
+//    from a direction at least 5° away from every earlier photo, tracking is good and the phone moves slowly.
+//    Every photo is saved with ARKit's exact camera pose, so nothing has to be guessed later.
+import SwiftUI
+import ARKit
+import SceneKit
+import CoreImage
+
+@MainActor
+final class CaptureController: NSObject, ObservableObject, ARSessionDelegate {
+    @Published var message = "Tap the base of the object, where it touches the table"
+    @Published var count = 0
+    @Published var coverage = [Bool](repeating: false, count: 36)
+    @Published var centerSet = false
+
+    let sceneView = ARSCNView(frame: .zero)
+    let maxShots = 120
+
+    private var folder: URL?
+    private var record: ScanRecord?
+    private var directions: [SIMD3<Float>] = []
+    private var lastShotTime: TimeInterval = 0
+    private var lastTransform: simd_float4x4?
+    private var lastFrameTime: TimeInterval = 0
+    private var saving = false
+    private let ciContext = CIContext()
+    private let saveQueue = DispatchQueue(label: "scan.save")
+
+    func start() {
+        let cfg = ARWorldTrackingConfiguration()
+        cfg.planeDetection = [.horizontal]
+        sceneView.session.delegate = self
+        sceneView.automaticallyUpdatesLighting = true
+        sceneView.debugOptions = [.showFeaturePoints]
+        sceneView.session.run(cfg, options: [.resetTracking, .removeExistingAnchors])
+    }
+
+    func stop() {
+        sceneView.session.pause()
+    }
+
+    func setCenter(at point: CGPoint) {
+        guard !centerSet else { return }
+        guard let q = sceneView.raycastQuery(from: point, allowing: .estimatedPlane, alignment: .horizontal),
+              let hit = sceneView.session.raycast(q).first else {
+            message = "No table found there yet: move the phone a little, then tap the base of the object again"
+            return
+        }
+        let p = hit.worldTransform.position
+        do { folder = try ScanStore.newScanFolder() } catch {
+            message = "Cannot create the scan folder: \(error.localizedDescription)"
+            return
+        }
+        record = ScanRecord(created: Date(), center: [p.x, p.y, p.z], planeY: p.y, frames: [])
+        let marker = SCNNode(geometry: SCNCylinder(radius: 0.006, height: 0.002))
+        marker.geometry?.firstMaterial?.diffuse.contents = UIColor.systemGreen
+        marker.simdPosition = p
+        sceneView.scene.rootNode.addChildNode(marker)
+        sceneView.debugOptions = []
+        centerSet = true
+        message = "Walk slowly around the object, keep it in the middle"
+    }
+
+    /// Saves scan.json and returns the folder, or nil when there are too few photos.
+    func finish() -> URL? {
+        stop()
+        guard let folder, let record, record.frames.count >= 10 else { return nil }
+        do { try ScanStore.save(record, to: folder) } catch { return nil }
+        return folder
+    }
+
+    func cancel() {
+        stop()
+        if let folder { ScanStore.delete(folder) }
+    }
+
+    private func say(_ s: String) {
+        if message != s { message = s }
+    }
+
+    nonisolated func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        // ARKit calls the delegate on the main queue (no delegateQueue set)
+        MainActor.assumeIsolated { self.handle(frame) }
+    }
+
+    private func handle(_ frame: ARFrame) {
+        let t = frame.timestamp
+        let T = frame.camera.transform
+        defer { lastTransform = T; lastFrameTime = t }
+        guard centerSet, var rec = record, let folder, !saving else { return }
+        if count >= maxShots { say("Enough photos: tap Done"); return }
+        guard case .normal = frame.camera.trackingState else {
+            say("Tracking lost: move slower and point at the object")
+            return
+        }
+        // the phone must move slowly (sharp photos, good tracking)
+        if let L = lastTransform, t > lastFrameTime {
+            let dt = Float(t - lastFrameTime)
+            let speed = simd_length(T.position - L.position) / dt
+            let za = SIMD3<Float>(T.columns.2.x, T.columns.2.y, T.columns.2.z)
+            let zb = SIMD3<Float>(L.columns.2.x, L.columns.2.y, L.columns.2.z)
+            let turn = acos(min(1, max(-1, simd_dot(za, zb)))) / dt
+            if speed > 0.45 || turn > 0.9 { say("Slower: keep walking slowly"); return }
+        }
+        guard t - lastShotTime > 0.3 else { return }
+        let c = SIMD3<Float>(rec.center[0], rec.center[1], rec.center[2])
+        let cam = T.position
+        // ARKit cameras look along -Z
+        let forward = -simd_normalize(SIMD3<Float>(T.columns.2.x, T.columns.2.y, T.columns.2.z))
+        let toObject = simd_normalize(c - cam)
+        if simd_dot(forward, toObject) < cos(Float.pi / 5) { say("Keep the object in the middle of the screen"); return }
+        let dir = simd_normalize(cam - c)
+        var nearest = Float.pi
+        for d in directions { nearest = min(nearest, acos(min(1, max(-1, simd_dot(d, dir))))) }
+        guard nearest > 5 * Float.pi / 180 else {
+            say(count == 0 ? "Walk slowly around the object" : "Keep walking around the object (a second, higher round helps the top)")
+            return
+        }
+        // take the photo
+        lastShotTime = t
+        directions.append(dir)
+        saving = true
+        let pb = frame.capturedImage
+        let name = String(format: "img_%04d.jpg", rec.frames.count)
+        rec.frames.append(FrameRecord(file: name, transform: T.array, intrinsics: frame.camera.intrinsics.array,
+                                      width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb)))
+        record = rec
+        let az = atan2(dir.z, dir.x)
+        let bin = Int((az + Float.pi) / (2 * Float.pi) * 36) % 36
+        let image = CIImage(cvPixelBuffer: pb)
+        let url = folder.appendingPathComponent("images").appendingPathComponent(name)
+        let ctx = ciContext
+        saveQueue.async {
+            let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+            try? ctx.writeJPEGRepresentation(of: image, to: url, colorSpace: cs,
+                                             options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.9])
+            Task { @MainActor in
+                self.saving = false
+                self.count += 1
+                self.coverage[bin] = true
+                let done = self.coverage.filter { $0 }.count
+                self.say(done >= 34 ? "Full circle: go round once more a little higher, or tap Done" : "Walk slowly around the object")
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        }
+    }
+}
+
+struct ARViewContainer: UIViewRepresentable {
+    let controller: CaptureController
+
+    func makeUIView(context: Context) -> ARSCNView {
+        let v = controller.sceneView
+        v.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:))))
+        return v
+    }
+
+    func updateUIView(_ uiView: ARSCNView, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator(controller) }
+
+    final class Coordinator: NSObject {
+        let controller: CaptureController
+        init(_ c: CaptureController) { controller = c }
+        @MainActor @objc func tap(_ g: UITapGestureRecognizer) {
+            controller.setCenter(at: g.location(in: g.view))
+        }
+    }
+}
+
+struct CoverageRing: View {
+    let coverage: [Bool]
+    var body: some View {
+        Canvas { ctx, size in
+            let r = min(size.width, size.height) / 2 - 6
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            let n = coverage.count
+            for i in 0..<n {
+                let a0 = Angle.degrees(Double(i) * 360 / Double(n) - 90)
+                let a1 = Angle.degrees(Double(i + 1) * 360 / Double(n) - 92)
+                var p = Path()
+                p.addArc(center: c, radius: r, startAngle: a0, endAngle: a1, clockwise: false)
+                ctx.stroke(p, with: .color(coverage[i] ? Color(red: 0.72, green: 0.95, blue: 0.36) : .white.opacity(0.25)), lineWidth: 8)
+            }
+        }
+    }
+}
+
+struct CaptureView: View {
+    @StateObject private var ctl = CaptureController()
+    var onDone: (URL?) -> Void
+
+    var body: some View {
+        ZStack {
+            ARViewContainer(controller: ctl).ignoresSafeArea()
+            VStack(spacing: 10) {
+                Spacer()
+                if ctl.centerSet {
+                    CoverageRing(coverage: ctl.coverage).frame(width: 90, height: 90)
+                }
+                Text(ctl.message)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .padding(10)
+                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                Text("\(ctl.count) photos · aim for 40–100")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.8))
+                HStack(spacing: 16) {
+                    Button("Cancel", role: .cancel) { ctl.cancel(); onDone(nil) }
+                        .buttonStyle(.bordered)
+                    Button("Done") { onDone(ctl.finish()) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(ctl.count < 10)
+                }
+                .padding(.bottom, 24)
+            }
+            .padding()
+        }
+        .onAppear { ctl.start() }
+        .onDisappear { ctl.stop() }
+    }
+}
