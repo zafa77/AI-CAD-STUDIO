@@ -211,19 +211,28 @@ final class ProcessModel: ObservableObject {
     @Published var method = ""
     @Published var mesh: ColoredMesh?
     @Published var scene: SCNScene?
+    @Published var pointOfView: SCNNode?
     @Published var appleModel: URL?
     @Published var exports: [URL] = []
     @Published var error: String?
     @Published var busy = false
+    @Published var spinning = true
+    @Published var arURL: URL?
+    @Published var preparingAR = false
+    @Published var arFailed = false
+    private var spinNode: SCNNode?
+    private var modelNode: SCNNode?
+    private var folder: URL?
     private var started = false
 
     func run(folder: URL, preferApple: Bool) {
         guard !started else { return }
         started = true
+        self.folder = folder
         busy = true
         Task {
             defer { busy = false }
-            // an earlier result is reused
+            // an earlier Apple result is reused
             let appleOut = folder.appendingPathComponent("model_apple.usdz")
             if preferApple, FileManager.default.fileExists(atPath: appleOut.path) {
                 showApple(appleOut)
@@ -241,10 +250,10 @@ final class ProcessModel: ObservableObject {
                     showApple(url)
                     return
                 } catch {
-                    status = "Apple reconstruction failed (\(error.localizedDescription)). Using the on-phone carving method…"
+                    status = "Apple reconstruction failed (\(error.localizedDescription)). Using the on-phone method…"
                 }
             }
-            method = "Outline carving + photo colours (on this iPhone)"
+            method = "Outline + colour carving, photo texture (on this iPhone)"
             do {
                 let m = try await Task.detached(priority: .userInitiated) {
                     try Carver.run(folder: folder) { s, f in
@@ -255,14 +264,22 @@ final class ProcessModel: ObservableObject {
                     }
                 }.value
                 mesh = m
-                scene = makeScene(m)
-                let obj = folder.appendingPathComponent("model.obj"), stl = folder.appendingPathComponent("model.stl"), ply = folder.appendingPathComponent("model.ply")
-                try? await Task.detached {
-                    try Exporter.writeOBJ(m, to: obj)
-                    try Exporter.writeSTL(m, to: stl)
+                let built = makeScene(m)
+                scene = built.scene
+                pointOfView = built.camera
+                spinNode = built.spin
+                modelNode = built.model
+                status = "Saving the files…"
+                let ply = folder.appendingPathComponent("model.ply"), stl = folder.appendingPathComponent("model.stl")
+                let obj = try? await Task.detached { () throws -> URL in
                     try Exporter.writePLY(m, to: ply)
+                    try Exporter.writeSTL(m, to: stl)
+                    return try Exporter.writeTexturedOBJ(m, folder: folder)
                 }.value
-                exports = [ply, obj, stl].filter { FileManager.default.fileExists(atPath: $0.path) }
+                var list = [ply]
+                if let obj { list.append(obj) }
+                list.append(stl)
+                exports = list.filter { FileManager.default.fileExists(atPath: $0.path) }
                 status = "Done"
             } catch {
                 self.error = error.localizedDescription
@@ -270,27 +287,58 @@ final class ProcessModel: ObservableObject {
         }
     }
 
+    func toggleSpin() {
+        guard let node = spinNode else { return }
+        if spinning {
+            node.removeAction(forKey: "spin")
+        } else {
+            node.runAction(.repeatForever(.rotateBy(x: 0, y: .pi * 2, z: 0, duration: 16)), forKey: "spin")
+        }
+        spinning.toggle()
+    }
+
+    /// Opens the model in AR Quick Look (writes the USDZ the first time).
+    func openAR() {
+        if let a = appleModel { arURL = a; return }
+        guard let node = modelNode, let folder else { return }
+        let url = folder.appendingPathComponent("model_ar.usdz")
+        if FileManager.default.fileExists(atPath: url.path) { arURL = url; return }
+        preparingAR = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 100_000_000)      // let the button show "Preparing…"
+            let ok = exportUSDZ(node, to: url)
+            preparingAR = false
+            if ok { arURL = url } else { arFailed = true }
+        }
+    }
+
     private func showApple(_ url: URL) {
         appleModel = url
         scene = try? SCNScene(url: url)
-        scene?.background.contents = UIColor(red: 0.07, green: 0.1, blue: 0.11, alpha: 1)
+        scene?.background.contents = backgroundGradient()
         exports = [url]
         method = "Apple Object Capture (on this iPhone)"
         status = "Done"
     }
 }
 
+/// Button text for an exported file.
+func exportName(_ url: URL) -> String {
+    if url.lastPathComponent.hasPrefix("model_obj") { return "OBJ" }
+    return url.pathExtension.uppercased()
+}
+
 struct ResultView: View {
     let folder: URL
     let preferApple: Bool
     @StateObject private var model = ProcessModel()
-    @State private var quickLook: URL?
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Theme.bg.ignoresSafeArea()
             if let scene = model.scene {
-                SceneView(scene: scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
+                SceneView(scene: scene, pointOfView: model.pointOfView,
+                          options: [.allowsCameraControl, .autoenablesDefaultLighting])
                     .ignoresSafeArea()
                 resultPanel
             } else if let err = model.error {
@@ -309,7 +357,10 @@ struct ResultView: View {
             }
         }
         .onAppear { model.run(folder: folder, preferApple: preferApple) }
-        .quickLookPreview($quickLook)
+        .quickLookPreview($model.arURL)
+        .alert("AR is not available for this model", isPresented: $model.arFailed) {
+            Button("OK", role: .cancel) {}
+        }
     }
 
     private var resultPanel: some View {
@@ -323,24 +374,36 @@ struct ResultView: View {
                 }
             }
             HStack(spacing: 10) {
-                ForEach(model.exports, id: \.self) { url in
-                    ShareLink(item: url) {
-                        Label(url.pathExtension.uppercased(), systemImage: "square.and.arrow.up")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(Color.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Color.white.opacity(0.12), in: Capsule())
-                    }
+                Button { model.openAR() } label: {
+                    Label(model.preparingAR ? "Preparing…" : "View in AR", systemImage: "arkit")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(Color.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Theme.lime, in: Capsule())
                 }
-                if let usdz = model.appleModel {
-                    Button { quickLook = usdz } label: {
-                        Label("AR", systemImage: "arkit")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(Color.black)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Theme.lime, in: Capsule())
+                .disabled(model.preparingAR)
+                Button { model.toggleSpin() } label: {
+                    Image(systemName: model.spinning ? "pause.fill" : "arrow.triangle.2.circlepath")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(Color.white)
+                        .frame(width: 50, height: 44)
+                        .background(Color.white.opacity(0.12), in: Capsule())
+                }
+            }
+            if model.exports.isEmpty {
+                Text(model.status).font(.caption).foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 10) {
+                    ForEach(model.exports, id: \.self) { url in
+                        ShareLink(item: url) {
+                            Label(exportName(url), systemImage: "square.and.arrow.up")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(Color.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 11)
+                                .background(Color.white.opacity(0.12), in: Capsule())
+                        }
                     }
                 }
             }

@@ -1,14 +1,14 @@
 // On-phone reconstruction that works on every iPhone (no LiDAR, no server):
-// 1. Vision cuts the object out of every photo (foreground mask).
-// 2. ARKit's exact camera poses project a voxel block around the tapped base point into every photo;
-//    a voxel that falls outside the object's outline in several photos is carved away (visual hull).
-// 3. Photo-consistency carving: a surface voxel that the photos which really see it show in clearly
-//    different colours is empty space (for example the gap between two stems, where one photo sees the
-//    wall and another the cloth) and is carved too, layer by layer (at most about 3 cm deep).
-// 4. The surface of what is left is extracted (surface nets), smoothed (Taubin, keeps the volume), and every
-//    vertex takes a robust colour (median of the best photos that really see it, highlights dropped).
-// Limits (honest): hollows that no photo looks into (inside of a vase) stay filled; very thin parts can
-// still disappear; shiny or transparent objects cut out and colour badly.
+// 1. Vision cuts the object out of every photo (foreground mask, 960 px, grown by 1 px so thin stems survive).
+// 2. A coarse 5 mm pass finds the object; a fine pass (about 1.2 mm voxels) over just the object carves
+//    away every voxel that falls outside the outline in several photos (visual hull, ARKit camera poses).
+// 3. Photo-consistency carving: a surface voxel that some outline already doubts and that the photos which
+//    really see it show in clearly different colours is empty space (the gap between two stems) and is carved.
+// 4. The surface is extracted (surface nets), smoothed (Taubin, keeps the volume) and coloured twice:
+//    robust vertex colours (PLY, STL viewers) and a photo texture atlas painted from the full-resolution photos
+//    (each triangle from the photo that sees it best, neighbours agreeing, exposure matched between photos).
+// Limits (honest): hollows that no photo looks into (inside of a vase) stay filled; parts thinner than about
+// 2 mm can still break; shiny or transparent objects cut out and colour badly.
 import Foundation
 import Vision
 import CoreImage
@@ -16,11 +16,18 @@ import CoreGraphics
 import ImageIO
 import simd
 
+nonisolated struct TextureMap: Sendable {
+    let size: Int                 // the atlas is size x size pixels, RGBX
+    let rgba: [UInt8]
+    let uvs: [SIMD2<Float>]       // one per triangle corner (same order as indices), origin top-left
+}
+
 nonisolated struct ColoredMesh: Sendable {
     var positions: [SIMD3<Float>]   // millimetres; origin = base point, y up
     var normals: [SIMD3<Float>]
     var colors: [SIMD3<Float>]      // 0…1
     var indices: [UInt32]
+    var texture: TextureMap? = nil
 
     var size: SIMD3<Float> {
         guard let f = positions.first else { return .zero }
@@ -36,199 +43,308 @@ nonisolated enum CarveError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .tooFewViews(let n): return "Only \(n) photos had a clear cut-out of the object. Scan again with the object standing out from the background."
-        case .empty: return "Nothing was left after carving. Make sure you tapped the base of the object and kept it in the middle while walking around."
+        case .empty: return "Nothing was left after carving. Make sure you tapped the table next to the object and kept it in the middle while walking around."
         }
     }
 }
 
 nonisolated enum Carver {
-    struct CamView {
-        let P: simd_float4x4      // world -> camera
-        let fx: Float, fy: Float, cx: Float, cy: Float
-        let w: Int, h: Int
+    nonisolated struct CamView {
+        let P: simd_float4x4                      // world -> camera
+        let fx: Float, fy: Float, cx: Float, cy: Float   // full-resolution pixels
+        let fullW: Int, fullH: Int
+        let mw: Int, mh: Int, ms: Float           // mask size; mask pixel = full pixel * ms
         let mask: [UInt8]
-        let rgb: [UInt8]          // RGBX, w*h*4
-        let C: SIMD3<Float>       // camera centre
+        let rw: Int, rh: Int, rs: Float           // small colour image; pixel = full pixel * rs
+        let rgb: [UInt8]                          // RGBX
+        let C: SIMD3<Float>                       // camera centre
+        let file: URL
     }
 
-    struct DepthMap {
-        let w: Int, h: Int, s: Float
+    nonisolated struct DepthMap {
+        let w: Int, h: Int, s: Float              // pixel = full pixel * s
         var d: [Float]
     }
 
-    static func run(folder: URL, resolution N: Int = 176,
+    nonisolated struct Grid {
+        let nx: Int, ny: Int, nz: Int
+        let lo: SIMD3<Float>
+        let step: Float
+        var count: Int { nx * ny * nz }
+        @inline(__always) func id(_ i: Int, _ j: Int, _ k: Int) -> Int { (k * ny + j) * nx + i }
+        @inline(__always) func pos(_ i: Int, _ j: Int, _ k: Int) -> SIMD3<Float> {
+            lo + SIMD3<Float>(Float(i), Float(j), Float(k)) * step
+        }
+    }
+
+    static func run(folder: URL, voxel: Float = 0.0012,
                     progress: @escaping @Sendable (String, Double) -> Void) throws -> ColoredMesh {
         let rec = try ScanStore.load(folder)
-        let W = 640
+        let MW = 960, RW = 480
+        let all = rec.frames
+        let frames = all.count > 120 ? (0..<120).map { all[$0 * all.count / 120] } : all
         var views: [CamView] = []
-        let n = rec.frames.count
-        for (i, fr) in rec.frames.enumerated() {
-            progress("Cutting out the object: photo \(i + 1) / \(n)", 0.35 * Double(i) / Double(max(1, n)))
+        for (i, fr) in frames.enumerated() {
+            progress("Cutting out the object: photo \(i + 1) / \(frames.count)", 0.25 * Double(i) / Double(max(1, frames.count)))
             let url = folder.appendingPathComponent("images").appendingPathComponent(fr.file)
             guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { continue }
-            let s = Float(W) / Float(fr.width)
-            let w = W, h = max(1, Int((Float(fr.height) * s).rounded()))
-            guard let mask = try? foregroundMask(cg, w: w, h: h) else { continue }
-            saveMaskPNG(mask, w: w, h: h, to: folder.appendingPathComponent("images").appendingPathComponent("mask_" + fr.file.replacingOccurrences(of: ".jpg", with: ".png")))
+            let ms = Float(MW) / Float(fr.width)
+            let mw = MW, mh = max(1, Int((Float(fr.height) * ms).rounded()))
+            guard var mask = try? foregroundMask(cg, w: mw, h: mh) else { continue }
             // a photo where the cut-out failed (nothing, or almost everything) would carve wrongly: skip it
-            let frac = Float(mask.reduce(0) { $0 + Int($1) }) / Float(w * h)
+            let frac = Float(mask.reduce(0) { $0 + Int($1) }) / Float(mw * mh)
             if frac < 0.003 || frac > 0.8 { continue }
+            mask = dilate(mask, mw, mh)
+            saveMaskPNG(mask, w: mw, h: mh, to: folder.appendingPathComponent("images").appendingPathComponent("mask_" + fr.file.replacingOccurrences(of: ".jpg", with: ".png")))
+            let rs = Float(RW) / Float(fr.width)
+            let rw = RW, rh = max(1, Int((Float(fr.height) * rs).rounded()))
             let K = simd_float3x3(array: fr.intrinsics)
             let T = simd_float4x4(array: fr.transform)
             views.append(CamView(P: T.inverse,
-                                 fx: K.columns.0.x * s, fy: K.columns.1.y * s,
-                                 cx: K.columns.2.x * s, cy: K.columns.2.y * s,
-                                 w: w, h: h, mask: mask, rgb: rasterRGB(cg, w: w, h: h), C: T.position))
+                                 fx: K.columns.0.x, fy: K.columns.1.y, cx: K.columns.2.x, cy: K.columns.2.y,
+                                 fullW: fr.width, fullH: fr.height,
+                                 mw: mw, mh: mh, ms: ms, mask: mask,
+                                 rw: rw, rh: rh, rs: rs, rgb: rasterRGB(cg, w: rw, h: rh),
+                                 C: T.position, file: url))
         }
         guard views.count >= 8 else { throw CarveError.tooFewViews(views.count) }
 
-        // voxel block: 40 cm wide, 45 cm tall, standing on the table around the tapped point
+        // coarse pass (5 mm) over a 40 x 45 cm block standing on the table: where is the object?
         let base = SIMD3<Float>(rec.center[0], rec.planeY, rec.center[2])
-        let half: Float = 0.20, height: Float = 0.45
-        let step = 2 * half / Float(N - 1)
-        let NY = Int(height / step) + 1
-        let lo = SIMD3<Float>(base.x - half, base.y, base.z - half)
-        let count = N * NY * N
-        var seen = [UInt16](repeating: 0, count: count)
-        var outside = [UInt16](repeating: 0, count: count)
-        for (vi, v) in views.enumerated() {
-            progress("Carving the outline: \(vi + 1) / \(views.count)", 0.35 + 0.25 * Double(vi) / Double(views.count))
-            let dx = v.P.columns.0 * step          // camera-space change for one voxel along x
-            for k in 0..<N {
-                for j in 0..<NY {
-                    var q = v.P * SIMD4<Float>(lo.x, lo.y + Float(j) * step, lo.z + Float(k) * step, 1)
-                    let row = (k * NY + j) * N
-                    for i in 0..<N {
-                        defer { q += dx }
-                        if q.z > -0.03 { continue }                 // behind or too close to the camera
-                        let iz = -1 / q.z
-                        let u = v.fx * q.x * iz + v.cx
-                        let r = v.cy - v.fy * q.y * iz
-                        if u < 0 || r < 0 { continue }
-                        let ui = Int(u), ri = Int(r)
-                        if ui >= v.w || ri >= v.h { continue }
-                        seen[row + i] &+= 1
-                        if v.mask[ri * v.w + ui] == 0 { outside[row + i] &+= 1 }
-                    }
-                }
-            }
-        }
-        // keep a voxel seen by >= 4 photos and outside the outline in at most 1 of 12 of them
-        let floorCut = Int((0.004 / step).rounded(.up))     // drop the table / paper layer
-        var occ = [Float](repeating: 0, count: count)
-        for k in 0..<N { for j in floorCut..<NY { for i in 0..<N {
-            let idx = (k * NY + j) * N + i
-            let s = Int(seen[idx])
-            if s >= 4 && Int(outside[idx]) <= max(1, s / 12) { occ[idx] = 1 }
+        let coarse = Grid(nx: 81, ny: 91, nz: 81, lo: SIMD3<Float>(base.x - 0.2, base.y, base.z - 0.2), step: 0.005)
+        var cSeen = [UInt16](repeating: 0, count: coarse.count)
+        var cOut = [UInt16](repeating: 0, count: coarse.count)
+        hull(coarse, views, seen: &cSeen, outside: &cOut, progress: progress, label: "Finding the object", p0: 0.25, p1: 0.3)
+        var cOcc = solid(coarse, cSeen, cOut)
+        keepComponents(&cOcc, coarse)
+        var i0 = Int.max, j0 = Int.max, k0 = Int.max, i1 = -1, j1 = -1, k1 = -1
+        for k in 0..<coarse.nz { for j in 0..<coarse.ny { for i in 0..<coarse.nx where cOcc[coarse.id(i, j, k)] != 0 {
+            i0 = min(i0, i); j0 = min(j0, j); k0 = min(k0, k)
+            i1 = max(i1, i); j1 = max(j1, j); k1 = max(k1, k)
         } } }
-        seen = []; outside = []
-        keepLargestComponent(&occ, N, NY)
+        guard i1 >= 0 else { throw CarveError.empty }
+        cSeen = []; cOut = []; cOcc = []
 
-        photoConsistency(&occ, views: views, N: N, NY: NY, lo: lo, step: step, progress: progress)
-        keepLargestComponent(&occ, N, NY)
+        // fine pass over the object only (about 1.2 mm voxels, at most 14 million of them)
+        let margin: Float = 0.012
+        let bLo = coarse.pos(i0, j0, k0) - SIMD3<Float>(repeating: margin)
+        let bHi = coarse.pos(i1, j1, k1) + SIMD3<Float>(repeating: margin)
+        let lo = SIMD3<Float>(bLo.x, base.y, bLo.z)
+        let ext = bHi - lo
+        var step = voxel
+        let est = (ext.x / step + 1) * (ext.y / step + 1) * (ext.z / step + 1)
+        let budget: Float = 14_000_000
+        if est > budget { step *= cbrt(est / budget) }
+        let g = Grid(nx: Int(ext.x / step) + 2, ny: Int(ext.y / step) + 2, nz: Int(ext.z / step) + 2, lo: lo, step: step)
+        var seen = [UInt16](repeating: 0, count: g.count)
+        var outside = [UInt16](repeating: 0, count: g.count)
+        hull(g, views, seen: &seen, outside: &outside, progress: progress, label: "Carving the shape", p0: 0.3, p1: 0.5)
+        var occ = solid(g, seen, outside)
+        seen = []
+        keepComponents(&occ, g)
+        photoConsistency(&occ, outside: outside, g: g, views: views, progress: progress)
+        outside = []
+        keepComponents(&occ, g)
 
-        progress("Building the surface…", 0.8)
-        let f = smooth(occ, N, NY)
+        progress("Building the surface…", 0.66)
+        let f = smooth(occ, g)
         occ = []
-        let nets = surfaceNets(f, N, NY)
+        let nets = surfaceNets(f, g)
         var pos = nets.0
         let idx = nets.1
         guard !pos.isEmpty, !idx.isEmpty else { throw CarveError.empty }
 
         // grid -> world, reference normals from the field gradient (they point outwards)
         func F(_ i: Int, _ j: Int, _ k: Int) -> Float {
-            f[(min(max(k, 0), N - 1) * NY + min(max(j, 0), NY - 1)) * N + min(max(i, 0), N - 1)]
+            f[g.id(min(max(i, 0), g.nx - 1), min(max(j, 0), g.ny - 1), min(max(k, 0), g.nz - 1))]
         }
         var gradN = [SIMD3<Float>](repeating: SIMD3<Float>(0, 1, 0), count: pos.count)
-        for (vi, g) in pos.enumerated() {
-            let i = Int(g.x.rounded()), j = Int(g.y.rounded()), k = Int(g.z.rounded())
+        for (vi, gp) in pos.enumerated() {
+            let i = Int(gp.x.rounded()), j = Int(gp.y.rounded()), k = Int(gp.z.rounded())
             let grad = SIMD3<Float>(F(i + 1, j, k) - F(i - 1, j, k), F(i, j + 1, k) - F(i, j - 1, k), F(i, j, k + 1) - F(i, j, k - 1))
             let l = simd_length(grad)
             if l > 1e-6 { gradN[vi] = -grad / l }
-            pos[vi] = lo + g * step
+            pos[vi] = lo + gp * step
         }
 
-        // smooth the voxel steps away without shrinking the object
-        progress("Smoothing the surface…", 0.84)
+        progress("Smoothing the surface…", 0.7)
         let nb = neighbours(pos.count, idx)
-        taubin(&pos, nb, iterations: 6)
+        taubin(&pos, nb, iterations: 5)
         let normals = vertexNormals(pos, idx, reference: gradN)
 
-        let colors = colour(pos: pos, normals: normals, views: views, nb: nb, step: step, progress: progress)
+        let coloured = colour(pos: pos, normals: normals, views: views, nb: nb, step: step, progress: progress)
+        let tex = texture(pos: pos, normals: normals, colors: coloured.colors, idx: idx, views: views,
+                          maps: coloured.maps, step: step, progress: progress)
         let mm = pos.map { ($0 - base) * 1000 }
-        return ColoredMesh(positions: mm, normals: normals, colors: colors, indices: idx)
+        return ColoredMesh(positions: mm, normals: normals, colors: coloured.colors, indices: idx, texture: tex)
+    }
+
+    // MARK: carving
+
+    /// Counts, for every voxel, how many photos see it and in how many it falls outside the cut-out.
+    static func hull(_ g: Grid, _ views: [CamView], seen: inout [UInt16], outside: inout [UInt16],
+                     progress: @escaping @Sendable (String, Double) -> Void, label: String, p0: Double, p1: Double) {
+        for (vi, v) in views.enumerated() {
+            progress("\(label): \(vi + 1) / \(views.count)", p0 + (p1 - p0) * Double(vi) / Double(views.count))
+            let fx = v.fx * v.ms, fy = v.fy * v.ms, cx = v.cx * v.ms, cy = v.cy * v.ms
+            let dx = v.P.columns.0 * g.step          // camera-space change for one voxel along x
+            for k in 0..<g.nz {
+                for j in 0..<g.ny {
+                    var q = v.P * SIMD4<Float>(g.pos(0, j, k), 1)
+                    let row = g.id(0, j, k)
+                    for i in 0..<g.nx {
+                        defer { q += dx }
+                        if q.z > -0.03 { continue }                 // behind or too close to the camera
+                        let iz = -1 / q.z
+                        let u = fx * q.x * iz + cx
+                        let r = cy - fy * q.y * iz
+                        if u < 0 || r < 0 { continue }
+                        let ui = Int(u), ri = Int(r)
+                        if ui >= v.mw || ri >= v.mh { continue }
+                        seen[row + i] &+= 1
+                        if v.mask[ri * v.mw + ui] == 0 { outside[row + i] &+= 1 }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Keep a voxel seen by >= 4 photos and outside the cut-out in at most 1 of 12 of them; drop the table layer.
+    static func solid(_ g: Grid, _ seen: [UInt16], _ outside: [UInt16]) -> [UInt8] {
+        let floorCut = min(g.ny, Int((0.004 / g.step).rounded(.up)))
+        var occ = [UInt8](repeating: 0, count: g.count)
+        for k in 0..<g.nz { for j in floorCut..<g.ny { for i in 0..<g.nx {
+            let id = g.id(i, j, k)
+            let s = Int(seen[id])
+            if s >= 4 && Int(outside[id]) <= max(1, s / 12) { occ[id] = 1 }
+        } } }
+        return occ
+    }
+
+    /// Drops floating debris but keeps every real part (a flower whose stem broke is kept too).
+    static func keepComponents(_ occ: inout [UInt8], _ g: Grid) {
+        var label = [Int32](repeating: -1, count: occ.count)
+        var sizes: [Int] = []
+        var queue: [Int] = []
+        let sy = g.nx, sz = g.nx * g.ny
+        for start in 0..<occ.count where occ[start] != 0 && label[start] < 0 {
+            let cur = Int32(sizes.count)
+            queue.removeAll(keepingCapacity: true)
+            queue.append(start)
+            label[start] = cur
+            var head = 0
+            while head < queue.count {
+                let id = queue[head]; head += 1
+                let i = id % g.nx, j = (id / g.nx) % g.ny, k = id / sz
+                for d in 0..<6 {
+                    var m = -1
+                    switch d {
+                    case 0: if i > 0 { m = id - 1 }
+                    case 1: if i < g.nx - 1 { m = id + 1 }
+                    case 2: if j > 0 { m = id - sy }
+                    case 3: if j < g.ny - 1 { m = id + sy }
+                    case 4: if k > 0 { m = id - sz }
+                    default: if k < g.nz - 1 { m = id + sz }
+                    }
+                    if m >= 0 && occ[m] != 0 && label[m] < 0 {
+                        label[m] = cur
+                        queue.append(m)
+                    }
+                }
+            }
+            sizes.append(queue.count)
+        }
+        let largest = sizes.max() ?? 0
+        let keepMin = max(30, largest / 50)
+        for id in 0..<occ.count where occ[id] != 0 {
+            if sizes[Int(label[id])] < keepMin { occ[id] = 0 }
+        }
+    }
+
+    static func dilate(_ m: [UInt8], _ w: Int, _ h: Int) -> [UInt8] {
+        var out = m
+        for y in 0..<h {
+            for x in 0..<w where m[y * w + x] == 0 {
+                let o = y * w + x
+                if (x > 0 && m[o - 1] != 0) || (x < w - 1 && m[o + 1] != 0) ||
+                   (y > 0 && m[o - w] != 0) || (y < h - 1 && m[o + w] != 0) { out[o] = 1 }
+            }
+        }
+        return out
     }
 
     // MARK: photo consistency
 
-    /// Peels off surface voxels whose colour disagrees between the photos that really see them.
-    static func photoConsistency(_ occ: inout [Float], views all: [CamView], N: Int, NY: Int,
-                                 lo: SIMD3<Float>, step: Float,
+    /// Peels off surface voxels that an outline already doubts and whose colour disagrees between the photos
+    /// that really see them. Voxels inside every outline (thin stems) are never touched.
+    static func photoConsistency(_ occ: inout [UInt8], outside: [UInt16], g: Grid, views all: [CamView],
                                  progress: @escaping @Sendable (String, Double) -> Void) {
-        // at most 48 photos, spread over the whole scan
         var views: [CamView] = []
         let keep = min(48, all.count)
         for t in 0..<keep { views.append(all[t * all.count / keep]) }
         let backup = occ
         var total0 = 0
-        for v in occ where v > 0.5 { total0 += 1 }
+        for v in occ where v != 0 { total0 += 1 }
         var removed = 0
-        let rounds = 12
-        var surf: [Int] = []
+        let rounds = 14
         var pts: [SIMD3<Float>] = []
+        var cand: [(Int, Int)] = []                   // (voxel id, index into pts)
         var nrm: [SIMD3<Float>] = []
         var cols: [SIMD3<Float>] = []
+        let sy = g.nx, sz = g.nx * g.ny
         for round in 0..<rounds {
-            progress("Refining with the photo colours: \(round + 1) / \(rounds)", 0.6 + 0.2 * Double(round) / Double(rounds))
-            surf.removeAll(keepingCapacity: true)
+            progress("Opening the gaps with the photo colours: \(round + 1) / \(rounds)", 0.5 + 0.15 * Double(round) / Double(rounds))
             pts.removeAll(keepingCapacity: true)
+            cand.removeAll(keepingCapacity: true)
             nrm.removeAll(keepingCapacity: true)
-            for k in 0..<N { for j in 0..<NY { for i in 0..<N {
-                let id = (k * NY + j) * N + i
-                if occ[id] < 0.5 { continue }
+            for k in 0..<g.nz { for j in 0..<g.ny { for i in 0..<g.nx {
+                let id = g.id(i, j, k)
+                if occ[id] == 0 { continue }
                 var nv = SIMD3<Float>(0, 0, 0)
                 var open = false
-                if i == 0 || occ[id - 1] < 0.5 { nv.x -= 1; open = true }
-                if i == N - 1 || occ[id + 1] < 0.5 { nv.x += 1; open = true }
-                if j > 0 && occ[id - N] < 0.5 { nv.y -= 1; open = true }      // the table below is not "open"
-                if j == NY - 1 || occ[id + N] < 0.5 { nv.y += 1; open = true }
-                if k == 0 || occ[id - N * NY] < 0.5 { nv.z -= 1; open = true }
-                if k == N - 1 || occ[id + N * NY] < 0.5 { nv.z += 1; open = true }
+                if i == 0 || occ[id - 1] == 0 { nv.x -= 1; open = true }
+                if i == g.nx - 1 || occ[id + 1] == 0 { nv.x += 1; open = true }
+                if j > 0 && occ[id - sy] == 0 { nv.y -= 1; open = true }        // the table below is not "open"
+                if j == g.ny - 1 || occ[id + sy] == 0 { nv.y += 1; open = true }
+                if k == 0 || occ[id - sz] == 0 { nv.z -= 1; open = true }
+                if k == g.nz - 1 || occ[id + sz] == 0 { nv.z += 1; open = true }
                 if !open { continue }
-                surf.append(id)
-                pts.append(lo + SIMD3<Float>(Float(i), Float(j), Float(k)) * step)
-                let l = simd_length(nv)
-                nrm.append(l > 0 ? nv / l : SIMD3<Float>(0, 0, 0))
+                if outside[id] > 0 {
+                    cand.append((id, pts.count))
+                    let l = simd_length(nv)
+                    nrm.append(l > 0 ? nv / l : SIMD3<Float>(0, 0, 0))
+                }
+                pts.append(g.pos(i, j, k))
             } } }
-            if surf.isEmpty { break }
-            let maps = views.map { depthMap(pts, $0, scale: 0.5, radius: step * 0.8) }
+            if cand.isEmpty { break }
+            let maps = views.map { depthMap(pts, $0, scale: $0.rs, radius: g.step * 0.8) }
             var carve: [Int] = []
-            for (si, id) in surf.enumerated() {
-                let p = pts[si], nv = nrm[si]
+            for (ci, c) in cand.enumerated() {
+                let p = pts[c.1], nv = nrm[ci]
                 cols.removeAll(keepingCapacity: true)
                 for (vi, v) in views.enumerated() {
                     let toC = v.C - p
                     let dist = simd_length(toC)
                     if nv != SIMD3<Float>(0, 0, 0) && simd_dot(nv, toC / dist) < 0.2 { continue }
-                    guard let pr = project(v, p, 0.5) else { continue }
+                    guard let pr = project(v, p) else { continue }
                     let m = maps[vi]
-                    let ui = Int(pr.x), ri = Int(pr.y)
+                    let ui = Int(pr.x * m.s), ri = Int(pr.y * m.s)
                     if ui < 0 || ri < 0 || ui >= m.w || ri >= m.h { continue }
-                    if pr.z > m.d[ri * m.w + ui] + 1.5 * step { continue }          // something is in front of it
-                    cols.append(sample(v, pr.x * 2, pr.y * 2))
+                    if pr.z > m.d[ri * m.w + ui] + 1.5 * g.step { continue }       // something is in front of it
+                    cols.append(sampleSmall(v, pr.x * v.rs, pr.y * v.rs))
                 }
                 if cols.count < 4 { continue }
                 let med = median(cols)
                 let thr = 0.12 + 0.2 * max(med.x, max(med.y, med.z))
                 var bad = 0
-                for c in cols {
-                    let d = simd_abs(c - med)
+                for col in cols {
+                    let d = simd_abs(col - med)
                     if max(d.x, max(d.y, d.z)) > thr { bad += 1 }
                 }
-                if Float(bad) >= 0.45 * Float(cols.count) { carve.append(id) }
+                if Float(bad) >= 0.45 * Float(cols.count) { carve.append(c.0) }
             }
-            if carve.count < max(20, surf.count / 400) { break }
+            if carve.count < max(10, cand.count / 500) { break }
             for id in carve { occ[id] = 0 }
             removed += carve.count
             if Float(removed) > 0.35 * Float(total0) {      // something went wrong (poses, light): keep the outline result
@@ -240,16 +356,22 @@ nonisolated enum Carver {
 
     // MARK: colours
 
+    nonisolated struct ColourResult {
+        let colors: [SIMD3<Float>]
+        let maps: [DepthMap]
+    }
+
+    /// Robust vertex colours: median of the best photos that really see the vertex, highlights dropped.
     static func colour(pos: [SIMD3<Float>], normals: [SIMD3<Float>], views: [CamView], nb: [[Int32]], step: Float,
-                       progress: @escaping @Sendable (String, Double) -> Void) -> [SIMD3<Float>] {
+                       progress: @escaping @Sendable (String, Double) -> Void) -> ColourResult {
         var colors = [SIMD3<Float>](repeating: SIMD3<Float>(0.6, 0.6, 0.6), count: pos.count)
         var done = [Bool](repeating: false, count: pos.count)
-        progress("Colouring: preparing…", 0.86)
-        let maps = views.map { depthMap(pos, $0, scale: 0.5, radius: step * 0.9) }
+        progress("Colouring: preparing…", 0.72)
+        let maps = views.map { depthMap(pos, $0, scale: $0.rs, radius: step * 0.9) }
         var cands: [(Float, SIMD3<Float>)] = []
         var cs: [SIMD3<Float>] = []
         for vi in 0..<pos.count {
-            if vi % 5000 == 0 { progress("Colouring: \(vi * 100 / max(1, pos.count)) %", 0.86 + 0.14 * Double(vi) / Double(max(1, pos.count))) }
+            if vi % 5000 == 0 { progress("Colouring: \(vi * 100 / max(1, pos.count)) %", 0.72 + 0.06 * Double(vi) / Double(max(1, pos.count))) }
             let p = pos[vi], nv = normals[vi]
             cands.removeAll(keepingCapacity: true)
             for (k, v) in views.enumerated() {
@@ -257,15 +379,13 @@ nonisolated enum Carver {
                 let d = simd_length(toC)
                 let c = simd_dot(nv, toC / d)
                 if c < 0.25 { continue }
-                guard let pr = project(v, p, 0.5) else { continue }
+                guard let pr = project(v, p) else { continue }
                 let m = maps[k]
-                let ui = Int(pr.x), ri = Int(pr.y)
+                let ui = Int(pr.x * m.s), ri = Int(pr.y * m.s)
                 if ui < 0 || ri < 0 || ui >= m.w || ri >= m.h { continue }
                 if pr.z > m.d[ri * m.w + ui] + 1.5 * step { continue }
-                // stay off the edge of the photo
-                let fu = pr.x * 2, fr = pr.y * 2
-                if fu < 2 || fr < 2 || fu > Float(v.w - 3) || fr > Float(v.h - 3) { continue }
-                cands.append((c * c / max(0.05, d * d), sample(v, fu, fr)))
+                if pr.x < 8 || pr.y < 8 || pr.x > Float(v.fullW - 9) || pr.y > Float(v.fullH - 9) { continue }
+                cands.append((c * c / max(0.01, d * d), sampleSmall(v, pr.x * v.rs, pr.y * v.rs)))
             }
             if cands.isEmpty { continue }
             cands.sort { $0.0 > $1.0 }
@@ -284,7 +404,7 @@ nonisolated enum Carver {
             done[vi] = true
         }
         // vertices no photo saw: take the colour of their neighbours
-        for _ in 0..<30 {
+        for _ in 0..<40 {
             var changed = false
             var next = done
             for vi in 0..<pos.count where !done[vi] {
@@ -295,29 +415,232 @@ nonisolated enum Carver {
             done = next
             if !changed { break }
         }
-        return colors
+        return ColourResult(colors: colors, maps: maps)
+    }
+
+    // MARK: photo texture
+
+    /// Paints a texture atlas from the full-resolution photos: every triangle takes the photo that sees it best
+    /// (straight on, close, away from the edge), neighbouring triangles prefer the same photo (fewer seams), and
+    /// every photo's exposure is matched to the shared vertex colours.
+    static func texture(pos: [SIMD3<Float>], normals: [SIMD3<Float>], colors: [SIMD3<Float>], idx: [UInt32],
+                        views: [CamView], maps: [DepthMap], step: Float,
+                        progress: @escaping @Sendable (String, Double) -> Void) -> TextureMap {
+        let triCount = idx.count / 3
+        let nv = views.count
+        // 1. which photo sees which vertex
+        progress("Texture: checking which photo sees what…", 0.78)
+        var visible = [UInt8](repeating: 0, count: nv * pos.count)
+        for (k, v) in views.enumerated() {
+            let m = maps[k]
+            for (i, p) in pos.enumerated() {
+                guard let pr = project(v, p) else { continue }
+                if pr.x < 4 || pr.y < 4 || pr.x > Float(v.fullW - 5) || pr.y > Float(v.fullH - 5) { continue }
+                let ui = Int(pr.x * m.s), ri = Int(pr.y * m.s)
+                if ui < 0 || ri < 0 || ui >= m.w || ri >= m.h { continue }
+                if pr.z > m.d[ri * m.w + ui] + 2 * step { continue }
+                visible[k * pos.count + i] = 1
+            }
+        }
+        // 2. the best 4 photos for every triangle
+        progress("Texture: choosing the best photo for every triangle…", 0.82)
+        let KC = 4
+        var candView = [Int32](repeating: -1, count: triCount * KC)
+        var candScore = [Float](repeating: 0, count: triCount * KC)
+        for t in 0..<triCount {
+            let ia = Int(idx[3 * t]), ib = Int(idx[3 * t + 1]), ic = Int(idx[3 * t + 2])
+            let a = pos[ia], b = pos[ib], c = pos[ic]
+            let nref = normals[ia] + normals[ib] + normals[ic]
+            var n = simd_cross(b - a, c - a)
+            let ln = simd_length(n)
+            if ln < 1e-12 {
+                let lr = simd_length(nref)
+                n = lr > 0 ? nref / lr : SIMD3<Float>(0, 1, 0)
+            } else {
+                n /= ln
+                if simd_dot(n, nref) < 0 { n = -n }
+            }
+            let ctr = (a + b + c) / 3
+            for k in 0..<nv {
+                let base = k * pos.count
+                if visible[base + ia] == 0 || visible[base + ib] == 0 || visible[base + ic] == 0 { continue }
+                let v = views[k]
+                let toC = v.C - ctr
+                let d = simd_length(toC)
+                let facing = simd_dot(n, toC / d)
+                if facing < 0.3 { continue }
+                guard let pr = project(v, ctr) else { continue }
+                let edge = min(min(pr.x, Float(v.fullW) - pr.x), min(pr.y, Float(v.fullH) - pr.y))
+                let border = min(1, max(0, edge / (0.15 * Float(v.fullH))))
+                let score = facing * facing * (v.fx / d) * (0.5 + 0.5 * border)
+                var slot = 0, minS = Float.greatestFiniteMagnitude
+                for s in 0..<KC {
+                    let o = t * KC + s
+                    let sc: Float = candView[o] < 0 ? -1 : candScore[o]
+                    if sc < minS { minS = sc; slot = s }
+                }
+                if score > minS {
+                    candView[t * KC + slot] = Int32(k)
+                    candScore[t * KC + slot] = score
+                }
+            }
+        }
+        // 3. labels: best photo, then neighbours agree (3 rounds)
+        var label = [Int32](repeating: -1, count: triCount)
+        var bestScore = [Float](repeating: 0, count: triCount)
+        for t in 0..<triCount {
+            var best: Int32 = -1, bs: Float = 0
+            for s in 0..<KC where candView[t * KC + s] >= 0 && candScore[t * KC + s] > bs {
+                bs = candScore[t * KC + s]; best = candView[t * KC + s]
+            }
+            label[t] = best
+            bestScore[t] = bs
+        }
+        var vtCount = [Int32](repeating: 0, count: pos.count + 1)
+        for c in 0..<(triCount * 3) { vtCount[Int(idx[c]) + 1] += 1 }
+        for i in 0..<pos.count { vtCount[i + 1] += vtCount[i] }
+        var vtFill = vtCount
+        var vtTris = [Int32](repeating: 0, count: triCount * 3)
+        for c in 0..<(triCount * 3) {
+            let vtx = Int(idx[c])
+            vtTris[Int(vtFill[vtx])] = Int32(c / 3)
+            vtFill[vtx] += 1
+        }
+        for _ in 0..<3 {
+            var next = label
+            for t in 0..<triCount where label[t] >= 0 {
+                var agree = [Float](repeating: 0, count: KC)
+                var total: Float = 0
+                for corner in 0..<3 {
+                    let vtx = Int(idx[3 * t + corner])
+                    var q = Int(vtCount[vtx])
+                    while q < Int(vtCount[vtx + 1]) {
+                        let o = Int(vtTris[q])
+                        q += 1
+                        if o == t { continue }
+                        total += 1
+                        for s in 0..<KC where candView[t * KC + s] >= 0 && candView[t * KC + s] == label[o] { agree[s] += 1 }
+                    }
+                }
+                var best = label[t], bv: Float = -1
+                for s in 0..<KC where candView[t * KC + s] >= 0 {
+                    let v = candScore[t * KC + s] / max(1e-6, bestScore[t]) + 0.6 * agree[s] / max(1, total)
+                    if v > bv { bv = v; best = candView[t * KC + s] }
+                }
+                next[t] = best
+            }
+            label = next
+        }
+        // 4. exposure of every photo matched to the shared vertex colours
+        var ratios = [[SIMD3<Float>]](repeating: [], count: nv)
+        for t in stride(from: 0, to: triCount, by: 2) where label[t] >= 0 {
+            let k = Int(label[t]), v = views[k]
+            let ia = Int(idx[3 * t])
+            guard let pr = project(v, pos[ia]) else { continue }
+            let s = sampleSmall(v, pr.x * v.rs, pr.y * v.rs)
+            if max(s.x, max(s.y, s.z)) < 0.05 { continue }
+            ratios[k].append(colors[ia] / simd_max(s, SIMD3<Float>(repeating: 0.02)))
+        }
+        var gain = [SIMD3<Float>](repeating: SIMD3<Float>(1, 1, 1), count: nv)
+        for k in 0..<nv where ratios[k].count >= 20 {
+            gain[k] = simd_clamp(median(ratios[k]), SIMD3<Float>(repeating: 0.75), SIMD3<Float>(repeating: 1.33))
+        }
+        // 5. atlas layout: two triangles share one square cell
+        let cells = (triCount + 1) / 2
+        let perRow = max(1, Int(Double(cells).squareRoot().rounded(.up)))
+        var A = 4096
+        var T = A / perRow
+        if T < 6 { A = 8192; T = max(4, A / perRow) }
+        let Tf = Float(T), pad: Float = 1
+        let local0: [SIMD2<Float>] = [SIMD2<Float>(pad, pad), SIMD2<Float>(Tf - 2 * pad, pad), SIMD2<Float>(pad, Tf - 2 * pad)]
+        let local1: [SIMD2<Float>] = [SIMD2<Float>(Tf - pad, Tf - pad), SIMD2<Float>(2 * pad, Tf - pad), SIMD2<Float>(Tf - pad, 2 * pad)]
+        var uvs = [SIMD2<Float>](repeating: SIMD2<Float>(0, 0), count: triCount * 3)
+        for t in 0..<triCount {
+            let cell = t / 2
+            let ox = Float((cell % perRow) * T), oy = Float((cell / perRow) * T)
+            let L = t % 2 == 0 ? local0 : local1
+            for c in 0..<3 { uvs[3 * t + c] = (SIMD2<Float>(ox, oy) + L[c]) / Float(A) }
+        }
+        var tex = [UInt8](repeating: 0, count: A * A * 4)
+        // 6. paint, one photo at a time (full resolution, released after use)
+        var byView = [[Int32]](repeating: [], count: nv + 1)     // last list: triangles no photo sees well
+        for t in 0..<triCount { byView[label[t] >= 0 ? Int(label[t]) : nv].append(Int32(t)) }
+        func paint(_ t: Int, _ colourAt: (SIMD3<Float>, SIMD3<Float>) -> SIMD3<Float>) {
+            let ia = Int(idx[3 * t]), ib = Int(idx[3 * t + 1]), ic = Int(idx[3 * t + 2])
+            let a = pos[ia], b = pos[ib], c = pos[ic]
+            let ca = colors[ia], cb = colors[ib], cc = colors[ic]
+            let cell = t / 2, half = t % 2
+            let ox = (cell % perRow) * T, oy = (cell / perRow) * T
+            let L = half == 0 ? local0 : local1
+            let v0 = L[1] - L[0], v1 = L[2] - L[0]
+            let den = v0.x * v1.y - v1.x * v0.y
+            if abs(den) < 1e-9 { return }
+            for y in 0..<T {
+                for x in 0..<T {
+                    let px = Float(x) + 0.5, py = Float(y) + 0.5
+                    if (px + py < Tf) != (half == 0) { continue }
+                    let v2 = SIMD2<Float>(px, py) - L[0]
+                    var wb = (v2.x * v1.y - v1.x * v2.y) / den
+                    var wc = (v0.x * v2.y - v2.x * v0.y) / den
+                    wb = max(0, wb); wc = max(0, wc)
+                    let sw = wb + wc
+                    if sw > 1 { wb /= sw; wc /= sw }
+                    let wa = 1 - wb - wc
+                    let p3 = wa * a + wb * b + wc * c
+                    let fallback = wa * ca + wb * cb + wc * cc
+                    let col = simd_clamp(colourAt(p3, fallback), SIMD3<Float>(repeating: 0), SIMD3<Float>(repeating: 1))
+                    let o = ((oy + y) * A + (ox + x)) * 4
+                    tex[o] = UInt8((col.x * 255).rounded())
+                    tex[o + 1] = UInt8((col.y * 255).rounded())
+                    tex[o + 2] = UInt8((col.z * 255).rounded())
+                    tex[o + 3] = 255
+                }
+            }
+        }
+        for t in byView[nv] { paint(Int(t)) { _, fallback in fallback } }
+        var donePhotos = 0
+        let usedPhotos = max(1, (0..<nv).filter { !byView[$0].isEmpty }.count)
+        for k in 0..<nv where !byView[k].isEmpty {
+            donePhotos += 1
+            progress("Texture: painting from photo \(donePhotos) / \(usedPhotos)", 0.86 + 0.14 * Double(donePhotos) / Double(usedPhotos))
+            let v = views[k]
+            guard let src = CGImageSourceCreateWithURL(v.file as CFURL, nil),
+                  let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else {
+                for t in byView[k] { paint(Int(t)) { _, fallback in fallback } }
+                continue
+            }
+            let full = rasterRGB(cg, w: v.fullW, h: v.fullH)
+            let gk = gain[k]
+            for t in byView[k] {
+                paint(Int(t)) { p3, fallback in
+                    guard let pr = project(v, p3) else { return fallback }
+                    return bilinear(full, v.fullW, v.fullH, pr.x - 0.5, pr.y - 0.5) * gk
+                }
+            }
+        }
+        return TextureMap(size: A, rgba: tex, uvs: uvs)
     }
 
     // MARK: helpers
 
-    /// Pixel position (scaled by s) and depth of a world point in a photo, nil when behind the camera.
+    /// Full-resolution pixel position and depth of a world point in a photo, nil when behind the camera.
     @inline(__always)
-    static func project(_ v: CamView, _ p: SIMD3<Float>, _ s: Float) -> SIMD3<Float>? {
+    static func project(_ v: CamView, _ p: SIMD3<Float>) -> SIMD3<Float>? {
         let q = v.P * SIMD4<Float>(p, 1)
         if q.z > -0.03 { return nil }
         let z = -q.z
-        return SIMD3<Float>((v.fx * q.x / z + v.cx) * s, (v.cy - v.fy * q.y / z) * s, z)
+        return SIMD3<Float>(v.fx * q.x / z + v.cx, v.cy - v.fy * q.y / z, z)
     }
 
     /// The nearest depth of the given points in a photo (each point covers a small disc).
     static func depthMap(_ pts: [SIMD3<Float>], _ v: CamView, scale s: Float, radius: Float) -> DepthMap {
-        let w = max(1, Int(Float(v.w) * s)), h = max(1, Int(Float(v.h) * s))
+        let w = max(1, Int(Float(v.fullW) * s)), h = max(1, Int(Float(v.fullH) * s))
         var d = [Float](repeating: Float.greatestFiniteMagnitude, count: w * h)
         let fx = v.fx * s
         for p in pts {
-            guard let pr = project(v, p, s) else { continue }
+            guard let pr = project(v, p) else { continue }
             let rad = max(0, min(4, Int((fx * radius / pr.z).rounded(.up))))
-            let ui = Int(pr.x), ri = Int(pr.y)
+            let ui = Int(pr.x * s), ri = Int(pr.y * s)
             if ui < -rad || ri < -rad || ui >= w + rad || ri >= h + rad { continue }
             var y = max(0, ri - rad)
             let y1 = min(h - 1, ri + rad), x0 = max(0, ui - rad), x1 = min(w - 1, ui + rad)
@@ -334,19 +657,26 @@ nonisolated enum Carver {
         return DepthMap(w: w, h: h, s: s, d: d)
     }
 
-    /// Bilinear colour (0…1) at a full-resolution pixel position.
+    /// Colour (0…1) from the small colour image at a small-image pixel position.
     @inline(__always)
-    static func sample(_ v: CamView, _ x: Float, _ y: Float) -> SIMD3<Float> {
-        let xc = min(max(x, 0), Float(v.w - 1)), yc = min(max(y, 0), Float(v.h - 1))
+    static func sampleSmall(_ v: CamView, _ x: Float, _ y: Float) -> SIMD3<Float> {
+        bilinear(v.rgb, v.rw, v.rh, x - 0.5, y - 0.5)
+    }
+
+    /// Bilinear colour (0…1) from an RGBX buffer; x, y in pixel-centre coordinates.
+    @inline(__always)
+    static func bilinear(_ buf: [UInt8], _ w: Int, _ h: Int, _ x: Float, _ y: Float) -> SIMD3<Float> {
+        let xc = min(max(x, 0), Float(w - 1)), yc = min(max(y, 0), Float(h - 1))
         let x0 = Int(xc), y0 = Int(yc)
-        let x1 = min(x0 + 1, v.w - 1), y1 = min(y0 + 1, v.h - 1)
+        let x1 = min(x0 + 1, w - 1), y1 = min(y0 + 1, h - 1)
         let ax = xc - Float(x0), ay = yc - Float(y0)
-        func px(_ xx: Int, _ yy: Int) -> SIMD3<Float> {
-            let o = (yy * v.w + xx) * 4
-            return SIMD3<Float>(Float(v.rgb[o]), Float(v.rgb[o + 1]), Float(v.rgb[o + 2]))
-        }
-        let top = px(x0, y0) * (1 - ax) + px(x1, y0) * ax
-        let bot = px(x0, y1) * (1 - ax) + px(x1, y1) * ax
+        let o00 = (y0 * w + x0) * 4, o10 = (y0 * w + x1) * 4, o01 = (y1 * w + x0) * 4, o11 = (y1 * w + x1) * 4
+        let c00 = SIMD3<Float>(Float(buf[o00]), Float(buf[o00 + 1]), Float(buf[o00 + 2]))
+        let c10 = SIMD3<Float>(Float(buf[o10]), Float(buf[o10 + 1]), Float(buf[o10 + 2]))
+        let c01 = SIMD3<Float>(Float(buf[o01]), Float(buf[o01 + 1]), Float(buf[o01 + 2]))
+        let c11 = SIMD3<Float>(Float(buf[o11]), Float(buf[o11 + 1]), Float(buf[o11 + 2]))
+        let top = c00 * (1 - ax) + c10 * ax
+        let bot = c01 * (1 - ax) + c11 * ax
         return (top * (1 - ay) + bot * ay) / 255
     }
 
@@ -409,91 +739,17 @@ nonisolated enum Carver {
         }
         return n
     }
-    static func foregroundMask(_ cg: CGImage, w: Int, h: Int) throws -> [UInt8] {
-        let req = VNGenerateForegroundInstanceMaskRequest()
-        let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
-        try handler.perform([req])
-        var out = [UInt8](repeating: 0, count: w * h)
-        guard let obs = req.results?.first, !obs.allInstances.isEmpty else { return out }
-        let pb = try obs.generateScaledMaskForImage(forInstances: obs.allInstances, from: handler)
-        CVPixelBufferLockBaseAddress(pb, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
-        guard let baseAddr = CVPixelBufferGetBaseAddress(pb) else { return out }
-        let mw = CVPixelBufferGetWidth(pb), mh = CVPixelBufferGetHeight(pb), bpr = CVPixelBufferGetBytesPerRow(pb)
-        for y in 0..<h {
-            let my = min(mh - 1, y * mh / h)
-            let row = baseAddr.advanced(by: my * bpr).assumingMemoryBound(to: Float32.self)
-            for x in 0..<w {
-                let mx = min(mw - 1, x * mw / w)
-                out[y * w + x] = row[mx] > 0.5 ? 1 : 0
-            }
-        }
-        return out
-    }
-
-    /// The cut-out of each photo, saved next to it, so it can be shared and checked.
-    static func saveMaskPNG(_ m: [UInt8], w: Int, h: Int, to url: URL) {
-        var px = m.map { $0 > 0 ? UInt8(255) : UInt8(0) }
-        let gray = CGColorSpaceCreateDeviceGray()
-        px.withUnsafeMutableBytes { p in
-            guard let ctx = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
-                                      space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue),
-                  let img = ctx.makeImage(),
-                  let dst = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
-            CGImageDestinationAddImage(dst, img, nil)
-            CGImageDestinationFinalize(dst)
-        }
-    }
-
-    static func rasterRGB(_ cg: CGImage, w: Int, h: Int) -> [UInt8] {
-        var buf = [UInt8](repeating: 0, count: w * h * 4)
-        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
-        buf.withUnsafeMutableBytes { p in
-            if let ctx = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                   space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
-                ctx.interpolationQuality = .medium
-                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-            }
-        }
-        return buf
-    }
-
-    /// Removes floating carving debris: keeps the largest 6-connected group of solid voxels.
-    static func keepLargestComponent(_ occ: inout [Float], _ N: Int, _ NY: Int) {
-        var label = [Int32](repeating: -1, count: occ.count)
-        var best: Int32 = -1, bestSize = 0, cur: Int32 = 0
-        var queue = [Int]()
-        for start in 0..<occ.count where occ[start] > 0.5 && label[start] < 0 {
-            queue.removeAll(keepingCapacity: true)
-            queue.append(start)
-            label[start] = cur
-            var head = 0
-            while head < queue.count {
-                let id = queue[head]; head += 1
-                let i = id % N, j = (id / N) % NY, k = id / (N * NY)
-                let nb = [(i > 0 ? id - 1 : -1), (i < N - 1 ? id + 1 : -1),
-                          (j > 0 ? id - N : -1), (j < NY - 1 ? id + N : -1),
-                          (k > 0 ? id - N * NY : -1), (k < N - 1 ? id + N * NY : -1)]
-                for m in nb where m >= 0 && occ[m] > 0.5 && label[m] < 0 {
-                    label[m] = cur
-                    queue.append(m)
-                }
-            }
-            if queue.count > bestSize { bestSize = queue.count; best = cur }
-            cur += 1
-        }
-        for id in 0..<occ.count where occ[id] > 0.5 && label[id] != best { occ[id] = 0 }
-    }
 
     /// Light 1-2-1 blur on each axis: smooths the voxel steps but keeps narrow gaps open.
-    static func smooth(_ a: [Float], _ N: Int, _ NY: Int) -> [Float] {
-        var src = a, dst = a
-        let strides = [1, N, N * NY]
-        let dims = [N, NY, N]
+    static func smooth(_ occ: [UInt8], _ g: Grid) -> [Float] {
+        var src = occ.map { Float($0) }
+        var dst = src
+        let strides = [1, g.nx, g.nx * g.ny]
+        let dims = [g.nx, g.ny, g.nz]
         for axis in 0..<3 {
             let st = strides[axis], dim = dims[axis]
             for id in 0..<src.count {
-                let c = axis == 0 ? id % N : axis == 1 ? (id / N) % NY : id / (N * NY)
+                let c = axis == 0 ? id % g.nx : axis == 1 ? (id / g.nx) % g.ny : id / (g.nx * g.ny)
                 var s = 2 * src[id], n: Float = 2
                 if c > 0 { s += src[id - st]; n += 1 }
                 if c < dim - 1 { s += src[id + st]; n += 1 }
@@ -505,9 +761,10 @@ nonisolated enum Carver {
     }
 
     /// Naive surface nets on the iso-level 0.5. Returns vertices in grid coordinates and triangle indices.
-    static func surfaceNets(_ f: [Float], _ N: Int, _ NY: Int) -> ([SIMD3<Float>], [UInt32]) {
-        @inline(__always) func at(_ i: Int, _ j: Int, _ k: Int) -> Float { f[(k * NY + j) * N + i] }
-        let CX = N - 1, CY = NY - 1, CZ = N - 1
+    static func surfaceNets(_ f: [Float], _ g: Grid) -> ([SIMD3<Float>], [UInt32]) {
+        let nx = g.nx, ny = g.ny, nz = g.nz
+        @inline(__always) func at(_ i: Int, _ j: Int, _ k: Int) -> Float { f[(k * ny + j) * nx + i] }
+        let CX = nx - 1, CY = ny - 1, CZ = nz - 1
         var cell = [Int32](repeating: -1, count: CX * CY * CZ)
         @inline(__always) func cid(_ i: Int, _ j: Int, _ k: Int) -> Int { (k * CY + j) * CX + i }
         let corner: [SIMD3<Float>] = (0..<8).map { SIMD3<Float>(Float($0 & 1), Float(($0 >> 1) & 1), Float(($0 >> 2) & 1)) }
@@ -539,18 +796,75 @@ nonisolated enum Carver {
             if flip { tris += [v[0], v[2], v[1], v[0], v[3], v[2]] }
             else { tris += [v[0], v[1], v[2], v[0], v[2], v[3]] }
         }
-        for k in 1..<CZ { for j in 1..<CY { for i in 0..<CX {        // x edges
-            let a = at(i, j, k) > 0.5, b = at(i + 1, j, k) > 0.5
-            if a != b { quad(cid(i, j - 1, k - 1), cid(i, j, k - 1), cid(i, j, k), cid(i, j - 1, k), a) }
-        } } }
-        for k in 1..<CZ { for j in 0..<CY { for i in 1..<CX {        // y edges
-            let a = at(i, j, k) > 0.5, b = at(i, j + 1, k) > 0.5
-            if a != b { quad(cid(i - 1, j, k - 1), cid(i - 1, j, k), cid(i, j, k), cid(i, j, k - 1), a) }
-        } } }
-        for k in 0..<CZ { for j in 1..<CY { for i in 1..<CX {        // z edges
-            let a = at(i, j, k) > 0.5, b = at(i, j, k + 1) > 0.5
-            if a != b { quad(cid(i - 1, j - 1, k), cid(i, j - 1, k), cid(i, j, k), cid(i - 1, j, k), a) }
-        } } }
+        if CZ > 1 && CY > 1 {
+            for k in 1..<CZ { for j in 1..<CY { for i in 0..<CX {        // x edges
+                let a = at(i, j, k) > 0.5, b = at(i + 1, j, k) > 0.5
+                if a != b { quad(cid(i, j - 1, k - 1), cid(i, j, k - 1), cid(i, j, k), cid(i, j - 1, k), a) }
+            } } }
+        }
+        if CZ > 1 && CX > 1 {
+            for k in 1..<CZ { for j in 0..<CY { for i in 1..<CX {        // y edges
+                let a = at(i, j, k) > 0.5, b = at(i, j + 1, k) > 0.5
+                if a != b { quad(cid(i - 1, j, k - 1), cid(i - 1, j, k), cid(i, j, k), cid(i, j, k - 1), a) }
+            } } }
+        }
+        if CY > 1 && CX > 1 {
+            for k in 0..<CZ { for j in 1..<CY { for i in 1..<CX {        // z edges
+                let a = at(i, j, k) > 0.5, b = at(i, j, k + 1) > 0.5
+                if a != b { quad(cid(i - 1, j - 1, k), cid(i, j - 1, k), cid(i, j, k), cid(i - 1, j, k), a) }
+            } } }
+        }
         return (verts, tris)
+    }
+
+
+    // MARK: images
+
+    static func foregroundMask(_ cg: CGImage, w: Int, h: Int) throws -> [UInt8] {
+        let req = VNGenerateForegroundInstanceMaskRequest()
+        let handler = VNImageRequestHandler(cgImage: cg, orientation: .up, options: [:])
+        try handler.perform([req])
+        var out = [UInt8](repeating: 0, count: w * h)
+        guard let obs = req.results?.first, !obs.allInstances.isEmpty else { return out }
+        let pb = try obs.generateScaledMaskForImage(forInstances: obs.allInstances, from: handler)
+        CVPixelBufferLockBaseAddress(pb, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let baseAddr = CVPixelBufferGetBaseAddress(pb) else { return out }
+        let mw = CVPixelBufferGetWidth(pb), mh = CVPixelBufferGetHeight(pb), bpr = CVPixelBufferGetBytesPerRow(pb)
+        for y in 0..<h {
+            let my = min(mh - 1, y * mh / h)
+            let row = baseAddr.advanced(by: my * bpr).assumingMemoryBound(to: Float32.self)
+            for x in 0..<w {
+                let mx = min(mw - 1, x * mw / w)
+                out[y * w + x] = row[mx] > 0.5 ? 1 : 0
+            }
+        }
+        return out
+    }
+
+    static func saveMaskPNG(_ m: [UInt8], w: Int, h: Int, to url: URL) {
+        var px = m.map { $0 > 0 ? UInt8(255) : UInt8(0) }
+        let gray = CGColorSpaceCreateDeviceGray()
+        px.withUnsafeMutableBytes { p in
+            guard let ctx = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue),
+                  let img = ctx.makeImage(),
+                  let dst = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(dst, img, nil)
+            CGImageDestinationFinalize(dst)
+        }
+    }
+
+    static func rasterRGB(_ cg: CGImage, w: Int, h: Int) -> [UInt8] {
+        var buf = [UInt8](repeating: 0, count: w * h * 4)
+        let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+        buf.withUnsafeMutableBytes { p in
+            if let ctx = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                   space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
+                ctx.interpolationQuality = .medium
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            }
+        }
+        return buf
     }
 }
