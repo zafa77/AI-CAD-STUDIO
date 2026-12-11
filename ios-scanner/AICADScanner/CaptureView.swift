@@ -11,7 +11,7 @@ import CoreImage
 
 @MainActor
 final class CaptureController: NSObject, ObservableObject, ARSessionDelegate {
-    @Published var message = "Tap the base of the object, where it touches the table"
+    @Published var message = "Move the phone a little, then tap the table right next to the object"
     @Published var count = 0
     @Published var coverage = [Bool](repeating: false, count: 36)
     @Published var centerSet = false
@@ -200,6 +200,25 @@ struct CoverageRing: View {
     }
 }
 
+struct StepPill: View {
+    let active: Bool
+    let done: Bool
+    let text: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle.fill")
+                .font(.caption)
+                .foregroundStyle(done || active ? Theme.lime : Color.white.opacity(0.3))
+            Text(text)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(done || active ? Color.white : Color.white.opacity(0.5))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color.white.opacity(active ? 0.16 : 0.06), in: Capsule())
+    }
+}
+
 struct CaptureView: View {
     @StateObject private var ctl = CaptureController()
     var onDone: (URL?) -> Void
@@ -207,29 +226,62 @@ struct CaptureView: View {
     var body: some View {
         ZStack {
             ARViewContainer(controller: ctl).ignoresSafeArea()
-            VStack(spacing: 10) {
+            VStack {
+                HStack {
+                    Button { ctl.cancel(); onDone(nil) } label: {
+                        Image(systemName: "xmark")
+                            .font(.headline)
+                            .foregroundStyle(Color.white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    Spacer()
+                    Label("\(ctl.count)", systemImage: "camera.fill")
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, 14)
+                        .frame(height: 44)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .padding(.horizontal, 16)
                 Spacer()
-                if ctl.centerSet {
-                    CoverageRing(coverage: ctl.coverage).frame(width: 90, height: 90)
+                VStack(spacing: 14) {
+                    HStack(spacing: 8) {
+                        StepPill(active: !ctl.centerSet, done: ctl.centerSet, text: "1  Tap the table")
+                        StepPill(active: ctl.centerSet, done: ctl.count >= 40, text: "2  Walk around")
+                    }
+                    if ctl.centerSet {
+                        ZStack {
+                            CoverageRing(coverage: ctl.coverage)
+                            VStack(spacing: 0) {
+                                Text("\(ctl.count)")
+                                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                                Text("photos")
+                                    .font(.caption2)
+                                    .foregroundStyle(Color.white.opacity(0.7))
+                            }
+                        }
+                        .frame(width: 124, height: 124)
+                    }
+                    Text(ctl.message)
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                    Button { onDone(ctl.finish()) } label: {
+                        Text(ctl.count < 10 ? "Take at least 10 photos" : "Build the 3D model")
+                            .font(.headline)
+                            .foregroundStyle(ctl.count < 10 ? Color.white.opacity(0.6) : Color.black)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(ctl.count < 10 ? Color.white.opacity(0.12) : Theme.lime, in: Capsule())
+                    }
+                    .disabled(ctl.count < 10)
                 }
-                Text(ctl.message)
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .padding(10)
-                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-                Text("\(ctl.count) photos · aim for 40–100")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.8))
-                HStack(spacing: 16) {
-                    Button("Cancel", role: .cancel) { ctl.cancel(); onDone(nil) }
-                        .buttonStyle(.bordered)
-                    Button("Done") { onDone(ctl.finish()) }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(ctl.count < 10)
-                }
-                .padding(.bottom, 24)
+                .foregroundStyle(Color.white)
+                .padding(18)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 10)
             }
-            .padding()
         }
         .onAppear { ctl.start() }
         .onDisappear { ctl.stop() }
