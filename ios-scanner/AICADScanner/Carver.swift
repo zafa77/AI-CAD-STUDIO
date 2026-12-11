@@ -48,10 +48,10 @@ nonisolated enum Carver {
         let C: SIMD3<Float>       // camera centre
     }
 
-    static func run(folder: URL, resolution N: Int = 128,
+    static func run(folder: URL, resolution N: Int = 176,
                     progress: @escaping @Sendable (String, Double) -> Void) throws -> ColoredMesh {
         let rec = try ScanStore.load(folder)
-        let W = 480
+        let W = 640
         var views: [CamView] = []
         let n = rec.frames.count
         for (i, fr) in rec.frames.enumerated() {
@@ -62,6 +62,7 @@ nonisolated enum Carver {
             let s = Float(W) / Float(fr.width)
             let w = W, h = max(1, Int((Float(fr.height) * s).rounded()))
             guard let mask = try? foregroundMask(cg, w: w, h: h) else { continue }
+            saveMaskPNG(mask, w: w, h: h, to: folder.appendingPathComponent("images").appendingPathComponent("mask_" + fr.file.replacingOccurrences(of: ".jpg", with: ".png")))
             // a photo where the cut-out failed (nothing, or almost everything) would carve wrongly: skip it
             let frac = Float(mask.reduce(0) { $0 + Int($1) }) / Float(w * h)
             if frac < 0.003 || frac > 0.8 { continue }
@@ -105,13 +106,13 @@ nonisolated enum Carver {
                 }
             }
         }
-        // keep a voxel seen by >= 4 photos and outside the outline in at most 1 of 8 of them
+        // keep a voxel seen by >= 4 photos and outside the outline in at most 1 of 14 of them (strict, so gaps between stems open)
         let floorCut = Int((0.004 / step).rounded(.up))     // drop the table / paper layer
         var occ = [Float](repeating: 0, count: count)
         for k in 0..<N { for j in floorCut..<NY { for i in 0..<N {
             let idx = (k * NY + j) * N + i
             let s = Int(seen[idx])
-            if s >= 4 && Int(outside[idx]) <= max(1, s / 8) { occ[idx] = 1 }
+            if s >= 4 && Int(outside[idx]) <= max(1, s / 14) { occ[idx] = 1 }
         } } }
         keepLargestComponent(&occ, N, NY)
         progress("Building the surface…", 0.8)
@@ -207,6 +208,20 @@ nonisolated enum Carver {
         return out
     }
 
+    /// The cut-out of each photo, saved next to it, so it can be shared and checked.
+    static func saveMaskPNG(_ m: [UInt8], w: Int, h: Int, to url: URL) {
+        var px = m.map { $0 > 0 ? UInt8(255) : UInt8(0) }
+        let gray = CGColorSpaceCreateDeviceGray()
+        px.withUnsafeMutableBytes { p in
+            guard let ctx = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue),
+                  let img = ctx.makeImage(),
+                  let dst = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(dst, img, nil)
+            CGImageDestinationFinalize(dst)
+        }
+    }
+
     static func rasterRGB(_ cg: CGImage, w: Int, h: Int) -> [UInt8] {
         var buf = [UInt8](repeating: 0, count: w * h * 4)
         let cs = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -247,7 +262,7 @@ nonisolated enum Carver {
         for id in 0..<occ.count where occ[id] > 0.5 && label[id] != best { occ[id] = 0 }
     }
 
-    /// 3x3x3 box blur (separable) for a smoother surface.
+    /// Light 1-2-1 blur on each axis: smooths the voxel steps but keeps narrow gaps open.
     static func smooth(_ a: [Float], _ N: Int, _ NY: Int) -> [Float] {
         var src = a, dst = a
         let strides = [1, N, N * NY]
@@ -256,7 +271,7 @@ nonisolated enum Carver {
             let st = strides[axis], dim = dims[axis]
             for id in 0..<src.count {
                 let c = axis == 0 ? id % N : axis == 1 ? (id / N) % NY : id / (N * NY)
-                var s = src[id], n: Float = 1
+                var s = 2 * src[id], n: Float = 2
                 if c > 0 { s += src[id - st]; n += 1 }
                 if c < dim - 1 { s += src[id + st]; n += 1 }
                 dst[id] = s / n
