@@ -281,7 +281,7 @@ function parseSingle(input,current){
 }
 export function validateIntent(prompt,proposal,current=null){
  const spec=validate(proposal),i=classifyIntent(prompt),r=repeatIntent(prompt);
- if(spec.type==="program"){const expected=parseLocal(prompt,current);if(expected?.blocked)throw Error(expected.question);if(expected?.spec)throw Error("Use the deterministic interpretation for this explicit request.");return checkProgramIntent(prompt,spec)}
+ if(spec.type==="program"){const expected=parseLocal(prompt,current);if(expected?.blocked&&!expected.offerAI)throw Error(expected.question);if(expected?.spec)throw Error("Use the deterministic interpretation for this explicit request.");return checkProgramIntent(prompt,spec)}
  if(r){if(spec.type!=="custom"||spec.ops.length!==r.count||spec.ops.some((o,j)=>o.op!==(j?"body":"base")||o.shape!==(r.type==="block"?"box":r.type)))throw Error("Requested "+r.count+" independent "+r.type+" bodies. AI proposal rejected.");}
  if(i.type&&!r){
   const base=spec.type==="custom"?spec.ops[0].shape:spec.type;
@@ -362,5 +362,17 @@ export function parseLocal(input,current){
  if(res.spec)return {...res,route:res.spec.type==='program'||res.spec.type==='custom'?'smart':'fast'};
  // A recognized single template with incomplete dimensions must not trigger AI.
  if(i.type&&!i.compound&&/^Missing:|^Specify outer diameter|^Diameter and module are inconsistent/i.test(res.question||''))return {...res,blocked:true};
+ // RC29: a short request for an object we have no model for ("vreau un stitch") does not start the large local
+ // AI by itself (it downloads a big model and can crash some graphics drivers): say what exists, offer the AI.
+ const unknown=unknownObject(input);
+ if(unknown&&!i.type&&!i.edit)return {question:'No ready model for “'+unknown+'”. Ready conceptual models: robot, robot arm, gripper, figurine, car, mug, chair, table, house, rocket, tree (e.g. “figurine '+unknown+'” gives a generic figurine). To generate it from scratch, use “Import AI plan”: copy the prompt into a free AI chat (ChatGPT, Claude, Gemini), paste the answer back and it is built here as editable CAD. Or try the local AI (large download, may fail on some graphics cards).',blocked:true,offerAI:true};
  return res;
+}
+/** The object named by a short brief without numbers ("vreau un stitch" -> "stitch"), or null. */
+export function unknownObject(input){
+ const t=String(input).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[.!?]+$/,'').replace(/\s+/g,' ').trim();
+ if(!t||/\d/.test(t))return null;
+ const rest=t.replace(/^(?:(?:vreau|vreu|as vrea|fa-mi|fa|faci|genereaza|creeaza|creaza|deseneaza|modeleaza|construieste|create|generate|make|build|draw|model|i want|give me)\s+)?(?:(?:sa|mi|imi)\s+)?(?:(?:faci|fac|desenezi|modelezi|creezi|generezi|construiesti)\s+)?(?:(?:un|o|niste|a|an|the|me a|me an)\s+)?/,'').trim();
+ const words=rest.split(' ').filter(Boolean);
+ return words.length>=1&&words.length<=3&&rest.length<=40?rest:null;
 }

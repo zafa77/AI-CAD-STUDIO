@@ -136,10 +136,15 @@ check("rotation and translation agree",()=>{const p=transformPoint([10,0,0],[0,0
 check("axis angle",()=>Math.abs(axisAngle([0,0,Math.SQRT1_2,Math.SQRT1_2]).angle-90)<1e-9);
 check("exact car screenshot",()=>parseLocal("genereaza o masina din forme geometrice",defaults('cube')).spec.steps.at(-1).op==='compound');
 check("car diacritics",()=>parseLocal("Generează o mașină din forme geometrice").route==='smart');
+{const P=await import('./spec-095.mjs');
+ check("RC29: a short brief for an unknown object explains the ready models and offers the AI instead of starting it",()=>{const r=P.parseLocal('vreau un stitch',null);return r.blocked&&r.offerAI&&/No ready model for “stitch”/.test(r.question)&&/robot, robot arm, gripper/.test(r.question)});
+ check("RC29: an AI or imported plan for an unknown object is still accepted",()=>P.validateIntent("fa o casca",{type:"program",params:{},steps:[{id:"s1",op:"sphere",args:[100],refs:[],points:[]}],result:"s1"}).type==="program");
+ check("RC29: known short briefs still build (robot, gear, plate, cube) and dimensioned ones are not caught",()=>['vreau un robot','roata dintata','placa','cub','un cub de 20 mm'].every(p=>P.parseLocal(p,null).spec));}
 {const C=await import('./concept-100.mjs');
  check("RC28 concepts: robot, gripper, robot arm, figurine, mug, chair, table, house, rocket, tree are valid CAD programs",()=>['vreau un robot','fa un gripper de robot','brat robotic','figurina','o cana','un scaun','o masa','o casa','o racheta','un copac'].every(p=>{const r=C.conceptualRequest(p);return r&&r.route==='smart'&&r.spec.type==='program'&&r.spec.steps.length<=40}));
  check("RC28 concepts: the right model is chosen (arm before gripper before robot)",()=>/Robot arm/.test(C.conceptualRequest('brat de robot cu gripper').notes)&&/gripper/.test(C.conceptualRequest('gripper de robot').notes)&&/^Robot built/.test(C.conceptualRequest('robot').notes));
  check("RC28 concepts: size from the brief scales the model",()=>/scaled to about 300 mm/.test(C.conceptualRequest('robot de 30 cm').notes));
+ check("RC29 figurines: the body follows the description and features are added on request",()=>{const r=n=>C.conceptualRequest(n).notes;return /^Muscular figurine/.test(r('figurina musculoasa'))&&/^Round mascot/.test(r('figurina rotunda'))&&/^Animal figurine/.test(r('figurina pisica'))&&/^Humanoid figurine/.test(r('figurina'))&&/With tail, wings/.test(r('figurina animal cu coada si aripi'))&&/does not know what “hulk” looks like/.test(r('figurina hulk'))});
  check("RC28 concepts: a named character becomes a generic figurine, said plainly",()=>/generic figurine/.test(C.conceptualRequest('vreau sa-l faci pe Stitch').notes));
  check("RC28 concepts: technical part briefs stay with the part parser",()=>C.conceptualRequest('placa 100 x 60 x 5 cu 4 gauri')===null&&C.conceptualRequest('roata dintata cu 20 dinti')===null);
  check("RC28 concepts: car brief behaves as before",()=>/Conceptual car, not AI output/.test(C.conceptualRequest('genereaza o masina din forme geometrice').notes)&&C.conceptualRequest('masina cu 6 roti si lungimea de 200 mm')===null);}
