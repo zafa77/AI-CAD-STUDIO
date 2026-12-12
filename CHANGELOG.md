@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.0 RC30 — Piese industriale din text, fără AI
+- `industrial-100.mjs`, apelat din `parseLocal` înaintea parserului vechi:
+  - Piese standard cu dimensiuni de catalog: șuruburi hexagonale (ISO 4017), cu cap cilindric imbus (ISO 4762) și cu cap înecat, M3–M24; piulițe (ISO 4032); șaibe (ISO 7089); rulmenți 623–6304 (d, D, B din tabel); bucșe, cu sau fără guler; colțare în L, cu găuri și nervură; profile L, U, T, I și țeavă rectangulară; fulii trapezoidale și GT2; carcase cu pereți, colțuri rotunjite, stâlpi pentru șuruburi și capac; arbori în trepte cu canal de pană (DIN 6885).
+  - Compunere din text: o bază (bloc, placă, cub, cilindru, disc) plus operațiile scrise în cuvinte: găuri (număr, Ø, la colțuri, pe cerc, în centru, distanța de la margine), găuri filetate M (Ø de burghiu), înfundate (adâncime), lamate; buzunare dreptunghiulare sau rotunde; canale cu capete rotunde; bosaje deasupra; teșituri și rotunjiri pe toate muchiile.
+  - Filetele nu sunt modelate geometric (se spune în mesaj). Arcurile elicoidale nu se pot face în acest kernel (fără sweep pe elice) și mesajul spune asta.
+- Cererile care mergeau înainte (placă cu găuri, flanșă, roată dințată, tub, cub, figurine, robot) dau același rezultat; cererile fără bază recunoscută merg tot la AI.
+
 ## 1.0.0 RC29 — Obiect necunoscut: mesaj clar în loc de AI-ul local care pică
 - Bug raportat: „vreau un stitch” pornea AI-ul local (descărcare mare), care pe Windows a picat cu „requestDevice … DXGI_ERROR_DEVICE_REMOVED” (placa video), iar utilizatorul vedea doar o eroare tehnică.
 - Acum o cerere scurtă, fără cifre, pentru un obiect pe care aplicația nu-l are nu mai pornește singură AI-ul: mesajul spune ce modele gata există (robot, braț robotic, gripper, figurină, mașină, cană, scaun, masă, casă, rachetă, copac), sugerează „figurine <nume>” pentru o figurină generică și cum se descrie o piesă tehnică; butonul „Try local AI” rămâne la alegere (acum chiar sare peste parserul local).
