@@ -20,7 +20,7 @@ export function validateProgram(p){
  if(!p||p.type!=='program'||!Array.isArray(p.steps)||p.steps.length<1||p.steps.length>40||typeof p.result!=='string')throw Error('A program needs 1–40 steps and a result ID');
  const ids=new Map();const complexity=new Map();let workload=0;
  const steps=p.steps.map((s,i)=>{
-  if(!s||typeof s.id!=='string'||!/^s[1-9][0-9]?$/.test(s.id)||ids.has(s.id)||!Object.hasOwn(OPS,s.op)||Object.keys(s).some(k=>!['id','op','args','refs','points'].includes(k)))throw Error('Invalid operation or duplicate ID at step '+(i+1));
+  if(!s||typeof s.id!=='string'||!/^s[1-9][0-9]?$/.test(s.id)||ids.has(s.id)||!Object.hasOwn(OPS,s.op)||Object.keys(s).some(k=>!['id','op','args','refs','points','name'].includes(k))||s.name!==undefined&&(typeof s.name!=='string'||s.name.length<1||s.name.length>60||/[<>\n\r]/.test(s.name)))throw Error('Invalid operation or duplicate ID at step '+(i+1));
   const rule=OPS[s.op],a=s.args??[],r=s.refs??[],pts=s.points??[];
   if(!Array.isArray(a)||a.length!==rule.n||!a.every(v=>finite(v))||!Array.isArray(r)||!Array.isArray(pts)||(rule.r===-1?(r.length<2||r.length>12||new Set(r).size!==r.length):r.length!==rule.r)||r.some(x=>!ids.has(x)))throw Error(s.id+': invalid arguments or references to earlier steps');
   if(['box','cube','cylinder','sphere','cone','frustum','extrude','fillet','chamfer'].includes(s.op)&&!a.every(x=>finite(x,0.1,1000)))throw Error(s.id+': dimensions must be positive');
@@ -35,7 +35,7 @@ export function validateProgram(p){
   if(s.op==='linearPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>12||Math.hypot(...a.slice(1))<0.1))throw Error(s.id+': invalid linear pattern');
   if(s.op==='circularPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>12||a[1]<=0||a[1]>360))throw Error(s.id+': invalid circular pattern');
   const inherited=r.reduce((sum,id)=>sum+complexity.get(id),0);const cost=['linearPattern','circularPattern'].includes(s.op)?a[0]*inherited:['spring','thread'].includes(s.op)?10:Math.max(1,inherited);if(cost>120)throw Error('Expanded CAD program exceeds complexity budget');complexity.set(s.id,cost);workload+=['linearPattern','circularPattern'].includes(s.op)?a[0]:1;if(workload>100)throw Error('Program exceeds operation budget');
-  const clean={id:s.id,op:s.op,args:[...a],refs:[...r],points};ids.set(s.id,clean);return clean;
+  const clean={id:s.id,op:s.op,args:[...a],refs:[...r],points};if(s.name)clean.name=s.name;ids.set(s.id,clean);return clean;
  });
  if(!ids.has(p.result))throw Error('Result ID does not exist');
  const used=new Set();function visit(id){if(used.has(id))return;used.add(id);ids.get(id).refs.forEach(visit)}visit(p.result);

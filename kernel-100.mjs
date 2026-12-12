@@ -152,6 +152,11 @@ function placedModel(spec){
 let chain=Promise.resolve();
 self.onmessage=e=>{const {id,action,spec,format,rev,release}=e.data;chain=chain.then(async()=>{try{
  if(release!==RELEASE)throw Error('CAD version mismatch. Reload the page.');
+ if(action==='step'){ // RC33: mesh of one program step (with only the steps it depends on), to highlight it on the model
+  await init();const by=new Map(spec.steps.map(s=>[s.id,s])),need=new Set();if(!by.has(e.data.step))throw Error('Unknown step');
+  (function visit(k){if(need.has(k))return;need.add(k);by.get(k).refs.forEach(visit)})(e.data.step);
+  const solid=buildProgram({type:'program',params:{},steps:spec.steps.filter(s=>need.has(s.id)),result:e.data.step});
+  try{const m=solid.mesh({tolerance:0.08,angularTolerance:0.2});self.postMessage({id,ok:true,release:RELEASE,vertices:m.vertices,triangles:m.triangles})}finally{try{solid.delete?.()}catch{}}return;}
  if(action==='clear'){shape?.delete?.();shape=null;mesh=null;revision++;self.postMessage({id,ok:true,release:RELEASE});return;}
  await init();
  if(action==='build'||action==='validate'){
