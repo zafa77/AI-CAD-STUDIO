@@ -347,7 +347,7 @@ export function parseLocal(input,current){
  const planar=planarRequest(input);if(planar)return planar;
  // RC30: standard industrial parts (bolts, nuts, bearings, profiles…) and parts composed from named features
  const standard=industrialRequest(input);if(standard)return standard;
- const featured=featureRequest(input);if(featured?.advanced)return featured;
+ const featured=featureRequest(input);if(featured?.advanced||featured?.question)return featured;
  const concept=conceptualRequest(input);if(concept)return concept;
  const t=normalizeBrief(input),i=classifyIntent(t);
  // Explicit bare part names are educational examples, not LLM requests.

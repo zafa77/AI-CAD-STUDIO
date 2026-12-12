@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 1.0.0 RC32 — Mai multe forme de bază și operații din text
+- Baze noi pentru compunerea din text: piese în L, T și U („piesă în L 80x60x10 braț 20”), plăci cu colțuri rotunjite, țevi („țeavă exterior 50 interior 40 lungime 100”).
+- Operații noi: găuri laterale și frontale (pe X sau Y, la o înălțime dată; radiale la cilindri și țevi), poziții exacte („la x 20 y -10” față de centru sau „la 20 de stânga și 15 de jos”), rânduri la pas fix, grile („grilă 4x3 găuri de 5 pas 20”), scobire cu perete dat, decupaje la margine sau la colț.
+- Pe piesele în L/T/U găurile fără poziție se pun în centrul brațelor; dacă sunt mai multe decât brațele, aplicația cere pozițiile. Pozițiile în afara piesei și modelele care nu încap sunt refuzate cu mesaj.
+
 ## 1.0.0 RC31 — Arcuri și filete reale (elice)
 - Două operații noi în programul CAD, validate în `program-090.mjs` și construite în `kernel-100.mjs` cu elicea și sweep-ul din replicad: `spring[Ø mediu, Ø sârmă, pas, înălțime]` și `thread[Ø nominal, pas, lungime]` (creastă la 60°). Limită: 60 de spire.
 - Arcuri de compresie și de tracțiune din text („arc de compresie diametru 20 sârmă 2 pas 5 lungime 40”, „arc de tracțiune 15x1.5x50”). Capete deschise, fără cârlige; mesajul spune asta.

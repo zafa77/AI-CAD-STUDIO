@@ -255,15 +255,34 @@ function shaft(t){
 
 // ───────────────────────── feature composition ─────────────────────────
 
-const FEATURE_WORDS=/\b(?:gauri|gaura|holes?|orificii|orificiu|buzunar\w*|pocket\w*|degajar\w*|locas\w*|canal\w*|slot\w*|fant\w*|bosaj\w*|boss\w*|stift\w*|pin|cep|stud|tesit\w*|chamfer\w*|rotunj\w*|fillet\w*|racordar\w*|raza|alezaj|bore|lamaj\w*|counterbor\w*|filetat\w*|threaded)\b|\bcilindru\b.*\b(?:deasupra|pe fata|on top|sus)\b/;
+const FEATURE_WORDS=/\b(?:gauri|gaura|holes?|orificii|orificiu|buzunar\w*|pocket\w*|degajar\w*|locas\w*|canal\w*|slot\w*|fant\w*|bosaj\w*|boss\w*|stift\w*|pin|cep|stud|tesit\w*|chamfer\w*|rotunj\w*|fillet\w*|racordar\w*|raza|alezaj|bore|lamaj\w*|counterbor\w*|filetat\w*|threaded|scobit\w*|golit\w*|hollow\w*|shell|decupaj\w*|decupar\w*|crestatur\w*|notch\w*|colturi rotunjite|rounded corners)\b|\bcilindru\b.*\b(?:deasupra|pe fata|on top|sus)\b/;
+const SHAPED=/\b(?:piesa|placa|placuta|bloc|block|plate|part)\s*(?:in\s*(?:forma\s*(?:de\s*)?)?)?(l|t|u)\b|\b(l|t|u)[- ]shaped?\b/;
+function shapedOutline(k,A,B,T){
+ if(k==='l')return {pts:[[-A/2,-B/2],[A/2,-B/2],[A/2,-B/2+T],[-A/2+T,-B/2+T],[-A/2+T,B/2],[-A/2,B/2]],spots:[[T/2,-B/2+T/2],[-A/2+T/2,T/2],[-A/2+T/2,-B/2+T/2]]};
+ if(k==='t')return {pts:[[-T/2,-B/2],[T/2,-B/2],[T/2,B/2-T],[A/2,B/2-T],[A/2,B/2],[-A/2,B/2],[-A/2,B/2-T],[-T/2,B/2-T]],spots:[[-(A+T)/4,B/2-T/2],[(A+T)/4,B/2-T/2],[0,-T/2]]};
+ return {pts:[[-A/2,-B/2],[A/2,-B/2],[A/2,B/2],[A/2-T,B/2],[A/2-T,-B/2+T],[-A/2+T,-B/2+T],[-A/2+T,B/2],[-A/2,B/2]],spots:[[-A/2+T/2,T/2],[A/2-T/2,T/2],[0,-B/2+T/2]]};
+}
 function baseOf(t){
+ const sh=t.match(SHAPED);
+ if(sh){const k=sh[1]||sh[2],x3=dims3(t),x2=dims2(t);let [A,B,H]=x3??(x2?[x2[0],x2[1],heightIn(t)??thickIn(t)??10]:[60,40,heightIn(t)??thickIn(t)??10]);
+  const T=get(t,new RegExp('(?:brat\\w*|arm\\w*|latime(?:a)?\\s*brat\\w*)\\s*(?:de\\s*|=\\s*)?'+NUM))??Math.round(Math.min(A,B)/3);
+  if(T>=Math.min(A,B)-1)return {error:'The arm width must be smaller than both sides of the '+k.toUpperCase()+' piece.'};
+  const o=shapedOutline(k,A,B,T);return {kind:'block',shape:k,L:A,W:B,H,arm:T,outline:o.pts,spots:o.spots,assumed:!x3&&!x2};}
+ const tubeAt=t.search(/\b(?:teava|tub|tube|pipe)\b/);
+ if(tubeAt>=0&&!/\b(?:rectangulara|patrata|dreptunghiulara|rectangular|square)\b/.test(t)){
+  let D=get(t,new RegExp('\\b(?:exterior|outer|od)\\s*(?:de\\s*|=\\s*)?'+NUM))??diameterIn(t)??get(t.slice(tubeAt),new RegExp(NUM)),wall=thickIn(t),d=get(t,new RegExp('\\b(?:interior|inner|id)\\s*(?:de\\s*|=\\s*)?'+NUM)),H=lengthIn(t)??heightIn(t);
+  const assumed=D===null||H===null||(d===null&&wall===null);D=D??50;d=d??(wall!==null?D-2*wall:D*.8);H=H??100;
+  if(d<=0||d>=D)return {error:'A tube needs inner Ø < outer Ø.'};
+  return {kind:'cylinder',D,H,bore:d,assumed};}
  const blockAt=t.search(/\b(?:bloc|block|placa|placuta|plate|paralelipiped|cuboid|cub|cube|piesa|baza|base)\b/),cylAt=t.search(/\b(?:cilindru|cylinder|disc|disk|rondela)\b/);
  if(blockAt<0&&cylAt<0)return null;
  if(blockAt>=0&&(cylAt<0||blockAt<cylAt)){
   const head=t.slice(blockAt,blockAt+60);const x3=dims3(head),x2=dims2(head);
   if(/\b(?:cub|cube)\b/.test(head)&&!x3){const s=get(head,new RegExp('(?:latura|side|cub|cube)\\D{0,10}'+NUM))??30;return {kind:'block',L:s,W:s,H:s,assumed:get(head,new RegExp(NUM))===null}}
-  if(x3)return {kind:'block',L:x3[0],W:x3[1],H:x3[2]};
-  if(x2){const th=thickIn(t)??heightIn(t);return {kind:'block',L:x2[0],W:x2[1],H:th??10,assumed:th===null}}
+  const cr=/\b(?:colturi rotunjite|rounded corners)\b/.test(t)?get(t,new RegExp('(?:colturi rotunjite|rounded corners)\\s*(?:de\\s*|cu\\s*)?(?:raza\\s*|r\\s*|radius\\s*)?(?:de\\s*)?'+NUM))??5:0;
+  const mk=(L,W,H,assumed)=>cr?{kind:'block',L,W,H,assumed,corner:Math.min(cr,L/2-.5,W/2-.5),outline:roundedRect(L,W,cr)}:{kind:'block',L,W,H,assumed};
+  if(x3)return mk(x3[0],x3[1],x3[2]);
+  if(x2){const th=thickIn(t)??heightIn(t);return mk(x2[0],x2[1],th??10,th===null)}
   return {kind:'block',L:80,W:50,H:/placa|plate|placuta/.test(head)?8:20,assumed:true};
  }
  const head=t.slice(cylAt);const x2=dims2(head.slice(0,40));
@@ -280,22 +299,48 @@ function positionsFor(base,n,place,inset,pcd){
  if(n%2===0&&n>=6){const k=n/2;return [-ey,ey].flatMap(y=>Array.from({length:k},(_,i)=>[-ex+2*ex*i/(k-1),y]))}
  return Array.from({length:n},(_,i)=>[-ex+2*ex*i/(n-1),0]);
 }
+/** A hole position given in the text: “x 20 y -10” (from the centre) or “20 de stânga și 15 de jos” (from the edges). */
+function exactXY(c,base){
+ const hw=(base.kind==='block'?base.L:base.D)/2,hd=(base.kind==='block'?base.W:base.D)/2;
+ const xy=c.match(/\bx\s*=?\s*(-?\d+(?:\.\d+)?)\s*,?\s*(?:&\s*)?y\s*=?\s*(-?\d+(?:\.\d+)?)/);
+ let x=null,y=null;
+ if(xy){x=+xy[1];y=+xy[2]}
+ else{
+  const from=(words)=>get(c,new RegExp(NUM+'\\s*(?:mm)?\\s*(?:de\\s*|from\\s*)?(?:la\\s*|the\\s*)?(?:marginea\\s*|latura\\s*)?(?:din\\s*|de\\s*)?(?:'+words+')\\b'));
+  const l=from('stanga|left'),r=from('dreapta|right'),bo=from('jos|bottom|fata|front'),tp=from('sus|top|spate|back');
+  if(l===null&&r===null&&bo===null&&tp===null)return null;
+  x=l!==null?-hw+l:r!==null?hw-r:0;y=bo!==null?-hd+bo:tp!==null?hd-tp:0;
+ }
+ if(Math.abs(x)>=hw||Math.abs(y)>=hd)return {error:'That hole position is outside the base ('+fmt(2*hw)+' × '+fmt(2*hd)+' mm).'};
+ return {x,y};
+}
 export function featureRequest(input){
  const t=normalizeIndustrial(input);
  if(!FEATURE_WORDS.test(t))return null;
- const base=baseOf(t);if(!base)return null;
- const b=builder(),notes=[],done=[];let advanced=base.kind==='cylinder';
+ const base=baseOf(t);if(!base)return null;if(base.error)return ask(base.error);
+ const b=builder(),notes=[],done=[];let advanced=base.kind==='cylinder'||!!base.outline;
  const top=base.kind==='block'?base.H:base.H,minXY=base.kind==='block'?Math.min(base.L,base.W):base.D;
- let body=base.kind==='block'?b.box(base.L,base.W,base.H):b.cyl(base.D,base.H);
- notes.push(base.kind==='block'?'Base '+fmt(base.L)+' × '+fmt(base.W)+' × '+fmt(base.H)+' mm.':'Base cylinder Ø'+fmt(base.D)+' × '+fmt(base.H)+' mm.');
+ let body=base.outline?b.extrude(base.H,base.outline):base.kind==='block'?b.box(base.L,base.W,base.H):b.cyl(base.D,base.H);
+ if(base.bore)body=b.cut(body,b.cyl(base.bore,base.H+2,0,0,-1));
+ notes.push(base.shape?base.shape.toUpperCase()+'-shaped base '+fmt(base.L)+' × '+fmt(base.W)+' mm, arm '+fmt(base.arm)+', height '+fmt(base.H)+' mm.':base.bore?'Tube Ø'+fmt(base.D)+' / Ø'+fmt(base.bore)+' × '+fmt(base.H)+' mm.':base.kind==='block'?'Base '+fmt(base.L)+' × '+fmt(base.W)+' × '+fmt(base.H)+' mm'+(base.corner?', corners R'+fmt(base.corner):'')+'.':'Base cylinder Ø'+fmt(base.D)+' × '+fmt(base.H)+' mm.');
+ if(base.corner)done.push('rounded corners R'+fmt(base.corner));
  if(base.assumed)notes.push('Some base dimensions were assumed: give them, e.g. “bloc 80x50x20”.');
  const minDim=Math.min(minXY,base.H);
  const fil=t.match(new RegExp('(?:rotunj\\w*|fillet\\w*|racordar\\w*|raza)(?:\\s*(?:de|r|=))?\\s*'+NUM));
  const cha=t.match(new RegExp('(?:tesit\\w*|chamfer\\w*)(?:\\s*(?:de|=))?\\s*'+NUM));
- if(/\b(?:rotunj\w*|fillet\w*|racordar\w*)\b/.test(t)){const r=clamp(fil?+fil[1]:2,.3,minDim/3);body=b.fillet(body,r);advanced=true;done.push('all edges rounded R'+fmt(r))}
+ const tf=t.replace(/colturi rotunjite(?:\s*(?:de|cu))?(?:\s*(?:raza|r))?(?:\s*de)?\s*\d*(?:\.\d+)?|rounded corners/g,' ');
+ if(/\b(?:rotunj\w*|fillet\w*|racordar\w*)\b/.test(tf)){const r=clamp(fil?+fil[1]:2,.3,minDim/3);body=b.fillet(body,r);advanced=true;done.push('all edges rounded R'+fmt(r))}
  else if(/\b(?:tesit\w*|chamfer\w*)\b/.test(t)){const c=clamp(cha?+cha[1]:1,.2,minDim/3);body=b.chamfer(body,c);advanced=true;done.push('all edges chamfered '+fmt(c)+' mm')}
+ if(/\b(?:scobit\w*|golit\w*|hollow\w*|shell)\b/.test(t)&&!base.bore){
+  if(base.shape)return ask('Hollowing works on blocks, rounded plates and cylinders, not on L/T/U pieces yet.');
+  const w=thickIn(t)??2;if(w*2.5>=minDim)return ask('The wall '+fmt(w)+' mm is too thick for this base.');
+  const inner=base.kind==='cylinder'?b.cyl(base.D-2*w,base.H,0,0,w):base.corner&&base.corner-w>.3?b.extrude(base.H,roundedRect(base.L-2*w,base.W-2*w,base.corner-w),w):b.box(base.L-2*w,base.W-2*w,base.H,0,0,w);
+  body=b.cut(body,inner);advanced=true;done.push('hollowed, wall '+fmt(w)+' mm, open top');
+ }
  // bosses go on top before the holes so a central hole can pass through them
- const clauses=t.split(/,|;|\bsi\b|\band\b|\bplus\b|\bcu\b|\bwith\b/).map(s=>s.trim()).filter(Boolean);
+ // keep “20 de stânga și 15 de jos” and “x 10 și y 5” in one clause
+ const tc=t.replace(/\b(?:si|and)\s+(?=(?:y\b|\d+(?:\.\d+)?\s*(?:mm\s*)?(?:de\s*|from\s*)?(?:la\s*|the\s*)?(?:jos|sus|stanga|dreapta|bottom|top|left|right|fata|spate|front|back)\b))/g,'& ');
+ const clauses=tc.split(/,|;|\bsi\b|\band\b|\bplus\b|\bcu\b|\bwith\b/).map(s=>s.trim()).filter(Boolean);
  let topZ=top;
  for(const c of clauses){
   if(/\b(?:bosaj\w*|boss\w*|stift\w*|pin|cep|stud|stalp\w*)\b/.test(c)||(/\bcilindru\b/.test(c)&&base.kind==='block')){
@@ -306,6 +351,12 @@ export function featureRequest(input){
  }
  for(const c of clauses){
   if(/\b(?:canal de pana|keyway)\b/.test(c))continue;
+  if(/\b(?:decupaj\w*|decupar\w*|crestatur\w*|notch\w*)\b/.test(c)){
+   if(base.kind!=='block')return ask('Edge notches work on blocks and plates.');
+   const [na,nb]=dims2(c)??[base.L*.2,base.W*.3];if(na>=base.L||nb>=base.W)return ask('The notch is larger than the base.');
+   const corner=/\b(?:colt\w*|corner)\b/.test(c);
+   body=b.cut(body,b.box(na+1,nb+(corner?1:0),base.H+2,base.L/2-na/2+.5,corner?base.W/2-nb/2+.5:0,-1));advanced=true;done.push('notch '+fmt(na)+' × '+fmt(nb)+' mm '+(corner?'at a corner':'in the middle of the right edge'));continue;
+  }
   if(/\b(?:buzunar\w*|pocket\w*|degajar\w*|locas\w*)\b/.test(c)){
    const x2=dims2(c),dep=get(c,new RegExp('(?:adanc\\w*|depth|deep|adancime)\\s*(?:de\\s*)?'+NUM))??Math.round(base.H/2*10)/10;
    const round=/\b(?:rotund|circular|round)\b/.test(c)||(!x2&&diameterIn(c)!==null);
@@ -326,6 +377,27 @@ export function featureRequest(input){
    const spec=h??{n:1,d:get(c,new RegExp('(?:alezaj|bore)\\D{0,12}'+NUM)),metric:null};
    const d=spec.d??Math.max(3,Math.round(minXY*.1));if(d>=minXY*.9)return ask('Hole Ø'+d+' is too large for the base.');
    const place=/\b(?:colt\w*|corner\w*)\b/.test(c)?'corners':/\b(?:cerc|pcd|circle|circular|pe diametrul)\b/.test(c)?'circle':/\b(?:centr\w*|center|middle|mijloc)\b/.test(c)||/\b(?:alezaj|bore)\b/.test(c)?'center':/\b(?:linie|rand|row|line|in sir)\b/.test(c)?'row':null;
+   const side=/\b(?:lateral\w*|side|transversal\w*|radial\w*|cross)\b/.test(c)?'x':/\b(?:frontal\w*|din fata|front)\b/.test(c)?'y':null;
+   if(side){
+    const zc=get(c,new RegExp('(?:inaltimea?|height|z)\\s*(?:de\\s*|=\\s*)?'+NUM))??base.H/2;if(zc-d/2<.5||zc+d/2>base.H-.5)return ask('The side hole does not fit the height '+fmt(base.H)+' mm.');
+    const span=base.kind==='cylinder'?base.D:side==='x'?base.L:base.W,across=base.kind==='cylinder'?0:side==='x'?base.W:base.L;
+    const tool=b.turn(b.cyl(d,span+2),90,side==='x'?0:-1,side==='x'?1:0,0);
+    const offs=base.kind==='cylinder'||spec.n===1?[0]:Array.from({length:spec.n},(_,i)=>-across/2+across*(i+.5)/spec.n);
+    const zs=base.kind==='cylinder'&&spec.n>1?Array.from({length:spec.n},(_,i)=>base.H*(i+.5)/spec.n):null;
+    const posS=zs?zs.map(z=>[-span/2-1,0,z]):offs.map(o=>side==='x'?[-span/2-1,o,zc]:[o,-span/2-1,zc]);
+    body=b.cutAt(body,tool,posS);advanced=true;done.push(posS.length+' × Ø'+fmt(d)+' side hole'+(posS.length>1?'s':'')+' along '+(side==='x'?'X':'Y')+(zs?'':' at height '+fmt(zc)+' mm'));continue;
+   }
+   const exact=exactXY(c,base);
+   if(exact){if(exact.error)return ask(exact.error);const dep0=get(c,new RegExp('(?:adanc\\w*|depth|deep)\\s*(?:de\\s*)?'+NUM));body=b.cutAt(body,dep0?b.cyl(d,dep0+1):b.cyl(d,topZ+2),[[exact.x,exact.y,dep0?top-dep0:-1]]);advanced=true;done.push('1 × Ø'+fmt(d)+(dep0?' blind '+fmt(dep0)+' deep':' through')+' hole at x '+fmt(exact.x)+', y '+fmt(exact.y)+' mm from the centre');continue}
+   const grid=c.match(/(?:grila|matrice|grid)\D{0,6}(\d+)x(\d+)/),step=get(c,new RegExp('(?:pas(?:ul)?|pitch|distanta)\\s*(?:de\\s*|=\\s*)?'+NUM));
+   if(base.kind==='block'&&(grid||(step&&spec.n>1))){
+    const cols=grid?+grid[1]:spec.n,rows=grid?+grid[2]:1,p=step??Math.min((base.L-3*d)/Math.max(1,cols-1),(base.W-3*d)/Math.max(1,rows-1||1));
+    if(cols*rows>24||cols<1||rows<1)return ask('At most 24 holes in a grid.');
+    if((cols-1)*p+d>=base.L||(rows-1)*p+d>=base.W)return ask('The hole pattern ('+fmt((cols-1)*p)+' × '+fmt((rows-1)*p)+' mm) does not fit the base.');
+    const posG=[];for(let j=0;j<rows;j++)for(let i=0;i<cols;i++)posG.push([-(cols-1)*p/2+i*p,-(rows-1)*p/2+j*p,-1]);
+    body=b.cutAt(body,b.cyl(d,topZ+2),posG);advanced=true;done.push(posG.length+' × Ø'+fmt(d)+' through holes, '+(rows>1?cols+' × '+rows+' grid':'row')+' at '+fmt(p)+' mm pitch');continue;
+   }
+   if(base.spots&&!place){if(spec.n>base.spots.length)return ask('On a '+base.shape.toUpperCase()+' piece give each hole a position, e.g. “gaură de 6 la x 10 y -5”.');body=b.cutAt(body,b.cyl(d,topZ+2),base.spots.slice(0,spec.n).map(([x,y])=>[x,y,-1]));done.push(spec.n+' × Ø'+fmt(d)+' through hole'+(spec.n>1?'s':'')+' centred on the arms');continue}
    if(base.kind==='block'&&!place&&![1,2,4].includes(spec.n))return ask('Where should the '+spec.n+' holes go: at the corners, in a row (“în linie”) or on a circle (“pe un cerc de 60”)?');
    const pcd=place==='circle'?get(c,new RegExp('(?:cerc|pcd|circle|diametrul)\\D{0,12}'+NUM)):null;
    const inset=get(c,new RegExp('(?:la|at)\\s*'+NUM+'\\s*(?:mm)?\\s*(?:de|from)\\s*(?:margin\\w*|marg\\w*|edge\\w*|colt\\w*|bord\\w*)'))??Math.max(d*1.5,minXY*.12);
