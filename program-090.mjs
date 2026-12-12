@@ -2,7 +2,7 @@ export const OPS={
  box:{n:3,r:0},cube:{n:1,r:0},cylinder:{n:2,r:0},sphere:{n:1,r:0},cone:{n:2,r:0},frustum:{n:3,r:0},
  spring:{n:4,r:0},thread:{n:3,r:0},
  extrude:{n:1,r:0,points:1},revolve:{n:0,r:0,points:1},loft:{n:0,r:0,points:2},
- translate:{n:3,r:1},rotate:{n:7,r:1},add:{n:0,r:2},cut:{n:0,r:2},intersect:{n:0,r:2},
+ translate:{n:3,r:1},scale:{n:1,r:1},rotate:{n:7,r:1},add:{n:0,r:2},cut:{n:0,r:2},intersect:{n:0,r:2},
  fillet:{n:1,r:1},chamfer:{n:1,r:1},compound:{n:0,r:-1},linearPattern:{n:4,r:1},circularPattern:{n:2,r:1}
 };
 const finite=(x,lo=-2000,hi=2000)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi;
@@ -31,6 +31,7 @@ export function validateProgram(p){
   if(rule.points===1)points=polygon(pts,s.op==='revolve');
   else if(rule.points===2){if(pts.length<2||pts.length>8||pts.some((v,j)=>!Array.isArray(v)||v.length!==4||!v.every(x=>finite(x))||v[0]<0.1||j&&v[1]<=pts[j-1][1]))throw Error(s.id+': loft sections [diameter,z,x,y] need increasing Z');points=pts.map(v=>[...v]);}
   else if(pts.length)throw Error(s.id+': unexpected points');
+  if(s.op==='scale'&&!(finite(a[0],0.05,20)&&a[0]!==1))throw Error(s.id+': scale factor must be between 0.05 and 20');
   if(s.op==='rotate'&&(Math.abs(a[0])>360||Math.hypot(...a.slice(4))<1e-6))throw Error(s.id+': invalid rotation');
   if(s.op==='linearPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>12||Math.hypot(...a.slice(1))<0.1))throw Error(s.id+': invalid linear pattern');
   if(s.op==='circularPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>12||a[1]<=0||a[1]>360))throw Error(s.id+': invalid circular pattern');
