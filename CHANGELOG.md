@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.0.0 RC33 — Filete reale implicit și referințe pe model
+- Filetul real (elice, profil 60°) e acum implicit la șuruburi, piulițe, tije filetate/prezoane și la găurile filetate din piesele compuse (cel mult 4 găuri filetate pe piesă). „fără filet” dă varianta rapidă, netedă.
+- Șuruburi: lungime de filet standard (2d+6 / 2d+12 / 2d+25), tijă netedă deasupra, vârf teșit, față de șaibă sub capul hexagonal, cap imbus teșit. Piulițe: filet interior cu teșituri la ambele capete.
+- Piesă nouă: tijă filetată / prezon („tijă filetată M8 x 50”). Filet complet până la 58 de spire; peste, filet la ambele capete (limită a motorului, spusă în mesaj).
+- Referințe: pașii pot avea nume („Head”, „Thread ridge”, „Hole tool Ø5”), fiecare pas arată din ce pași e făcut („Cut: s1 − s8”), iar butonul „Show” evidențiază pasul cu portocaliu pe model.
+- Buton nou „RESET” lângă ISO/TOP/FRONT/FIT/WIRE: readuce vederea implicită, încadrează modelul, oprește wireframe și evidențierea.
+- Limită: construirea cu filet durează mai mult (secunde până la zeci de secunde) și modelul are mult mai multe triunghiuri.
+
 ## 1.0.0 RC32 — Mai multe forme de bază și operații din text
 - Baze noi pentru compunerea din text: piese în L, T și U („piesă în L 80x60x10 braț 20”), plăci cu colțuri rotunjite, țevi („țeavă exterior 50 interior 40 lungime 100”).
 - Operații noi: găuri laterale și frontale (pe X sau Y, la o înălțime dată; radiale la cilindri și țevi), poziții exacte („la x 20 y -10” față de centru sau „la 20 de stânga și 15 de jos”), rânduri la pas fix, grile („grilă 4x3 găuri de 5 pas 20”), scobire cu perete dat, decupaje la margine sau la colț.

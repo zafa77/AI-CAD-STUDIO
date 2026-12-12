@@ -26,6 +26,8 @@ function builder(){
  const add=(op,args=[],refs=[],points=[])=>{if(n>=40)throw Error('TOO_COMPLEX');const id='s'+(++n);steps.push({id,op,args:args.map(r3),refs,points:points.map(p=>p.map(r3))});return id};
  const b={
   add,count:()=>n,
+  // human label for a step, shown in the parameter panel next to its id
+  name:(id,label)=>{const st=steps.find(x=>x.id===id);if(st)st.name=String(label).slice(0,60);return id},
   move:(id,x=0,y=0,z=0)=>Math.abs(x)+Math.abs(y)+Math.abs(z)<1e-9?id:add('translate',[x,y,z],[id]),
   turn:(id,deg,ax,ay,az)=>add('rotate',[deg,0,0,0,ax,ay,az],[id]),
   box:(l,w,h,x=0,y=0,z=0)=>b.move(add('box',[l,w,h]),x,y,z),
@@ -86,7 +88,13 @@ const ask=q=>({question:q,blocked:true});
 
 // ───────────────────────── standard parts ─────────────────────────
 
-const REAL_THREAD=/\b(?:cu filet|filet real|filetat\w*|real thread|with thread|threaded)\b/;
+// RC33: threads are modelled by default; “fără filet” gives the fast plain version.
+const NO_THREAD=/\b(?:fara filet\w*|nefiletat\w*|neted\w*|tija neteda|without threads?|no threads?|unthreaded|plain)\b/;
+const wantsThread=t=>!NO_THREAD.test(t);
+// One thread op holds at most 60 turns; stacked helices do not fuse reliably in the kernel, so a thread is one segment of at most 58 turns.
+const MAX_THREAD_TURNS=58;
+/** Standard thread length of a bolt (ISO 4014): 2d+6 up to 125 mm, 2d+12 up to 200, 2d+25 above. */
+const boltThreadLength=(d,L)=>2*d+(L<=125?6:L<=200?12:25);
 function spring(t){
  const ext=/\b(?:tractiune|extension|tension|intindere)\b/.test(t),x3=dims3(t);
  let wire=get(t,new RegExp('(?:sarma|sarmei|wire|fir)\\s*(?:de\\s*|diam\\w*\\s*|=\\s*)?'+NUM)),Do=diameterIn(t),H=lengthIn(t)??heightIn(t),pitch=get(t,new RegExp('(?:pas(?:ul)?|pitch)\\s*(?:de\\s*|=\\s*)?'+NUM));
@@ -103,29 +111,48 @@ function spring(t){
 function bolt(t){
  const M=metricOf(t);if(!M)return ask('Give the bolt size, e.g. “șurub M8 x 40” (M3–M24).');
  const L=M.len??lengthIn(t)??Math.round(M.d*4);if(L<M.d||L>400)return ask('Bolt length must be between the diameter and 400 mm.');
- const b=builder(),c=Math.min(M.p,M.d*.15),real=REAL_THREAD.test(t);
+ const b=builder(),c=Math.min(M.p,M.d*.15),real=wantsThread(t);
+ const std=boltThreadLength(M.d,L),full=L<=std+2*M.p||/\b(?:filetat complet|filet complet|complet filetat|fully threaded|full thread)\b/.test(t);
+ const Lt=Math.min(full?L-M.p:std,MAX_THREAD_TURNS*M.p);
  let shank;
- if(real){ // core at the minor diameter + a helical 60° ridge up to the nominal diameter; at most 58 turns
-  const rm=M.d/2-.6134*M.p,Lt=Math.min(L-M.p,58*M.p),top=Lt+M.p;
-  shank=b.revolve(top<L-M.p?[[0,0],[rm-c,0],[rm,c],[rm,top],[M.d/2,top+(M.d/2-rm)],[M.d/2,L],[0,L]]:[[0,0],[rm-c,0],[rm,c],[rm,L],[0,L]]);
-  shank=b.union(shank,b.thread(M.d,M.p,Lt,.5*M.p));
- }else shank=b.revolve([[0,0],[M.d/2-c,0],[M.d/2,c],[M.d/2,L],[0,L]]);
+ if(real){ // core at the minor diameter, plain shank above the thread, then a 60° helical ridge up to the nominal diameter
+  const rm=M.d/2-.6134*M.p,top=Lt+.5*M.p,run=M.d/2-rm;
+  shank=b.revolve(top+run<L-.05?[[0,0],[rm-c,0],[rm,c],[rm,top],[M.d/2,top+run],[M.d/2,L],[0,L]]:[[0,0],[rm-c,0],[rm,c],[rm,L],[0,L]]);
+  b.name(shank,'Shank core (thread root)');shank=b.name(b.union(shank,b.name(b.thread(M.d,M.p,Lt-.5*M.p,.5*M.p),'Thread ridge')),'Threaded shank');
+ }else shank=b.name(b.revolve([[0,0],[M.d/2-c,0],[M.d/2,c],[M.d/2,L],[0,L]]),'Plain shank');
  const socket=/\b(?:imbus|allen|socket|cap cilindric|cilindric|hexagon socket|din 912|iso 4762)\b/.test(t),flat=/\b(?:inecat|cap conic|countersunk|flat head|iso 10642|din 7991)\b/.test(t);
  let head,kind;
  if(flat){kind='countersunk socket bolt (ISO 10642 style)';const dk=2*M.d,k=.6*M.d;head=b.frustum(M.d,dk,k,0,0,L);const hole=b.extrude(k*.7+.1,hexagon(M.key),L+k-k*.7);head=b.cut(head,hole)}
- else if(socket){kind='socket head cap bolt (ISO 4762)';head=b.cyl(M.dk,M.d,0,0,L);const depth=.6*M.d;const hole=b.extrude(depth+.1,hexagon(M.key),L+M.d-depth);head=b.cut(head,hole)}
- else{kind='hex bolt (ISO 4017)';const R=M.s/Math.sqrt(3);head=b.extrude(M.k,hexagon(M.s),L);head=b.inter(head,b.frustum(2*R+2,M.s*.95,M.k,0,0,L))}
- const spec=b.done(b.union(shank,head));
- return ok(spec,'M'+M.d+' × '+fmt(L)+' '+kind,['Shank Ø'+M.d+' × '+fmt(L)+' mm, '+(flat?'head Ø'+2*M.d:socket?'head Ø'+M.dk+' × '+M.d+', key '+M.key:'across flats '+M.s+', head '+M.k)+' mm.',real?'Real helical thread, pitch '+M.p+' mm, 60° profile (sharp crests, no run-out), '+fmt(Math.min(L-M.p,58*M.p))+' mm long.':'Thread (pitch '+M.p+' mm) is not modelled; add “cu filet” for a real helical thread (slower to build).']);
+ else if(socket){kind='socket head cap bolt (ISO 4762)';const e=Math.min(.6,M.d*.08);head=b.move(b.revolve([[0,0],[M.dk/2,0],[M.dk/2,M.d-e],[M.dk/2-e,M.d],[0,M.d]]),0,0,L);const depth=.6*M.d;const hole=b.extrude(depth+.1,hexagon(M.key),L+M.d-depth);head=b.cut(head,hole)}
+ else{kind='hex bolt (ISO 4017)';const R=M.s/Math.sqrt(3),wf=Math.min(.6,M.k*.12);head=b.extrude(M.k-wf,hexagon(M.s),L+wf);head=b.inter(head,b.frustum(2*R+2,M.s*.95,M.k,0,0,L));head=b.union(head,b.cyl(M.s*.94,wf+.05,0,0,L))}
+ b.name(head,'Head');
+ const spec=b.done(b.name(b.union(shank,head),'Finished bolt'));
+ return ok(spec,'M'+M.d+' × '+fmt(L)+' '+kind,['Shank Ø'+M.d+' × '+fmt(L)+' mm, '+(flat?'head Ø'+2*M.d:socket?'head Ø'+M.dk+' × '+M.d+', key '+M.key+', chamfered rim':'across flats '+M.s+', head '+M.k+', washer face under the head')+' mm.',real?'Real helical thread, pitch '+M.p+' mm, 60° profile, '+fmt(Lt)+' mm long'+(full?' (fully threaded)':' (standard length, plain shank above)')+', chamfered tip. Add “fără filet” for a fast plain shank.':'Plain shank: the thread (pitch '+M.p+' mm) is not modelled because you asked for no thread.']);
+}
+/** Threaded rod / stud: real thread over the full length up to 58 turns, on both ends (stud style) when longer; chamfered ends. */
+function rod(t){
+ const M=metricOf(t);if(!M)return ask('Give the rod size, e.g. “tijă filetată M8 x 100” (M3–M24).');
+ const L=M.len??lengthIn(t)??M.d*8;if(L<M.d||L>600)return ask('Rod length must be between the diameter and 600 mm.');
+ const b=builder(),c=Math.min(M.p,M.d*.15),real=wantsThread(t),rm=M.d/2-.6134*M.p,R=M.d/2,run=R-rm;
+ const full=L-M.p<=MAX_THREAD_TURNS*M.p,e=Math.min(boltThreadLength(M.d,L),MAX_THREAD_TURNS*M.p,L/2-2*run-1);
+ let body,note;
+ if(!real){body=b.revolve([[0,0],[R-c,0],[R,c],[R,L-c],[R-c,L],[0,L]]);note='Plain rod: thread not modelled because you asked for no thread.'}
+ else if(full){body=b.union(b.revolve([[0,0],[rm-c,0],[rm,c],[rm,L-c],[rm-c,L],[0,L]]),b.thread(M.d,M.p,L-M.p,.5*M.p));note='Real helical thread over the full length, pitch '+M.p+' mm.'}
+ else{body=b.revolve([[0,0],[rm-c,0],[rm,c],[rm,e+.5*M.p],[R,e+.5*M.p+run],[R,L-e-.5*M.p-run],[rm,L-e-.5*M.p],[rm,L-c],[rm-c,L],[0,L]]);
+  body=b.union(body,b.thread(M.d,M.p,e,.5*M.p));body=b.union(body,b.thread(M.d,M.p,e,L-e-.5*M.p));
+  note='Real helical thread on both ends ('+fmt(e)+' mm each, pitch '+M.p+' mm), plain Ø'+M.d+' in the middle: a full-length thread is modelled only up to '+fmt(MAX_THREAD_TURNS*M.p+M.p)+' mm at this pitch.'}
+ b.name(body,'Finished rod');
+ return ok(b.done(body),'M'+M.d+' × '+fmt(L)+' threaded rod (DIN 976 style)',['Ø'+M.d+' × '+fmt(L)+' mm, chamfered ends.',note]);
 }
 function nut(t){
  const M=metricOf(t);if(!M)return ask('Give the nut size, e.g. “piuliță M10” (M3–M24).');
  const b=builder(),R=M.s/Math.sqrt(3),c=Math.min(M.m*.2,(R*1.02-M.s*.475)*Math.tan(Math.PI/6));
  let body=b.extrude(M.m,hexagon(M.s));
  body=b.inter(body,b.revolve([[0,0],[M.s*.475,0],[R*1.02,c],[R*1.02,M.m-c],[M.s*.475,M.m],[0,M.m]]));
- const real=REAL_THREAD.test(t);body=b.cut(body,b.cyl(real?M.d-1.0825*M.p:M.tap,M.m+2,0,0,-1));
- if(real)body=b.cut(body,b.thread(M.d,M.p,M.m));
- return ok(b.done(body),'M'+M.d+' hex nut (ISO 4032)',['Across flats '+M.s+' mm, height '+M.m+' mm, chamfered both sides.',real?'Real internal helical thread, pitch '+M.p+' mm.':'Thread is not modelled: the bore is the tap-drill Ø'+M.tap+' mm; add “cu filet” for a real helical thread.']);
+ b.name(body,'Chamfered hex body');const real=wantsThread(t);body=b.cut(body,b.cyl(real?M.d-1.0825*M.p:M.tap,M.m+2,0,0,-1));
+ b.name(body,'Body with bore');if(real){body=b.name(b.cut(body,b.name(b.thread(M.d,M.p,M.m),'Thread groove tool')),'Body with internal thread');body=b.cut(body,b.frustum(M.d*1.05,M.d-1.0825*M.p,M.p*.6));body=b.cut(body,b.frustum(M.d-1.0825*M.p,M.d*1.05,M.p*.6,0,0,M.m-M.p*.6))}
+ b.name(body,'Finished nut');
+ return ok(b.done(body),'M'+M.d+' hex nut (ISO 4032)',['Across flats '+M.s+' mm, height '+M.m+' mm, chamfered both sides.',real?'Real internal helical thread, pitch '+M.p+' mm, countersunk at both ends. Add “fără filet” for a fast plain bore.':'Plain bore at the tap-drill Ø'+M.tap+' mm: thread not modelled because you asked for no thread.']);
 }
 function washer(t){
  const M=metricOf(t);if(!M)return null;
@@ -162,7 +189,7 @@ function holeSpec(t){
  const n=m[1]?(COUNT[m[1]]??+m[1]):(/gauri|holes|orificii/.test(m[0])?2:1);
  const after=t.slice(t.indexOf(m[0])+m[0].length);
  const M=metricOf(after);const dd=get(after,new RegExp('^\\D{0,24}?'+NUM));
- return {n:clamp(n||1,1,12),d:M?M.tap:dd,metric:M?M.d:null};
+ return {n:clamp(n||1,1,12),d:M?M.tap:dd,metric:M?M.d:null,pitch:M?M.p:null};
 }
 function bracket(t){
  const x3=dims3(t),x2=dims2(t);
@@ -321,7 +348,7 @@ export function featureRequest(input){
  const b=builder(),notes=[],done=[];let advanced=base.kind==='cylinder'||!!base.outline;
  const top=base.kind==='block'?base.H:base.H,minXY=base.kind==='block'?Math.min(base.L,base.W):base.D;
  let body=base.outline?b.extrude(base.H,base.outline):base.kind==='block'?b.box(base.L,base.W,base.H):b.cyl(base.D,base.H);
- if(base.bore)body=b.cut(body,b.cyl(base.bore,base.H+2,0,0,-1));
+ b.name(body,'Base');if(base.bore)body=b.name(b.cut(body,b.cyl(base.bore,base.H+2,0,0,-1)),'Tube');
  notes.push(base.shape?base.shape.toUpperCase()+'-shaped base '+fmt(base.L)+' × '+fmt(base.W)+' mm, arm '+fmt(base.arm)+', height '+fmt(base.H)+' mm.':base.bore?'Tube Ø'+fmt(base.D)+' / Ø'+fmt(base.bore)+' × '+fmt(base.H)+' mm.':base.kind==='block'?'Base '+fmt(base.L)+' × '+fmt(base.W)+' × '+fmt(base.H)+' mm'+(base.corner?', corners R'+fmt(base.corner):'')+'.':'Base cylinder Ø'+fmt(base.D)+' × '+fmt(base.H)+' mm.');
  if(base.corner)done.push('rounded corners R'+fmt(base.corner));
  if(base.assumed)notes.push('Some base dimensions were assumed: give them, e.g. “bloc 80x50x20”.');
@@ -335,7 +362,7 @@ export function featureRequest(input){
   if(base.shape)return ask('Hollowing works on blocks, rounded plates and cylinders, not on L/T/U pieces yet.');
   const w=thickIn(t)??2;if(w*2.5>=minDim)return ask('The wall '+fmt(w)+' mm is too thick for this base.');
   const inner=base.kind==='cylinder'?b.cyl(base.D-2*w,base.H,0,0,w):base.corner&&base.corner-w>.3?b.extrude(base.H,roundedRect(base.L-2*w,base.W-2*w,base.corner-w),w):b.box(base.L-2*w,base.W-2*w,base.H,0,0,w);
-  body=b.cut(body,inner);advanced=true;done.push('hollowed, wall '+fmt(w)+' mm, open top');
+  body=b.name(b.cut(body,b.name(inner,'Cavity')),'Hollowed base');advanced=true;done.push('hollowed, wall '+fmt(w)+' mm, open top');
  }
  // bosses go on top before the holes so a central hole can pass through them
  // keep “20 de stânga și 15 de jos” and “x 10 și y 5” in one clause
@@ -346,7 +373,7 @@ export function featureRequest(input){
   if(/\b(?:bosaj\w*|boss\w*|stift\w*|pin|cep|stud|stalp\w*)\b/.test(c)||(/\bcilindru\b/.test(c)&&base.kind==='block')){
    const d=diameterIn(c)??get(c,new RegExp(NUM))??Math.round(minXY*.3),h=heightIn(c)??get(c,new RegExp(NUM+'\\s*(?:mm)?\\s*(?:inaltime|inalt|height|high|tall)'))??Math.round(Math.min(d,base.H));
    if(d>=minXY)return ask('The boss Ø'+d+' is larger than the base.');
-   body=b.union(body,b.cyl(d,h,0,0,top));topZ=top+h;advanced=true;done.push('boss Ø'+fmt(d)+' × '+fmt(h)+' mm on top');
+   body=b.name(b.union(body,b.name(b.cyl(d,h,0,0,top),'Boss Ø'+fmt(d))),'With boss');topZ=top+h;advanced=true;done.push('boss Ø'+fmt(d)+' × '+fmt(h)+' mm on top');
   }
  }
  for(const c of clauses){
@@ -361,8 +388,8 @@ export function featureRequest(input){
    const x2=dims2(c),dep=get(c,new RegExp('(?:adanc\\w*|depth|deep|adancime)\\s*(?:de\\s*)?'+NUM))??Math.round(base.H/2*10)/10;
    const round=/\b(?:rotund|circular|round)\b/.test(c)||(!x2&&diameterIn(c)!==null);
    if(dep>=base.H)return ask('The pocket depth must be less than the base height ('+fmt(base.H)+' mm).');
-   if(round){const d=diameterIn(c)??get(c,new RegExp(NUM))??minXY*.5;if(d>=minXY-2)return ask('The pocket is larger than the base.');body=b.cut(body,b.cyl(d,dep+1,0,0,top-dep));done.push('round pocket Ø'+fmt(d)+' × '+fmt(dep)+' deep')}
-   else{const [pl,pw]=x2??[base.kind==='block'?base.L*.5:base.D*.4,base.kind==='block'?base.W*.5:base.D*.4];if(base.kind==='block'?(pl>=base.L-2||pw>=base.W-2):Math.hypot(pl,pw)>=base.D-2)return ask('The pocket is larger than the base.');body=b.cut(body,b.box(pl,pw,dep+1,0,0,top-dep));done.push('pocket '+fmt(pl)+' × '+fmt(pw)+' × '+fmt(dep)+' deep')}
+   if(round){const d=diameterIn(c)??get(c,new RegExp(NUM))??minXY*.5;if(d>=minXY-2)return ask('The pocket is larger than the base.');body=b.name(b.cut(body,b.name(b.cyl(d,dep+1,0,0,top-dep),'Round pocket tool')),'With round pocket');done.push('round pocket Ø'+fmt(d)+' × '+fmt(dep)+' deep')}
+   else{const [pl,pw]=x2??[base.kind==='block'?base.L*.5:base.D*.4,base.kind==='block'?base.W*.5:base.D*.4];if(base.kind==='block'?(pl>=base.L-2||pw>=base.W-2):Math.hypot(pl,pw)>=base.D-2)return ask('The pocket is larger than the base.');body=b.name(b.cut(body,b.name(b.box(pl,pw,dep+1,0,0,top-dep),'Pocket tool')),'With pocket');done.push('pocket '+fmt(pl)+' × '+fmt(pw)+' × '+fmt(dep)+' deep')}
    advanced=true;continue;
   }
   if(/\b(?:canal\w*|slot\w*|fant\w*|lumina)\b/.test(c)){
@@ -370,7 +397,7 @@ export function featureRequest(input){
    const dep=get(c,new RegExp('(?:adanc\\w*|depth|deep)\\s*(?:de\\s*)?'+NUM));const h=dep??base.H;const z=dep?top-dep:-1;
    if(sl>=(base.kind==='block'?base.L:base.D)-2)return ask('The slot is longer than the base.');
    const slot=b.union(b.box(sl-sw,sw,h+(dep?1:2)),b.union(b.cyl(sw,h+(dep?1:2),(sl-sw)/2,0,0),b.cyl(sw,h+(dep?1:2),-(sl-sw)/2,0,0)));
-   body=b.cut(body,b.move(slot,0,0,z));done.push((dep?'slot ':'through slot ')+fmt(sl)+' × '+fmt(sw)+(dep?' × '+fmt(dep)+' deep':'')+' (rounded ends)');advanced=true;continue;
+   body=b.name(b.cut(body,b.name(b.move(slot,0,0,z),'Slot tool')),'With slot');done.push((dep?'slot ':'through slot ')+fmt(sl)+' × '+fmt(sw)+(dep?' × '+fmt(dep)+' deep':'')+' (rounded ends)');advanced=true;continue;
   }
   const h=holeSpec(c);
   if(h||/\b(?:alezaj|bore)\b/.test(c)){
@@ -407,13 +434,19 @@ export function featureRequest(input){
    const pos=positionsFor(base,spec.n,place,inset,pcd);
    const thru=topZ+2;const tool=dep?b.cyl(d,dep+1):b.cyl(d,thru);
    let positions=pos.map(([x,y])=>[x,y,dep?top-dep:-1]);
-   body=b.cutAt(body,tool,positions);
+   b.name(tool,'Hole tool Ø'+fmt(d));body=b.name(b.cutAt(body,tool,positions),'With '+pos.length+' × Ø'+fmt(d)+' hole'+(pos.length>1?'s':''));
    if(cb){const cbd=d*1.8,cbh=Math.min(d,base.H/2);body=b.cutAt(body,b.cyl(cbd,cbh+1),pos.map(([x,y])=>[x,y,top-cbh]))}
    done.push(pos.length+' × Ø'+fmt(d)+(spec.metric?' (M'+spec.metric+' threaded, tap drill)':'')+(dep?' blind '+fmt(dep)+' deep':' through')+' hole'+(pos.length>1?'s':'')+(cb?', counterbored Ø'+fmt(d*1.8):'')+(place==='corners'||(!place&&spec.n===4&&base.kind==='block')?' at the corners ('+fmt(inset)+' mm from the edges)':place==='circle'||base.kind==='cylinder'&&pos.length>1?' on a Ø'+fmt(pcd??base.D*.65)+' circle':''));
-   if(spec.metric)notes.push('Threads are not modelled: threaded holes use the tap-drill diameter.');
+   if(spec.metric){
+    const z0=dep?top-dep+spec.pitch:0,len=dep?dep-spec.pitch:topZ,turns=len/spec.pitch;
+    if(!wantsThread(c)||!wantsThread(t))notes.push('Threaded holes left plain at the tap-drill diameter, as requested.');
+    else if(pos.length>4||turns>58||turns<1.5)notes.push('Thread not modelled on these holes ('+(pos.length>4?'more than 4 threaded holes':'thread depth out of range')+'): they use the tap-drill diameter.');
+    else{body=b.name(b.cutAt(body,b.name(b.thread(spec.metric,spec.pitch,len),'M'+spec.metric+' thread groove tool'),pos.map(([x,y])=>[x,y,z0])),'With M'+spec.metric+' threads');done.push('real M'+spec.metric+' × '+spec.pitch+' internal thread in '+(pos.length>1?'each hole':'the hole'));advanced=true}
+   }
   }
  }
  if(!done.length)return null;
+ b.name(body,'Finished part');
  let spec;try{spec=b.done(body)}catch(e){return ask(e.message==='TOO_COMPLEX'?'Too many features for one part (40 CAD steps). Split the request or use fewer holes.':e.message)}
  return {...ok(spec,'Custom part',[notes[0],'Features: '+done.join('; ')+'.',...notes.slice(1)]),advanced};
 }
@@ -422,7 +455,8 @@ export function featureRequest(input){
 
 const STANDARD=[
  [/\b(?:arc(?:uri|ul)?\s*(?:elicoidal\w*|de\s*compresie|de\s*tractiune|spiral\w*)|springs?|resort\w*)\b/,spring],
- [/\b(?:surub\w*|bolt\w*|screw\w*|prezon)\b/,bolt],
+ [/\b(?:tij\w*\s*filetat\w*|bara\s*filetat\w*|prezon\w*|threaded rod|stud|studs|allthread)\b/,rod],
+ [/\b(?:surub\w*|bolt\w*|screw\w*)\b/,bolt],
  [/\b(?:piulit\w*|nut|nuts)\b/,nut],
  [/\b(?:saib\w*|washer\w*)\b/,washer],
  [/\b(?:rulment\w*|bearing\w*)\b/,bearing],
