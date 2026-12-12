@@ -111,12 +111,16 @@ try{
  assert.match(await page.locator('#message').textContent(),/Conceptual car, not AI output/);await page.locator('#selectTool').click();await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/geometric-car.png'});
  const carD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const carFile=await carD;await carFile.saveAs('audit-artifacts/geometric-car.step');
  // RC28: conceptual models from the brief (rule-based shapes), built by the real CAD kernel
- for(const [brief,re,shot] of [['vreau un robot',/Robot built from simple CAD shapes/,'robot'],['fa un gripper de robot',/Parallel robot gripper built/,'gripper'],['brat robotic',/Robot arm built/,'robot-arm'],['vreau sa-l faci pe Stitch',/generic figurine/,'figurine'],['o cana',/Mug built/,'mug']]){
+ for(const [brief,re,shot] of [['vreau un robot',/Robot built from simple CAD shapes/,'robot'],['fa un gripper de robot',/Parallel robot gripper built/,'gripper'],['brat robotic',/Robot arm built/,'robot-arm'],['vreau sa-l faci pe Stitch',/generic figurine/,'figurine'],['o cana',/Mug built/,'mug'],['figurina hulk musculos',/Muscular figurine built/,'figurine-muscular'],['figurina animal cu coada si aripi',/Animal figurine built.*With tail, wings/,'figurine-animal'],['figurina rotunda cu urechi',/Round mascot figurine built.*With ears/,'figurine-round']]){
   await page.locator('#prompt').fill(brief);await page.locator('#generate').click();await wait();
   assert.match(await page.locator('#aiStatus').textContent(),/Smart CAD · no AI download/);assert.match(await page.locator('#message').textContent(),re);
   assert.match(await page.locator('#stats').textContent(),/\d+\.\d+ × \d+\.\d+ × \d+\.\d+ mm/);await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/concept-'+shot+'.png'});
   console.log('Concept "'+brief+'": '+(await page.locator('#stats').textContent()).trim().slice(0,90));
  }
+ // RC29: an unknown object does not start the local AI; the ready models are listed and the AI is offered
+ {const before=await page.locator('#stats').textContent();await page.locator('#prompt').fill('vreau un stitch');await page.locator('#generate').click();
+  await page.waitForFunction(()=>/No ready model for/.test(document.querySelector('#message').textContent));assert.equal(await page.locator('#tryAI').isVisible(),true);assert.equal(await page.locator('#stats').textContent(),before);
+  await page.locator('#prompt').fill('o cana');assert.equal(await page.locator('#tryAI').isVisible(),false);console.log('Unknown object: ready models listed, local AI offered, not started.')}
  // Reported scenario: replace old gear, directly display new rhombus, export.
  await page.locator('[data-type="gear"]').click();await wait();
  await page.locator('#prompt').fill('fa un romb');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Rhombus prism');await wait();

@@ -147,10 +147,10 @@ async function generate(){
  try{
   let response;
   if(mode==='text'){
-   try{response=parseLocal(prompt,current)}catch(e){response={question:e.message,blocked:true}}
+   try{response=useAI?{}:parseLocal(prompt,current)}catch(e){response={question:e.message,blocked:true}}
    // Fast deterministic commands do not need a neural model. Missing known dimensions remain visible.
    if(response.spec){$('aiStatus').textContent=response.route==='smart'?'Smart CAD · no AI download':'Fast CAD · no AI download';busy=false;await build(response.spec,true,null,response.route==='smart'?'smart-cad':source,{prompt,inputType:mode,totalBeforeKernelMs:Math.round(performance.now()-began),notes:response.notes||''});if(response.notes&&revision)msg(response.notes);return}
-   if(response.blocked){generationState('Input needed — previous model shown',true);msg(response.question,true);return}if(engineMode==='auto'){ $('aiStatus').textContent='Complex request · local AI (first use downloads model)'; }
+   if(response.blocked){generationState('Input needed — previous model shown',true);msg(response.question,true);if(response.offerAI)$('tryAI').hidden=false;return}if(engineMode==='auto'){ $('aiStatus').textContent='Complex request · local AI (first use downloads model)'; }
   }
   source=engineMode==='cloud'?'cloud-ai':'local-ai';
   if(mode==='image'&&!observation){

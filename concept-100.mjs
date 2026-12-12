@@ -22,6 +22,11 @@ function builder(k){
   // a cone tilted by `angle` degrees about Y (ears, arms), base placed at (x, y, z)
   tiltedCone:(d,h,angle,x,y,z)=>move(turn(add('cone',[S(d),S(h)]),angle,0,1,0),x,y,z),
   tiltedCyl:(d,h,angle,x,y,z)=>move(turn(add('cylinder',[S(d),S(h)]),angle,0,1,0),x,y,z),
+  // a cylinder tilted about X: angle -60 points backwards (+Y) and up (tails)
+  backCyl:(d,h,angle,x,y,z)=>move(turn(add('cylinder',[S(d),S(h)]),angle,1,0,0),x,y,z),
+  // a thin plate tilted about Y (wings)
+  plate:(l,w,h,angle,x,y,z)=>move(turn(add('box',[S(l),S(w),S(h)]),angle,0,1,0),x,y,z),
+  count:()=>steps.length,
   cut:(a,b)=>add('cut',[],[a,b]),
   union:(a,b)=>add('add',[],[a,b]),
   extrude:(h,pts)=>add('extrude',[S(h)],[],pts.map(p=>p.map(S))),
@@ -77,20 +82,6 @@ const MODELS={
   }
   return b.group(p);
  }},
- figurine:{title:'Figurine',height:140,size:'about 120 × 70 × 140 mm',build(b){
-  const p=[];
-  for(const s of [-1,1]){
-   p.push(b.sphere(22,s*16,-4,11));                  // foot
-   p.push(b.tiltedCone(30,48,s*62,s*26,0,112));      // big ear
-   p.push(b.sphere(16,s*13,-27,110));                // eye
-   p.push(b.tiltedCyl(12,34,s*125,s*24,0,66));       // arm
-  }
-  p.push(b.sphere(60,0,0,48));                       // body
-  p.push(b.sphere(40,0,-13,44));                     // belly
-  p.push(b.sphere(64,0,0,104));                      // head
-  p.push(b.sphere(12,0,-31,97));                     // nose
-  return b.group(p);
- }},
  chair:{title:'Chair',height:850,size:'420 × 420 × 850 mm',build(b){
   const p=[];
   for(const x of [-1,1])for(const y of [-1,1])p.push(b.box(35,35,430,x*185,y*185,0));   // legs
@@ -133,11 +124,93 @@ const MODELS={
  }}
 };
 
+// Figurines follow the description, not a character name (the app has no knowledge of characters):
+// four body types and optional features. Each body returns the parts plus where features attach.
+const FIGURINES={
+ humanoid:{title:'Humanoid figurine',height:148,size:'about 95 × 40 × 148 mm',body(b){
+  const p=[];
+  for(const s of [-1,1]){
+   p.push(b.cylZ(16,62,s*11,0,0));                   // leg
+   p.push(b.box(20,30,8,s*11,-6,0));                 // foot
+   p.push(b.tiltedCyl(12,52,s*160,s*29,0,110));      // arm
+   p.push(b.sphere(16,s*47,0,61));                   // hand
+   p.push(b.sphere(6,s*7,-16,134));                  // eye
+  }
+  p.push(b.box(48,26,54,0,0,58));                    // torso
+  p.push(b.sphere(36,0,0,130));                      // head
+  return {p,head:[0,0,130,18],hip:[0,13,62],back:[0,13,95]};
+ }},
+ muscular:{title:'Muscular figurine',height:131,size:'about 135 × 45 × 131 mm',body(b){
+  const p=[];
+  for(const s of [-1,1]){
+   p.push(b.cylZ(24,56,s*15,0,0));                   // thick leg
+   p.push(b.box(28,36,10,s*15,-6,0));                // big foot
+   p.push(b.sphere(30,s*38,0,92));                   // shoulder
+   p.push(b.tiltedCyl(24,50,s*165,s*42,0,92));       // big arm
+   p.push(b.sphere(28,s*55,0,44));                   // fist
+  }
+  p.push(b.box(72,38,44,0,0,54));                    // chest
+  p.push(b.cylZ(18,10,0,0,96));                      // neck
+  p.push(b.sphere(30,0,0,116));                      // small head
+  return {p,head:[0,0,116,15],hip:[0,19,56],back:[0,19,80]};
+ }},
+ round:{title:'Round mascot figurine',height:112,size:'about 110 × 95 × 112 mm',body(b){
+  const p=[];
+  for(const s of [-1,1]){
+   p.push(b.sphere(28,s*22,-8,12));                  // foot
+   p.push(b.sphere(20,s*17,-40,72));                 // big eye
+   p.push(b.tiltedCyl(12,26,s*110,s*44,0,58));       // short arm
+  }
+  p.push(b.sphere(96,0,0,58));                       // round body
+  p.push(b.sphere(10,0,-48,58));                     // nose
+  return {p,head:[0,0,58,48],hip:[0,46,30],back:[0,40,70]};
+ }},
+ animal:{title:'Animal figurine',height:140,size:'about 120 × 70 × 140 mm',body(b){
+  const p=[];
+  for(const s of [-1,1]){
+   p.push(b.sphere(22,s*16,-4,11));                  // foot
+   p.push(b.sphere(16,s*13,-27,110));                // eye
+   p.push(b.tiltedCyl(12,34,s*125,s*24,0,66));       // arm
+  }
+  p.push(b.sphere(60,0,0,48));                       // body
+  p.push(b.sphere(40,0,-13,44));                     // belly
+  p.push(b.sphere(64,0,0,104));                      // head
+  p.push(b.sphere(12,0,-31,97));                     // nose
+  return {p,head:[0,0,104,32],hip:[0,28,40],back:[0,26,60],ears:true};
+ }}
+};
+const FIG_BODY=[
+ ['muscular',/\b(?:muscul\w*|puternic\w*|voinic\w*|strong|muscular|buff|uria\w*|giant|gigant\w*|lat in umeri|culturist\w*)\b/],
+ ['round',/\b(?:rotund\w*|round|minge|ball|bila|gras\w*|chubby|pufos\w*|blob|ou|egg)\b/],
+ ['animal',/\b(?:animal\w*|creatur\w*|creature|monst(?:ru|ri|er)\w*|alien\w*|extraterestru\w*|pisic\w*|cat|catel\w*|caine|dog|iepur\w*|bunny|rabbit|ursulet\w*|urs|bear|teddy|vulpe|fox|soarece|mouse|koala|panda|urechi mari|big ears|pokemon)\b/],
+ ['humanoid',/./]
+];
+const FIG_FEATURES={
+ ears:/\b(?:urechi|ears?)\b/,tail:/\b(?:coada|tail)\b/,wings:/\b(?:aripi|aripa|wings?)\b/,
+ horns:/\b(?:coarne|corn|horns?)\b/,antennae:/\b(?:antene|antena|antenn\w*)\b/
+};
+const FIG_WORDS=/\b(?:figurin\w*|figur(?:e|ine)|personaj\w*|character|jucari\w*|toy|mascot\w*|papusa|doll|cu|si|and|with|de|un|o|a|an|the|mare|mari|mic|mica|big|small|vreau|fa|make)\b/g;
+
+function figurine(b,t){
+ const kind=FIG_BODY.find(([,re])=>re.test(t))[0];
+ const F=FIGURINES[kind];
+ const {p,head,hip,back,ears}=F.body(b);
+ const [hx,hy,hz,hr]=head;const added=[];
+ const room=n=>b.count()+n<=37;
+ if((ears||FIG_FEATURES.ears.test(t))&&kind!=='animal'&&room(6)){for(const s of [-1,1])p.push(b.tiltedCone(hr*0.55,hr*0.75,s*32,s*hr*0.62,hy,hz+hr*0.6));added.push('ears')}
+ if(ears&&kind==='animal'){for(const s of [-1,1])p.push(b.tiltedCone(22,28,s*30,s*19,0,124))}
+ if(FIG_FEATURES.horns.test(t)&&room(6)){for(const s of [-1,1])p.push(b.tiltedCone(hr*0.35,hr*0.8,s*25,s*hr*0.45,hy,hz+hr*0.8));added.push('horns')}
+ if(FIG_FEATURES.antennae.test(t)&&room(6)){for(const s of [-1,1])p.push(b.tiltedCyl(3,hr*1.2,s*20,s*hr*0.4,hy,hz+hr*0.85));added.push('antennae')}
+ if(FIG_FEATURES.tail.test(t)&&room(3)){p.push(b.backCyl(10,hr*2.2,-65,hip[0],hip[1],hip[2]));added.push('tail')}
+ if(FIG_FEATURES.wings.test(t)&&room(6)){for(const s of [-1,1])p.push(b.plate(4,hr*1.6,hr*2.4,s*35,s*8,back[1],back[2]-hr));added.push('wings')}
+ return {result:b.group(p),F,added};
+}
+
 const RULES=[
  ['arm',/\b(?:brat(?:ul)?\s+(?:de\s+)?robot\w*|robot\w*\s+arm|robot arm|manipulator|brat\s+industrial|industrial arm)\b/],
  ['gripper',/\b(?:gripper\w*|grippe|graifer|apucator|cleste\s+(?:de\s+)?robot|end[- ]?effector|effector|prehensor|robot(?:ic)? (?:hand|claw)|mana\s+de\s+robot|gheara\s+de\s+robot)\b/],
  ['robot',/\b(?:robot\w*|android|droid|humanoid|umanoid)\b/],
- ['figurine',/\b(?:figurin\w*|figur(?:e|ine)|personaj\w*|character|jucari\w*|toy|mascot\w*|creatur\w*|creature|monst(?:ru|ri|er)\w*|alien\w*|extraterestru\w*|papusa|doll|catel\w*|pisic\w*|ursulet\w*|teddy|animal\w*|pokemon)\b/],
+ ['figurine',/\b(?:omulet\w*|erou|eroi|hero|supererou\w*|superhero|luptator\w*|warrior|figurin\w*|figur(?:e|ine)|personaj\w*|character|jucari\w*|toy|mascot\w*|creatur\w*|creature|monst(?:ru|ri|er)\w*|alien\w*|extraterestru\w*|papusa|doll|catel\w*|pisic\w*|ursulet\w*|teddy|animal\w*|pokemon)\b/],
  ['car',/\b(?:masina|masinuta|automobil|car|vehicle|vehicul)\b/],
  ['chair',/\b(?:scaun\w*|chair)\b/],
  ['table',/\b(?:masa|masuta|table|birou|desk)\b/],
@@ -172,17 +245,33 @@ export function conceptualRequest(input){
   if(/\d/.test(t))return null;   // a car brief with numbers (size, wheel count) is left to the other parsers, as before
   return {spec:geometricCar(),route:'smart',notes:'Conceptual car, not AI output. Assumed dimensions: 120 × 82 × 58 mm overall; 4 wheels Ø30 × 10 mm; simplified body and cabin. Edit CAD operations to customize.'};
  }
- const m=MODELS[key];
  const want=conceptSize(t);
- let k=want?want/m.height:1;
- // keep every dimension inside the CAD limits
- const big=key==='chair'||key==='table';
- k=Math.min(Math.max(k,big?0.05:0.2),big?1.3:5);
+ const clamp=(k,big)=>Math.min(Math.max(k,big?0.05:0.2),big?1.3:5);
+ if(key==='figurine'){
+  // a name left after the figurine words and the description ("figurina hulk", "vreau sa-l faci pe Stitch")
+  if(!named){
+   let rest=t.replace(/\d+(?:[.,]\d+)?\s*(?:mm|cm|m)\b/g,' ');
+   for(const [,re] of FIG_BODY.slice(0,-1))rest=rest.replace(new RegExp(re.source,'g'),' ');
+   for(const re of Object.values(FIG_FEATURES))rest=rest.replace(new RegExp(re.source,'g'),' ');
+   rest=rest.replace(FIG_WORDS,' ').replace(/\s+/g,' ').trim();
+   if(rest&&rest.length>=3&&rest.split(' ').length<=3)named=rest;
+  }
+  const kind=FIG_BODY.find(([,re])=>re.test(t))[0];
+  const F=FIGURINES[kind];
+  const k=clamp(want?want/F.height:1,false);
+  let spec,added=[];
+  try{const b=builder(k);const r=figurine(b,t);added=r.added;spec=b.done(r.result)}catch{return null}
+  const size=want?'scaled to about '+Math.round(F.height*k)+' mm high':'assumed size '+F.size;
+  const extra=added.length?' With '+added.join(', ')+'.':'';
+  const who=named?' The app does not know what “'+named+'” looks like: this is a generic figurine built from your description, not that character. Describe it to change it (muscular, round, animal; with ears, tail, wings, horns, antennae) or import a plan from an external AI.':' Describe it to change it: muscular, round, animal; with ears, tail, wings, horns, antennae.';
+  return {spec,route:'smart',notes:F.title+' built from simple CAD shapes (rule-based, not AI), '+size+'.'+extra+who+' Each part is an editable operation.'};
+ }
+ const m=MODELS[key];
+ const k=clamp(want?want/m.height:1,key==='chair'||key==='table');
  let spec;
  try{const b=builder(k);spec=b.done(m.build(b))}catch{return null}   // outside the CAD limits: leave it to the other parsers
  const size=want?'scaled to about '+Math.round(m.height*k)+' mm high':'assumed size '+m.size;
- const who=named?' There is no design for “'+named+'”: this is a generic figurine (big head, big ears) to edit, not that character.':'';
- return {spec,route:'smart',notes:m.title+' built from simple CAD shapes (rule-based, not AI), '+size+'.'+who+' Each part is an editable operation; add “de 200 mm” to the brief to change the size.'};
+ return {spec,route:'smart',notes:m.title+' built from simple CAD shapes (rule-based, not AI), '+size+'. Each part is an editable operation; add “de 200 mm” to the brief to change the size.'};
 }
 
-export const conceptNames=Object.keys(MODELS).concat('car');
+export const conceptNames=Object.keys(MODELS).concat('figurine','car');

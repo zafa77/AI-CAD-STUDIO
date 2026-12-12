@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.0 RC29 — Obiect necunoscut: mesaj clar în loc de AI-ul local care pică
+- Bug raportat: „vreau un stitch” pornea AI-ul local (descărcare mare), care pe Windows a picat cu „requestDevice … DXGI_ERROR_DEVICE_REMOVED” (placa video), iar utilizatorul vedea doar o eroare tehnică.
+- Acum o cerere scurtă, fără cifre, pentru un obiect pe care aplicația nu-l are nu mai pornește singură AI-ul: mesajul spune ce modele gata există (robot, braț robotic, gripper, figurină, mașină, cană, scaun, masă, casă, rachetă, copac), sugerează „figurine <nume>” pentru o figurină generică și cum se descrie o piesă tehnică; butonul „Try local AI” rămâne la alegere (acum chiar sare peste parserul local).
+- Cererile cunoscute (robot, roată dințată, placă, cub, cererile cu dimensiuni, editările) merg ca înainte.
+- Mesajul pentru un obiect necunoscut indică drumul gratuit pentru generare de la zero: „Import AI plan” (promptul se copiază într-un chat AI gratuit, răspunsul se lipește înapoi și se construiește local ca CAD editabil).
+- Figurina refăcută: patru tipuri de corp alese din descriere (umanoid implicit, musculos, rotund, animal) și detalii la cerere (urechi, coadă, aripi, coarne, antene). Urechile nu mai sunt conuri uriașe orizontale. Un nume („figurina hulk”) e recunoscut ca nume, iar mesajul spune că aplicația nu știe cum arată personajul.
+
 ## 1.0.0 RC28 — Scanarea 3D din browser e ascunsă
 - Decizie (utilizator): tabul „Scan 3D” nu mai apare pe site, pentru că pe poze reale reconstrucția din browser nu dă rezultate bune. Scannerul demonstrat live este aplicația nativă de iPhone (ramura `ios-scanner-v1`, ARKit + Vision, totul pe telefon).
 - Pe site rămân tabul Text (descriere → model CAD) și tabul Image (desen 2D → plan CAD).
