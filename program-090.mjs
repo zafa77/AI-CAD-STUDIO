@@ -1,5 +1,6 @@
 export const OPS={
  box:{n:3,r:0},cube:{n:1,r:0},cylinder:{n:2,r:0},sphere:{n:1,r:0},cone:{n:2,r:0},frustum:{n:3,r:0},
+ spring:{n:4,r:0},thread:{n:3,r:0},
  extrude:{n:1,r:0,points:1},revolve:{n:0,r:0,points:1},loft:{n:0,r:0,points:2},
  translate:{n:3,r:1},rotate:{n:7,r:1},add:{n:0,r:2},cut:{n:0,r:2},intersect:{n:0,r:2},
  fillet:{n:1,r:1},chamfer:{n:1,r:1},compound:{n:0,r:-1},linearPattern:{n:4,r:1},circularPattern:{n:2,r:1}
@@ -23,6 +24,9 @@ export function validateProgram(p){
   const rule=OPS[s.op],a=s.args??[],r=s.refs??[],pts=s.points??[];
   if(!Array.isArray(a)||a.length!==rule.n||!a.every(v=>finite(v))||!Array.isArray(r)||!Array.isArray(pts)||(rule.r===-1?(r.length<2||r.length>12||new Set(r).size!==r.length):r.length!==rule.r)||r.some(x=>!ids.has(x)))throw Error(s.id+': invalid arguments or references to earlier steps');
   if(['box','cube','cylinder','sphere','cone','frustum','extrude','fillet','chamfer'].includes(s.op)&&!a.every(x=>finite(x,0.1,1000)))throw Error(s.id+': dimensions must be positive');
+  // RC31 helix ops. spring[meanD,wireD,pitch,height]: round wire on a helix. thread[majorD,pitch,length]: 60° ridge to join to a core or cut from a bore.
+  if(s.op==='spring'&&!(a.every(x=>finite(x,0.1,1000))&&a[1]<a[0]&&a[2]>=a[1]&&a[3]>=a[2]&&a[3]/a[2]<=60))throw Error(s.id+': spring needs wire < mean diameter, pitch ≥ wire and at most 60 turns');
+  if(s.op==='thread'&&!(a.every(x=>finite(x,0.1,1000))&&a[1]<a[0]/3&&a[2]>=a[1]&&a[2]/a[1]<=60))throw Error(s.id+': thread needs pitch < diameter/3 and at most 60 turns');
   let points=[];
   if(rule.points===1)points=polygon(pts,s.op==='revolve');
   else if(rule.points===2){if(pts.length<2||pts.length>8||pts.some((v,j)=>!Array.isArray(v)||v.length!==4||!v.every(x=>finite(x))||v[0]<0.1||j&&v[1]<=pts[j-1][1]))throw Error(s.id+': loft sections [diameter,z,x,y] need increasing Z');points=pts.map(v=>[...v]);}
@@ -30,7 +34,7 @@ export function validateProgram(p){
   if(s.op==='rotate'&&(Math.abs(a[0])>360||Math.hypot(...a.slice(4))<1e-6))throw Error(s.id+': invalid rotation');
   if(s.op==='linearPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>12||Math.hypot(...a.slice(1))<0.1))throw Error(s.id+': invalid linear pattern');
   if(s.op==='circularPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>12||a[1]<=0||a[1]>360))throw Error(s.id+': invalid circular pattern');
-  const inherited=r.reduce((sum,id)=>sum+complexity.get(id),0);const cost=['linearPattern','circularPattern'].includes(s.op)?a[0]*inherited:Math.max(1,inherited);if(cost>120)throw Error('Expanded CAD program exceeds complexity budget');complexity.set(s.id,cost);workload+=['linearPattern','circularPattern'].includes(s.op)?a[0]:1;if(workload>100)throw Error('Program exceeds operation budget');
+  const inherited=r.reduce((sum,id)=>sum+complexity.get(id),0);const cost=['linearPattern','circularPattern'].includes(s.op)?a[0]*inherited:['spring','thread'].includes(s.op)?10:Math.max(1,inherited);if(cost>120)throw Error('Expanded CAD program exceeds complexity budget');complexity.set(s.id,cost);workload+=['linearPattern','circularPattern'].includes(s.op)?a[0]:1;if(workload>100)throw Error('Program exceeds operation budget');
   const clean={id:s.id,op:s.op,args:[...a],refs:[...r],points};ids.set(s.id,clean);return clean;
  });
  if(!ids.has(p.result))throw Error('Result ID does not exist');

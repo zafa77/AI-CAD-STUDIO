@@ -5,8 +5,9 @@ import {validateProgram} from './program-090.mjs';
 //    pulleys, enclosures, stepped shafts with keyways.
 // 2. Feature composition: a base (block, plate, cube, cylinder, disc) plus features named in the text
 //    (holes with placement, threaded / counterbored / blind holes, pockets, slots, bosses, chamfers, fillets).
-// Every result is an editable CAD program (at most 40 steps) checked by validateProgram. Threads are not modelled:
-// threaded holes and nuts use the tap-drill diameter, bolt shanks the nominal diameter.
+// Every result is an editable CAD program (at most 40 steps) checked by validateProgram. Threads are cosmetic by
+// default (tap-drill bores, nominal shanks); “cu filet” builds a real helical thread on bolts and nuts (RC31),
+// and springs are swept along a helix.
 // Coordinates: X right, Y depth, Z up; box and cylinder are centred in XY and start at z = 0.
 
 const NUM='(\\d+(?:\\.\\d+)?)';
@@ -32,6 +33,8 @@ function builder(){
   frustum:(d1,d2,h,x=0,y=0,z=0)=>b.move(add('frustum',[d1,d2,h]),x,y,z),
   extrude:(h,pts,z=0)=>b.move(add('extrude',[h],[],pts),0,0,z),
   revolve:pts=>add('revolve',[],[],pts),
+  spring:(D,w,p,h)=>add('spring',[D,w,p,h]),
+  thread:(D,p,len,z=0)=>b.move(add('thread',[D,p,len]),0,0,z),
   cut:(a,t)=>add('cut',[],[a,t]),
   union:(a,t)=>add('add',[],[a,t]),
   inter:(a,t)=>add('intersect',[],[a,t]),
@@ -83,26 +86,46 @@ const ask=q=>({question:q,blocked:true});
 
 // ───────────────────────── standard parts ─────────────────────────
 
+const REAL_THREAD=/\b(?:cu filet|filet real|filetat\w*|real thread|with thread|threaded)\b/;
+function spring(t){
+ const ext=/\b(?:tractiune|extension|tension|intindere)\b/.test(t),x3=dims3(t);
+ let wire=get(t,new RegExp('(?:sarma|sarmei|wire|fir)\\s*(?:de\\s*|diam\\w*\\s*|=\\s*)?'+NUM)),Do=diameterIn(t),H=lengthIn(t)??heightIn(t),pitch=get(t,new RegExp('(?:pas(?:ul)?|pitch)\\s*(?:de\\s*|=\\s*)?'+NUM));
+ const turns=get(t,new RegExp(NUM+'\\s*(?:spire|turns|coils)'));
+ if(x3){Do=Do??x3[0];wire=wire??x3[1];H=H??x3[2]}
+ const assumed=[];if(Do===null){Do=20;assumed.push('outer Ø20')}if(wire===null){wire=Math.max(.5,Math.round(Do*.1*2)/2);assumed.push('wire Ø'+fmt(wire))}
+ if(pitch===null){pitch=ext?wire*1.05:H!==null&&turns?H/turns:Math.round(wire*2.5*10)/10;if(!turns||H===null)assumed.push('pitch '+fmt(pitch))}
+ if(H===null){H=turns?turns*pitch:Math.round(Do*2);if(!turns)assumed.push('length '+fmt(H))}
+ if(wire>=Do/3||pitch<wire||H<pitch||Do>400||H>1000)return ask('A spring needs wire < a third of the diameter, pitch ≥ wire and length ≥ one pitch, e.g. “arc de compresie diametru 20 sârmă 2 pas 5 lungime 40”.');
+ if(H/pitch>60)return ask('At most 60 coils: increase the pitch or shorten the spring ('+fmt(H/pitch)+' coils requested).');
+ const b=builder();const body=b.move(b.spring(Do-wire,wire,pitch,H),0,0,wire/2);
+ return ok(b.done(body),ext?'Extension spring':'Compression spring',['Outer Ø'+fmt(Do)+', wire Ø'+fmt(wire)+', pitch '+fmt(pitch)+', free length '+fmt(H+wire)+' mm, '+fmt(H/pitch)+' coils.','Open ends (not closed or ground'+(ext?', no hooks':'')+').',assumed.length?'Assumed: '+assumed.join(', ')+' mm.':'']);
+}
 function bolt(t){
  const M=metricOf(t);if(!M)return ask('Give the bolt size, e.g. “șurub M8 x 40” (M3–M24).');
  const L=M.len??lengthIn(t)??Math.round(M.d*4);if(L<M.d||L>400)return ask('Bolt length must be between the diameter and 400 mm.');
- const b=builder(),c=Math.min(M.p,M.d*.15);
- const shank=b.revolve([[0,0],[M.d/2-c,0],[M.d/2,c],[M.d/2,L],[0,L]]);
+ const b=builder(),c=Math.min(M.p,M.d*.15),real=REAL_THREAD.test(t);
+ let shank;
+ if(real){ // core at the minor diameter + a helical 60° ridge up to the nominal diameter; at most 58 turns
+  const rm=M.d/2-.6134*M.p,Lt=Math.min(L-M.p,58*M.p),top=Lt+M.p;
+  shank=b.revolve(top<L-M.p?[[0,0],[rm-c,0],[rm,c],[rm,top],[M.d/2,top+(M.d/2-rm)],[M.d/2,L],[0,L]]:[[0,0],[rm-c,0],[rm,c],[rm,L],[0,L]]);
+  shank=b.union(shank,b.thread(M.d,M.p,Lt,.5*M.p));
+ }else shank=b.revolve([[0,0],[M.d/2-c,0],[M.d/2,c],[M.d/2,L],[0,L]]);
  const socket=/\b(?:imbus|allen|socket|cap cilindric|cilindric|hexagon socket|din 912|iso 4762)\b/.test(t),flat=/\b(?:inecat|cap conic|countersunk|flat head|iso 10642|din 7991)\b/.test(t);
  let head,kind;
  if(flat){kind='countersunk socket bolt (ISO 10642 style)';const dk=2*M.d,k=.6*M.d;head=b.frustum(M.d,dk,k,0,0,L);const hole=b.extrude(k*.7+.1,hexagon(M.key),L+k-k*.7);head=b.cut(head,hole)}
  else if(socket){kind='socket head cap bolt (ISO 4762)';head=b.cyl(M.dk,M.d,0,0,L);const depth=.6*M.d;const hole=b.extrude(depth+.1,hexagon(M.key),L+M.d-depth);head=b.cut(head,hole)}
  else{kind='hex bolt (ISO 4017)';const R=M.s/Math.sqrt(3);head=b.extrude(M.k,hexagon(M.s),L);head=b.inter(head,b.frustum(2*R+2,M.s*.95,M.k,0,0,L))}
  const spec=b.done(b.union(shank,head));
- return ok(spec,'M'+M.d+' × '+fmt(L)+' '+kind,['Shank Ø'+M.d+' × '+fmt(L)+' mm, '+(flat?'head Ø'+2*M.d:socket?'head Ø'+M.dk+' × '+M.d+', key '+M.key:'across flats '+M.s+', head '+M.k)+' mm.','Thread (pitch '+M.p+' mm) is not modelled; the shank is the nominal diameter.']);
+ return ok(spec,'M'+M.d+' × '+fmt(L)+' '+kind,['Shank Ø'+M.d+' × '+fmt(L)+' mm, '+(flat?'head Ø'+2*M.d:socket?'head Ø'+M.dk+' × '+M.d+', key '+M.key:'across flats '+M.s+', head '+M.k)+' mm.',real?'Real helical thread, pitch '+M.p+' mm, 60° profile (sharp crests, no run-out), '+fmt(Math.min(L-M.p,58*M.p))+' mm long.':'Thread (pitch '+M.p+' mm) is not modelled; add “cu filet” for a real helical thread (slower to build).']);
 }
 function nut(t){
  const M=metricOf(t);if(!M)return ask('Give the nut size, e.g. “piuliță M10” (M3–M24).');
  const b=builder(),R=M.s/Math.sqrt(3),c=Math.min(M.m*.2,(R*1.02-M.s*.475)*Math.tan(Math.PI/6));
  let body=b.extrude(M.m,hexagon(M.s));
  body=b.inter(body,b.revolve([[0,0],[M.s*.475,0],[R*1.02,c],[R*1.02,M.m-c],[M.s*.475,M.m],[0,M.m]]));
- body=b.cut(body,b.cyl(M.tap,M.m+2,0,0,-1));
- return ok(b.done(body),'M'+M.d+' hex nut (ISO 4032)',['Across flats '+M.s+' mm, height '+M.m+' mm, chamfered both sides.','Thread is not modelled: the bore is the tap-drill Ø'+M.tap+' mm.']);
+ const real=REAL_THREAD.test(t);body=b.cut(body,b.cyl(real?M.d-1.0825*M.p:M.tap,M.m+2,0,0,-1));
+ if(real)body=b.cut(body,b.thread(M.d,M.p,M.m));
+ return ok(b.done(body),'M'+M.d+' hex nut (ISO 4032)',['Across flats '+M.s+' mm, height '+M.m+' mm, chamfered both sides.',real?'Real internal helical thread, pitch '+M.p+' mm.':'Thread is not modelled: the bore is the tap-drill Ø'+M.tap+' mm; add “cu filet” for a real helical thread.']);
 }
 function washer(t){
  const M=metricOf(t);if(!M)return null;
@@ -326,6 +349,7 @@ export function featureRequest(input){
 // ───────────────────────── router ─────────────────────────
 
 const STANDARD=[
+ [/\b(?:arc(?:uri|ul)?\s*(?:elicoidal\w*|de\s*compresie|de\s*tractiune|spiral\w*)|springs?|resort\w*)\b/,spring],
  [/\b(?:surub\w*|bolt\w*|screw\w*|prezon)\b/,bolt],
  [/\b(?:piulit\w*|nut|nuts)\b/,nut],
  [/\b(?:saib\w*|washer\w*)\b/,washer],
@@ -340,10 +364,9 @@ const STANDARD=[
 /** A standard industrial part named in the brief (bolt M8x40, bearing 608, profile U…), or null. */
 export function industrialRequest(input){
  const t=normalizeIndustrial(input);
- if(/\b(?:arc|spring)\b.*\b(?:elicoidal\w*|compresie|compression|tractiune|helical)\b|\b(?:arc elicoidal|coil spring)\b/.test(t))return ask('Helical springs need a sweep along a helix, which this CAD kernel does not offer. Use “Import AI plan” with an external AI, or model the spring as a tube for its envelope.');
  for(const [re,make] of STANDARD){if(!re.test(t))continue;
   try{const r=make(t);if(r)return r}catch(e){return ask(e.message==='TOO_COMPLEX'?'This part needs more than 40 CAD steps; simplify it.':e.message)}
  }
  return null;
 }
-export const industrialNames=['hex / socket / countersunk bolt M3–M24','nut','washer','ball bearing (608, 6000–6304)','bushing','L bracket','L/U/T/I profile, rectangular tube','V-belt and GT2 pulley','enclosure','stepped shaft with keyway'];
+export const industrialNames=['hex / socket / countersunk bolt M3–M24','nut','washer','ball bearing (608, 6000–6304)','bushing','L bracket','L/U/T/I profile, rectangular tube','V-belt and GT2 pulley','enclosure','stepped shaft with keyway','compression / extension spring'];
