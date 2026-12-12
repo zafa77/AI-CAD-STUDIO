@@ -11,7 +11,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));let browser;
 try{
  browser=await chromium.launch({headless:true,args:['--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
  const page=await browser.newPage({acceptDownloads:true,viewport:{width:1280,height:720}});const errors=[];page.on('pageerror',e=>errors.push(String(e)));
- await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1&allscans');
+ await mkdir('audit-artifacts',{recursive:true});await page.goto('http://127.0.0.1:'+server.address().port+'/?audit=1&allscans');await page.locator('#libraryPanel').evaluate(d=>{d.open=true});// RC28: the part library is collapsed by default
  const wait=()=>page.waitForFunction(()=>document.querySelector('#kernelStatus').textContent.startsWith('Solid built'),{},{timeout:125000});
  await wait();assert.equal(await page.locator('#partTitle').textContent(),'Spur gear');await page.screenshot({path:'audit-artifacts/gear.png'});assert.ok((await page.locator('#kernelStatus').textContent()).includes('CAD '+RELEASE));assert.equal(await page.locator('header .version').textContent(),LABEL);
  await page.locator('#p-module').fill('3');
@@ -110,6 +110,13 @@ try{
  assert.equal(await page.locator('#partTitle').textContent(),'Generative CAD plan');assert.match(await page.locator('#aiStatus').textContent(),/Smart CAD · no AI download/);assert.match(await page.locator('#stats').textContent(),/120\.00 × 82\.00 × 58\.00 mm/);
  assert.match(await page.locator('#message').textContent(),/Conceptual car, not AI output/);await page.locator('#selectTool').click();await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/geometric-car.png'});
  const carD=page.waitForEvent('download');await page.locator('[data-format="step"]').click();const carFile=await carD;await carFile.saveAs('audit-artifacts/geometric-car.step');
+ // RC28: conceptual models from the brief (rule-based shapes), built by the real CAD kernel
+ for(const [brief,re,shot] of [['vreau un robot',/Robot built from simple CAD shapes/,'robot'],['fa un gripper de robot',/Parallel robot gripper built/,'gripper'],['brat robotic',/Robot arm built/,'robot-arm'],['vreau sa-l faci pe Stitch',/generic figurine/,'figurine'],['o cana',/Mug built/,'mug']]){
+  await page.locator('#prompt').fill(brief);await page.locator('#generate').click();await wait();
+  assert.match(await page.locator('#aiStatus').textContent(),/Smart CAD · no AI download/);assert.match(await page.locator('#message').textContent(),re);
+  assert.match(await page.locator('#stats').textContent(),/\d+\.\d+ × \d+\.\d+ × \d+\.\d+ mm/);await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/concept-'+shot+'.png'});
+  console.log('Concept "'+brief+'": '+(await page.locator('#stats').textContent()).trim().slice(0,90));
+ }
  // Reported scenario: replace old gear, directly display new rhombus, export.
  await page.locator('[data-type="gear"]').click();await wait();
  await page.locator('#prompt').fill('fa un romb');await page.locator('#generate').click();await page.waitForFunction(()=>document.querySelector('#partTitle').textContent==='Rhombus prism');await wait();
@@ -266,7 +273,9 @@ try{
   console.log('Turntable photogrammetry: '+(await page.locator('#pgReport').textContent()).split(' · ').slice(0,2).join(' · ')+' -> '+d.join(' × ')+' mm (truth 60 × 40 × 30), closed mesh.');await page.locator('#pgMode').selectOption('walk')}
  const md=page.waitForEvent('download');await page.locator('#photoMat').click();const mf=await md;assert.match(mf.suggestedFilename(),/mat-A4\.svg$/);console.log('Photo scan: '+rep.split(' · ').slice(0,3).join(' · ')+' · '+dims.join(' × ')+' mm (truth 50 × 50 × 40), mat download OK.');await page.locator('#textMode').click();assert.equal(await page.locator('#generate').isVisible(),true);console.log('Scan to print: OBJ loaded, scaled to 40 mm, closed 64 cm³ STL exported on the bed.')}
  // RC22: the Scan 3D tab shows only the turn-the-object scan; the other methods stay reachable with ?allscans
- {const p2=await browser.newPage();await p2.goto('http://127.0.0.1:'+server.address().port+'/');await p2.locator('#scanMode').click();assert.equal(await p2.locator('#scanAll').isVisible(),false);assert.equal(await p2.locator('#pgMode').isVisible(),true);assert.equal(await p2.locator('#pgMode').inputValue(),'walk');assert.equal(await p2.locator('#pgGuide').isVisible(),true);assert.equal(await p2.locator('#quickBuild').isVisible(),false);
+ {const p2=await browser.newPage();await p2.goto('http://127.0.0.1:'+server.address().port+'/');assert.equal(await p2.locator('#scanMode').isVisible(),false);assert.equal(await p2.locator('#textMode').isVisible(),true);assert.equal(await p2.locator('#imageMode').isVisible(),true);
+  // RC28: the browser 3D scan tab is hidden by default and shown with ?scan
+  await p2.goto('http://127.0.0.1:'+server.address().port+'/?scan');await p2.locator('#scanMode').click();assert.equal(await p2.locator('#scanAll').isVisible(),false);assert.equal(await p2.locator('#pgMode').isVisible(),true);assert.equal(await p2.locator('#pgMode').inputValue(),'walk');assert.equal(await p2.locator('#pgGuide').isVisible(),true);assert.equal(await p2.locator('#quickBuild').isVisible(),false);
   // a browser-restored "walk" value (Safari) must not bring back the walk-around guide
   // RC25: a new guided scan replaces photos added before it
   const tiny=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==','base64');await p2.locator('#pgPick').setInputFiles(Array.from({length:30},(_,i)=>({name:'old'+i+'.png',mimeType:'image/png',buffer:tiny})));await p2.waitForFunction(()=>/^30 photo/.test(document.querySelector('#pgCount').textContent));

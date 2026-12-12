@@ -16,6 +16,8 @@ scan-ui-100.mjs → scan-mesh-100.mjs (Scan to print), photo-scan-ui-100.mjs →
 ```
 Atenție: `test.mjs` testează și unele module istorice (ex. `drawing-model-0913`, `placement-091`, `delete-094`).
 
+Text → CAD (RC28): `app-100.mjs` → `spec-095.mjs` (`parseLocal`) → `profiles-095.mjs`, `concept-100.mjs` (modele conceptuale din forme simple: robot, braț robotic, gripper, figurină, mașină etc.), apoi parserul de piese. Tabul Scan 3D e ascuns implicit (`?scan` / `?allscans`).
+
 ## Versiunea
 Se schimbă DOAR în `version-100.mjs` (RELEASE, LABEL), plus `package.json` și eticheta din `index.html`.
 Testul „one release identifier everywhere” pică dacă cele trei nu concordă sau dacă reapare o versiune
