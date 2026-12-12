@@ -76,6 +76,8 @@ function buildProgram(spec){
     else if(['cylinder','cone'].includes(s.op))next=primitive(s.op,{diameter:a[0],height:a[1]});
     else if(s.op==='frustum')next=primitive('frustum',{diameter:a[0],top:a[1],height:a[2]});
     else if(s.op==='sphere')next=primitive('sphere',{diameter:a[0]});
+    else if(s.op==='spring')next=R.sketchHelix(a[2],a[3],a[0]/2).sweepSketch((plane,origin)=>R.sketchCircle(a[1]/2,{plane,origin}),{frenet:true});
+    else if(s.op==='thread'){const depth=.6134*a[1]+.05,half=.45*a[1];next=R.sketchHelix(a[1],a[2],a[0]/2-depth).sweepSketch((plane,origin)=>R.draw([0,-half]).lineTo([depth,0]).lineTo([0,half]).close().sketchOnPlane(plane,origin),{frenet:true})}
     else if(s.op==='extrude')next=poly(s.points,spec.drawing?.curved===true,slotTools.get(s.id)).sketchOnPlane('XY').extrude(a[0]);
     else if(s.op==='revolve')next=poly(s.points).sketchOnPlane('XZ').revolve([0,0,1]);
     else if(s.op==='loft'){const profiles=s.points.map(([d,z,x,y])=>R.drawCircle(d/2).sketchOnPlane('XY',z).translate([x,y,0]));next=profiles[0].loftWith(profiles.slice(1),{ruled:false})}

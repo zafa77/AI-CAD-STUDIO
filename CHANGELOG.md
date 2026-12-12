@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.0.0 RC31 — Arcuri și filete reale (elice)
+- Două operații noi în programul CAD, validate în `program-090.mjs` și construite în `kernel-100.mjs` cu elicea și sweep-ul din replicad: `spring[Ø mediu, Ø sârmă, pas, înălțime]` și `thread[Ø nominal, pas, lungime]` (creastă la 60°). Limită: 60 de spire.
+- Arcuri de compresie și de tracțiune din text („arc de compresie diametru 20 sârmă 2 pas 5 lungime 40”, „arc de tracțiune 15x1.5x50”). Capete deschise, fără cârlige; mesajul spune asta.
+- Filet real la cerere pe șuruburi și piulițe („șurub M8 x 40 cu filet”, „piuliță M10 cu filet”): miez la diametrul interior plus creasta elicoidală, respectiv canal tăiat în piuliță. Vârfuri ascuțite, fără ieșire de filet. Implicit filetul rămâne nemodelat, pentru că cel real se construiește mult mai lent (≈10 s pentru M8 x 40 în audit).
+- Găurile filetate din piesele compuse rămân la diametrul de burghiu.
+
 ## 1.0.0 RC30 — Piese industriale din text, fără AI
 - `industrial-100.mjs`, apelat din `parseLocal` înaintea parserului vechi:
   - Piese standard cu dimensiuni de catalog: șuruburi hexagonale (ISO 4017), cu cap cilindric imbus (ISO 4762) și cu cap înecat, M3–M24; piulițe (ISO 4032); șaibe (ISO 7089); rulmenți 623–6304 (d, D, B din tabel); bucșe, cu sau fără guler; colțare în L, cu găuri și nervură; profile L, U, T, I și țeavă rectangulară; fulii trapezoidale și GT2; carcase cu pereți, colțuri rotunjite, stâlpi pentru șuruburi și capac; arbori în trepte cu canal de pană (DIN 6885).
