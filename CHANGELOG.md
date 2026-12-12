@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 1.0.0 RC28 — Scanarea 3D din browser e ascunsă
+- Decizie (utilizator): tabul „Scan 3D” nu mai apare pe site, pentru că pe poze reale reconstrucția din browser nu dă rezultate bune. Scannerul demonstrat live este aplicația nativă de iPhone (ramura `ios-scanner-v1`, ARKit + Vision, totul pe telefon).
+- Pe site rămân tabul Text (descriere → model CAD) și tabul Image (desen 2D → plan CAD).
+- Codul scanării din browser rămâne și se deschide cu `?scan` (sau `?allscans` pentru toate metodele); smoke-ul îl testează în continuare așa și verifică în plus că tabul e ascuns implicit.
+- Biblioteca de piese din stânga (startere parametrice și exemple de planuri CAD) e strânsă implicit într-un panou „Part library”, ca pagina să nu se mai lungească; se deschide cu un clic.
+- Text → CAD mai larg: pe lângă piesele tehnice, briefuri ca „vreau un robot”, „fă un gripper de robot”, „braț robotic”, „figurină”, „cană”, „scaun”, „masă”, „casă”, „rachetă”, „copac” construiesc un model conceptual din forme CAD simple (cutii, cilindri, sfere, conuri), editabil pas cu pas (`concept-100.mjs`). Bazat pe reguli, nu pe AI; mărimea se poate da în brief („robot de 30 cm”).
+- Un personaj cu nume („vreau să-l faci pe X”) primește o figurină generică (cap mare, urechi mari) și mesajul spune clar că nu e designul acelui personaj.
+- Briefurile pentru piese tehnice (plăci, roți dințate, găuri, flanșe etc.) merg ca înainte la parserul de piese; mașina conceptuală nu s-a schimbat.
+
 ## 1.0.0 RC27 — Scanarea nu mai închide pagina pe telefon
 - Bug raportat (Chrome pe iPhone): după construirea modelului pagina se reîncărca și ajungea în tabul Text. Cauză: memoria. Măsurat local, reconstrucția din 80 de poze depășea 1 GB (și ~8 minute pe PC), iar browserul de pe telefon închidea pagina.
 - Reconstrucția folosește acum cel mult 40 de poze distribuite uniform din scanare (măsurat: ~0,67 GB în Node, față de 1,07 GB la 80 de poze); reîncercarea cu alte lentile (care repeta tot calculul de 4 ori) rămâne doar în modul cu rotire.
