@@ -343,7 +343,59 @@ function parsePrevious(input,current){
  try{return {spec:validate({type:"custom",params:{},ops}),notes:count+" independent "+type+" bodies. "+(gapMatch?"":"Example gap: 10 mm. ")+(one.notes||"")+" Edit dimensions and positions independently."}}catch(e){return {question:e.message,blocked:true}}
 }
 
-export function parseLocal(input,current){
+// RC34: uniform scaling of the model on screen ("scaleaza 150%", "de 2 ori mai mare", "fa-l lung de 120 mm").
+// A whole-message command only: anything else in the sentence falls through to the normal parsers.
+const SCALE_FILL=/\b(?:te rog|please|modelul|model|piesa|obiectul|object|part|it|the|il|l|o|uniform|proportional|pastrand proportiile|keeping proportions|tot|totul|sa fie|sa aiba|fa|make|vreau|want|de|la|cu|to|by|at|mm|si|and)\b/g;
+const NOSCALE=['teeth','holes','pressure','fullness'];
+const r4=x=>Math.round(x*1e4)/1e4;
+export function scaleRequest(input,current,bounds){
+ const t=normalizeBrief(input).replace(/[-–]/g,' ').replace(/\s+/g,' ').trim();
+ const N='(\\d+(?:\\.\\d+)?)';let f=null,rest=t,target=null,m;
+ const take=re=>{const x=rest.match(re);if(x)rest=rest.replace(x[0],' ');return x};
+ if(m=take(new RegExp('\\b(?:scale|scaleaza|scalare|scalat|rescale|resize|redimensioneaza)\\s*(?:la|cu|to|by|at)?\\s*(?:x|×|=)?\\s*'+N+'\\s*(%|x|×)?')))f=m[2]==='%'||!m[2]&&+m[1]>20?+m[1]/100:+m[1];
+ else if(m=take(new RegExp('(?:\\b(?:mareste|micsoreaza|fa)\\w*\\s+(?:(?:l|il|o|modelul|piesa|obiectul)\\s+)?)?de\\s+'+N+'\\s+ori(?:\\s+mai\\s+(mare|mic|mica))?')))f=/\bmicsoreaz/.test(m[0])||/^mic/.test(m[2]||'')?1/+m[1]:(/\bmarest/.test(m[0])||m[2]?+m[1]:null);
+ else if(m=take(new RegExp('\\b'+N+'\\s*(?:x|times)\\s+(bigger|larger|smaller)')))f=m[2]==='smaller'?1/+m[1]:+m[1];
+ else if(m=take(new RegExp('\\b(mareste|micsoreaza|increase|enlarge|shrink|reduce)\\w*\\s+(?:(?:l|il|o|it|modelul|piesa|obiectul)\\s+)?(?:cu|by)\\s+'+N+'\\s*%')))f=/^(?:mic|shr|red)/.test(m[1])?1-+m[2]/100:1+m[2]/100;
+ else if(take(/\b(?:dubleaza\w*|double(?: the)? size|twice as (?:big|large))\b/))f=2;
+ else if(take(/\b(?:injumatateste\w*|half(?: the)? size|halve)\b/))f=.5;
+ else if(/\b(?:scale|scaleaza|scalare|rescale|resize|redimensioneaza|fa l|fa o|make it|pastrand proportiile|proportional)\b/.test(t)&&(m=take(new RegExp('\\b(lung\\w*|long|length|inalt\\w*|tall|high|height|lat|latime\\w*|wide|width)\\s*(?:de|of|=|la)?\\s*'+N)))){
+  target={axis:/^(?:lung|long|length)/.test(m[1])?'long':/^(?:inalt|tall|high|height)/.test(m[1])?'z':'y',value:+m[2]};take(/\b(?:scale|scaleaza|scalare|rescale|resize|redimensioneaza)\b/);
+ }
+ if(f===null&&!target)return null;
+ if(/[a-z]/.test(rest.replace(SCALE_FILL,' ')))return null;
+ if(!current)return {question:'Build a model first, then scale it (for example: “scalează 150%” or “de 2 ori mai mare”).',blocked:true};
+ if(current.drawing)return {question:'A model made from a drawing is sized with its own scale field (Apply scale), not with a scale command.',blocked:true};
+ let how='';
+ if(target){
+  const b=Array.isArray(bounds)&&bounds.length===3&&bounds.every(x=>Number.isFinite(x)&&x>0)?bounds:null;
+  if(!b)return {question:'The current size is not known yet. Rebuild the model, or give a factor such as “scalează 150%”.',blocked:true};
+  const now=target.axis==='long'?Math.max(...b):target.axis==='z'?b[2]:b[1],label=target.axis==='long'?'longest size':target.axis==='z'?'height (Z)':'width (Y)';
+  f=target.value/now;how=' The '+label+' was '+r4(now)+' mm and becomes '+r4(target.value)+' mm.';
+ }
+ if(!Number.isFinite(f)||f<.05||f>20)return {question:'The scale factor must be between 0.05 and 20 (5% to 2000%).',blocked:true};
+ if(Math.abs(f-1)<1e-6)return {question:'That is the current size already (factor 1).',blocked:true};
+ f=Math.round(f*1e6)/1e6;
+ const pct=r4(f*100)+'%';
+ try{
+  if(current.type==='program'){
+   const steps=current.steps.map(x=>({...x})),last=steps.find(x=>x.id===current.result);
+   let total=f,result=current.result;
+   if(last.op==='scale'){total=Math.round(last.args[0]*f*1e6)/1e6;if(Math.abs(total-1)<1e-6){const kept=steps.filter(x=>x!==last);return {spec:validate({type:'program',params:{},steps:kept,result:last.refs[0]}),notes:'Back to the original size (scale step removed).'+how,route:'smart'}}last.args=[total];last.name='Scaled ×'+r4(total)}
+   else{const n=Math.max(...steps.map(x=>+x.id.slice(1)))+1;if(n>99||steps.length>=40)return {question:'This plan is at the step limit, so a scale step cannot be added. Rebuild the part with other dimensions.',blocked:true};result='s'+n;steps.push({id:result,op:'scale',args:[f],refs:[current.result],points:[],name:'Scaled ×'+r4(f)})}
+   const std=steps.some(x=>x.op==='thread'||/bolt|nut|rod|bearing/i.test(x.name||''));
+   return {spec:validate({type:'program',params:{},steps,result}),notes:'Scaled uniformly to '+pct+' about the origin'+(total!==f?' (total factor ×'+r4(total)+')':'')+'.'+how+' The scale is one editable step at the end of the plan.'+(std?' A scaled standard part no longer matches its standard sizes.':''),route:'smart'};
+  }
+  if(current.type==='custom'){
+   const ops=current.ops.map(o=>({...o,params:Object.fromEntries(Object.entries(o.params).map(([k,v])=>[k,NOSCALE.includes(k)?v:r4(v*f)])),x:r4((o.x||0)*f),y:r4((o.y||0)*f),z:r4((o.z||0)*f)}));
+   return {spec:validate({type:'custom',params:{},ops}),notes:'Scaled uniformly to '+pct+': every dimension and position multiplied by '+f+'.'+how,route:'smart'};
+  }
+  const params=Object.fromEntries(Object.entries(current.params).map(([k,v])=>[k,NOSCALE.includes(k)||typeof v!=='number'?v:r4(v*f)]));
+  return {spec:validate({type:current.type,params}),notes:'Scaled uniformly to '+pct+': every length parameter multiplied by '+f+' (counts and angles unchanged).'+how,route:'fast'};
+ }catch(e){return {question:'That scale gives a dimension outside the allowed range ('+e.message+'). Use a smaller change.',blocked:true}}
+}
+
+export function parseLocal(input,current,bounds){
+ const scaled=scaleRequest(input,current,bounds);if(scaled)return scaled;
  const planar=planarRequest(input);if(planar)return planar;
  // RC30: standard industrial parts (bolts, nuts, bearings, profiles…) and parts composed from named features
  const standard=industrialRequest(input);if(standard)return standard;

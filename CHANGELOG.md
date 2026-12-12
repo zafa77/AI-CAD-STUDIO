@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.0 RC34 — Scalare din text și export verificat în mm
+- Comandă nouă de scalare uniformă a modelului de pe ecran: „scalează 150%”, „scale 2”, „de 2 ori mai mare”, „fă-l de 2 ori mai mic”, „mărește cu 20%”, „dublează”, „fă-l lung de 120 mm”, „scalează la înălțimea 100”.
+- Planurile CAD primesc un singur pas „Uniform scale” la final (operație nouă `scale[factor]`, 0,05–20), editabil și reversibil; scalările repetate se combină. Piesele parametrice (roată dințată, placă, flanșă…) și modelele din corpuri simple își înmulțesc lungimile; numărul de dinți, de găuri și unghiurile rămân.
+- Comanda trebuie să fie tot mesajul; fără model, cu factor în afara limitelor sau cu mărime curentă necunoscută aplicația întreabă. Modelele din desen se dimensionează în continuare cu „Apply scale”.
+- Avertisment: o piesă standard scalată (șurub, rulment) nu mai respectă dimensiunile din standard.
+- Verificat în auditul din browser: fișierul STEP declară milimetri (SI_UNIT .MILLI. .METRE.) și are dimensiunea scalată. STL și OBJ nu au unități în format; valorile sunt în mm.
+
 ## 1.0.0 RC33 — Filete reale implicit și referințe pe model
 - Filetul real (elice, profil 60°) e acum implicit la șuruburi, piulițe, tije filetate/prezoane și la găurile filetate din piesele compuse (cel mult 4 găuri filetate pe piesă). „fără filet” dă varianta rapidă, netedă.
 - Șuruburi: lungime de filet standard (2d+6 / 2d+12 / 2d+25), tijă netedă deasupra, vârf teșit, față de șaibă sub capul hexagonal, cap imbus teșit. Piulițe: filet interior cu teșituri la ambele capete.

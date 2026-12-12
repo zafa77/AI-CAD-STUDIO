@@ -82,6 +82,7 @@ function buildProgram(spec){
     else if(s.op==='revolve')next=poly(s.points).sketchOnPlane('XZ').revolve([0,0,1]);
     else if(s.op==='loft'){const profiles=s.points.map(([d,z,x,y])=>R.drawCircle(d/2).sketchOnPlane('XY',z).translate([x,y,0]));next=profiles[0].loftWith(profiles.slice(1),{ruled:false})}
     else if(s.op==='translate')next=copy(r[0]).translate(a);
+    else if(s.op==='scale')next=copy(r[0]).scale(a[0],[0,0,0]);
     else if(s.op==='rotate')next=copy(r[0]).rotate(a[0],a.slice(1,4),a.slice(4,7));
     else if(['add','cut','intersect'].includes(s.op)){
      const left=get(r[0]),right=get(r[1]),before=volumeOf(left);next=s.op==='add'?left.fuse(right):s.op==='cut'?left.cut(right):left.intersect(right);
