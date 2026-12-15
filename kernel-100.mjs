@@ -4,7 +4,7 @@ import {fitProfile,capsulePath} from './profile-primitives-0912.mjs';
 import {validate,gearPoints,ovoidProfile} from './spec-095.mjs';
 import {validatePlaced,poses,axisAngle,partCount,transformPoint} from './placement-100.mjs';
 import {RELEASE} from './version-100.mjs';
-let R,OC,shape,mesh,revision=0,drawingCutChecks=[];
+let R,OC,shape,mesh,revision=0,drawingCutChecks=[],kernelWarnings=[];
 async function init(){
  if(R)return;
  const root='https://cdn.jsdelivr.net/npm/replicad-opencascadejs@1.2.1/';
@@ -60,7 +60,10 @@ function topology(s){
  try{if(OC?.BRepCheck_Analyzer_2){checker=new OC.BRepCheck_Analyzer_2(s.wrapped,true,false);const fn=checker.IsValid_2??checker.IsValid;if(typeof fn==='function'){const valid=fn.call(checker);if(typeof valid==='boolean')status=valid?'passed':'failed'}}}catch{}finally{checker?.delete?.()}
  if(status==='failed')throw Error('OpenCascade topology check failed');return status;
 }
+/** 60° helical thread ridge: root radius D/2 − 0.6134·p, crest at D/2. */
+function threadSolid(D,p,len){const depth=.6134*p+.05,half=.45*p;return R.sketchHelix(p,len,D/2-depth).sweepSketch((plane,origin)=>R.draw([0,-half]).lineTo([depth,0]).lineTo([0,half]).close().sketchOnPlane(plane,origin),{frenet:true})}
 function buildProgram(spec){
+ const byId=new Map(spec.steps.map(x=>[x.id,x]));
  const table=new Map(),drawingFeatures=spec.drawing?.holes.filter(h=>h.enabled)||[],priorBoxes=[];let cutIndex=0;
  const release=s=>{try{s?.delete?.()}catch{}};
  const get=id=>table.get(id);
@@ -77,7 +80,7 @@ function buildProgram(spec){
     else if(s.op==='frustum')next=primitive('frustum',{diameter:a[0],top:a[1],height:a[2]});
     else if(s.op==='sphere')next=primitive('sphere',{diameter:a[0]});
     else if(s.op==='spring')next=R.sketchHelix(a[2],a[3],a[0]/2).sweepSketch((plane,origin)=>R.sketchCircle(a[1]/2,{plane,origin}),{frenet:true});
-    else if(s.op==='thread'){const depth=.6134*a[1]+.05,half=.45*a[1];next=R.sketchHelix(a[1],a[2],a[0]/2-depth).sweepSketch((plane,origin)=>R.draw([0,-half]).lineTo([depth,0]).lineTo([0,half]).close().sketchOnPlane(plane,origin),{frenet:true})}
+    else if(s.op==='thread')next=threadSolid(a[0],a[1],a[2]);
     else if(s.op==='extrude')next=poly(s.points,spec.drawing?.curved===true,slotTools.get(s.id)).sketchOnPlane('XY').extrude(a[0]);
     else if(s.op==='revolve')next=poly(s.points).sketchOnPlane('XZ').revolve([0,0,1]);
     else if(s.op==='loft'){const profiles=s.points.map(([d,z,x,y])=>R.drawCircle(d/2).sketchOnPlane('XY',z).translate([x,y,0]));next=profiles[0].loftWith(profiles.slice(1),{ruled:false})}
@@ -86,7 +89,14 @@ function buildProgram(spec){
     else if(s.op==='rotate')next=copy(r[0]).rotate(a[0],a.slice(1,4),a.slice(4,7));
     else if(['add','cut','intersect'].includes(s.op)){
      const left=get(r[0]),right=get(r[1]),before=volumeOf(left);next=s.op==='add'?left.fuse(right):s.op==='cut'?left.cut(right):left.intersect(right);
-     const after=volumeOf(next);if(before!==null&&after!==null&&s.op==='cut'&&before-after<=Math.max(1e-7,before*1e-8))throw Error('Cut did not remove material; check tool position');
+     let after=volumeOf(next);const removed=v=>before!==null&&v!==null&&before-v>Math.max(1e-7,before*1e-8);
+     if(before!==null&&after!==null&&s.op==='cut'&&!removed(after)){
+      // RC36: the OpenCascade boolean sometimes ignores a helical thread tool at certain lengths. Retry the thread a fraction of a pitch shorter; if it still fails, keep the plain (tap-drill) hole and say so instead of failing the whole part.
+      const chain=[];let src=byId.get(r[1]);while(src&&(src.op==='translate'||src.op==='rotate')&&src.refs.length===1){chain.unshift(src);src=byId.get(src.refs[0])}
+      if(!src||src.op!=='thread')throw Error('Cut did not remove material; check tool position');
+      let fixed=false;for(const k of [.37,.71,1.13]){const len=src.args[2]-k*src.args[1];if(len<src.args[1])break;let tool=threadSolid(src.args[0],src.args[1],len);for(const c of chain)tool=c.op==='translate'?tool.translate(c.args):tool.rotate(c.args[0],c.args.slice(1,4),c.args.slice(4,7));let trial;try{trial=left.cut(tool)}finally{release(tool)}const v=volumeOf(trial);if(removed(v)){release(next);next=trial;after=v;fixed=true;break}release(trial)}
+      if(!fixed){release(next);next=left.clone();kernelWarnings.push((s.name||s.id)+': the CAD engine could not cut this internal thread, so the hole stays at its drill size.')}
+     }
      if(s.op==='cut'&&spec.drawing){const h=drawingFeatures[cutIndex++],d=spec.drawing,b=featureBox(h,d),depth=h.mode==='pocket'?h.depth:d.thickness,toolHeight=h.mode==='pocket'?depth+1:d.thickness+2;drawingCutChecks.push(verifyCutVolume(before,after,volumeOf(right),toolHeight,depth,!priorBoxes.some(q=>overlapBox(q,b))));priorBoxes.push(b);}
     }
     else if(s.op==='fillet'||s.op==='chamfer')next=get(r[0])[s.op](a[0]);
@@ -161,10 +171,10 @@ self.onmessage=e=>{const {id,action,spec,format,rev,release}=e.data;chain=chain.
  if(action==='clear'){shape?.delete?.();shape=null;mesh=null;revision++;self.postMessage({id,ok:true,release:RELEASE});return;}
  await init();
  if(action==='build'||action==='validate'){
-  drawingCutChecks=[];const t=performance.now(),built=placedModel(spec),next=built.solid;let m=built.mesh,quality;try{const v=volumeOf(next),topo=topology(next);if(!m.vertices.length||!m.triangles.length||m.vertices.length%3||m.triangles.length%3||!m.vertices.every(Number.isFinite)||!m.triangles.every(i=>Number.isInteger(i)&&i>=0&&i<m.vertices.length/3))throw Error('Invalid mesh');const b=bounds(m);if(b.some(x=>!Number.isFinite(x)||x<=1e-6||x>10000))throw Error('Invalid model extents');const expected=spec.placements?.some(p=>axisAngle(p.rotation).angle)?null:expectedBounds(spec);const deviations=expected?expected.map((x,i)=>Math.abs(x-b[i])):null;const tolerance=0.15;if(deviations&&deviations.some(x=>x>tolerance))throw Error('Dimensional check failed: mesh extents differ from requested dimensions');quality={volume:v,topology:topo,bounds:b,dimensional:expected?'passed':'not independently checked',deviations,tolerance,drawingCuts:spec.drawing?drawingCutChecks:null};}catch(e){next.delete?.();throw e}
+  drawingCutChecks=[];kernelWarnings=[];const t=performance.now(),built=placedModel(spec),next=built.solid;let m=built.mesh,quality;try{const v=volumeOf(next),topo=topology(next);if(!m.vertices.length||!m.triangles.length||m.vertices.length%3||m.triangles.length%3||!m.vertices.every(Number.isFinite)||!m.triangles.every(i=>Number.isInteger(i)&&i>=0&&i<m.vertices.length/3))throw Error('Invalid mesh');const b=bounds(m);if(b.some(x=>!Number.isFinite(x)||x<=1e-6||x>10000))throw Error('Invalid model extents');const expected=spec.placements?.some(p=>axisAngle(p.rotation).angle)?null:expectedBounds(spec);const deviations=expected?expected.map((x,i)=>Math.abs(x-b[i])):null;const tolerance=0.15;if(deviations&&deviations.some(x=>x>tolerance))throw Error('Dimensional check failed: mesh extents differ from requested dimensions');quality={volume:v,topology:topo,bounds:b,dimensional:expected?'passed':'not independently checked',deviations,tolerance,drawingCuts:spec.drawing?drawingCutChecks:null};}catch(e){next.delete?.();throw e}
   if(action==='validate'){next.delete?.();self.postMessage({id,ok:true,release:RELEASE,quality,ms:Math.round(performance.now()-t)});return;}
   shape?.delete?.();shape=next;mesh=m;revision++;
-  self.postMessage({id,ok:true,release:RELEASE,rev:revision,vertices:m.vertices,triangles:m.triangles,normals:m.normals,parts:built.parts,bounds:bounds(m),quality,ms:Math.round(performance.now()-t)});return;
+  self.postMessage({id,ok:true,release:RELEASE,rev:revision,vertices:m.vertices,triangles:m.triangles,normals:m.normals,parts:built.parts,bounds:bounds(m),quality,warnings:kernelWarnings,ms:Math.round(performance.now()-t)});return;
  }
  if(action==='export'){if(!shape||rev!==revision)throw Error('Build the current model first');let blob;if(format==='step')blob=shape.blobSTEP();else if(format==='stl')blob=shape.blobSTL();else if(format==='obj')blob=obj(mesh);else throw Error('Unsupported export');if(!blob.size)throw Error('Empty export');if(format==='step'&&!(await blob.text()).includes('ISO-10303-21'))throw Error('Invalid STEP header');self.postMessage({id,ok:true,release:RELEASE,blob});return}
  throw Error('Unknown action');

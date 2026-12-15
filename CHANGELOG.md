@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 1.0.0 RC36 — 46 de piese noi și lista „Example parts”
+- Piese noi din text, fără AI: pinion conic, roată melcată, roată dințată elicoidală și interioară, reductor planetar, roată cu clichet, arbore cotit, elice, ventilator, rotor de pompă, turbină, inel și piuliță de ridicare, cârlig, cuier, piuliță fluture / înfundată / T, distanțier hexagonal și rotund, bucșă filetată, profile de aluminiu 2020–4080, suport motor NEMA, suport servo, guler de arbore (cu știft sau cu strângere), lagăr liniar LMxUU, piuliță de șurub trapezoidal, cuplaj flexibil, radiator cu aripioare, cheie fixă / combinată / imbus, buton stea, manetă, manivelă, o-ring, garnitură de flanșă, rolă, furcă, cap de bară, supapă, dop filetat, niplu, racord Y și cruce, flanșă ovală, șină DIN, suport de telefon, picior reglabil, butuc de roată.
+- Lista „Example parts” sub câmpul de text: 84 de cereri gata scrise în 9 grupe; alegi una și se construiește.
+- Repetarea circulară cu mai mult de 12 copii nu mai dublează copii (afecta și roțile de lanț și roțile dințate din RC35).
+- Motorul CAD: când tăierea unui filet interior nu e acceptată de OpenCascade la o anumită lungime (de exemplu M8 cu lungimea 10), se reîncearcă filetul puțin mai scurt; dacă tot nu merge, gaura rămâne la diametrul de burghiu, iar mesajul spune asta.
+- Limite: dinții pinionului conic, ai roții melcate și ai celei elicoidale sunt aproximați (fără evolventă exactă); paletele elicei, ventilatorului și turbinei sunt plăci înclinate, nu profile aerodinamice.
+
 ## 1.0.0 RC35 — Flanșă reală și 20 de piese de mașini noi
 - Flanșa nu mai e un disc cu găuri: are butuc, alezaj, cerc de găuri și teșituri. Variante: cu butuc (implicit), plată, cu gât de sudură, oarbă, pătrată, plus DN15–DN200 PN16 (D, cerc de găuri și găuri după EN 1092-1; grosimea și butucul aproximative). Diametrul, alezajul, grosimea, numărul și diametrul găurilor și cercul de găuri se citesc din text, inclusiv „flanșă plată 150”.
 - Piese noi din text, fără AI: roată de lanț (ISO 606, 08B implicit), cremalieră, melc, pană paralelă, știft cilindric / conic / elastic, inel de siguranță (arbore / alezaj, formă simplificată), cot, teu și reducție de țeavă, cuplaj rigid / cu flanșe / cu gheare, lagăr cu talpă și lagăr cu flanșă (după rulment), mâner, balama, colier, capac, volant / roată cu spițe, roată, disc, camă și excentric, piston, bielă.
