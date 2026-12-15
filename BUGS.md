@@ -21,6 +21,8 @@ Severitate: Critical / High / Medium / Low. Stare: Deschis / Rezolvat (versiune)
 | BUG-016 | Medium | Deschis | La toleranța curentă, o latură dreaptă cu racordări mici (r ≈ 12 px) poate fi încă aproximată de un arc turtit sau de teșituri; creșterea ponderii erorii a dublat segmentele (14 → 57) și a fost respinsă |
 | BUG-017 | Medium | Deschis | Desen tip planșă: liniile ajutătoare de cotă care ating conturul piesei închid regiuni false (ex. dreptunghiul cotei 60) care se unesc cu profilul exterior. Chenarul și cartușul sunt eliminate din RC11; pentru cote lipite, decupați imaginea sau ștergeți cotele |
 | BUG-015 | Low | Deschis | Mici pinteni la colțurile racordate atinse de linii de cotă (ex. R7) |
+| BUG-018 | Medium | Rezolvat (RC36) | Repetarea circulară cu peste 12 copii dubla o parte din copii (roți de lanț, roți dințate mari) |
+| BUG-019 | Medium | Ocolit (RC36) | OpenCascade nu taie uneori filetul interior la anumite lungimi (ex. M8 × 10); motorul reîncearcă mai scurt, altfel lasă gaura de burghiu și o spune |
 | BUG-011 | High | Rezolvat (RC6, PR #21) | Testul scannerului RC6 eșua; a scos la iveală puncte rămase la intersecțiile liniilor subțiri |
 
 ## BUG-011 — testul RC6 eșuat
