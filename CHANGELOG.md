@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.0.0 RC35 — Flanșă reală și 20 de piese de mașini noi
+- Flanșa nu mai e un disc cu găuri: are butuc, alezaj, cerc de găuri și teșituri. Variante: cu butuc (implicit), plată, cu gât de sudură, oarbă, pătrată, plus DN15–DN200 PN16 (D, cerc de găuri și găuri după EN 1092-1; grosimea și butucul aproximative). Diametrul, alezajul, grosimea, numărul și diametrul găurilor și cercul de găuri se citesc din text, inclusiv „flanșă plată 150”.
+- Piese noi din text, fără AI: roată de lanț (ISO 606, 08B implicit), cremalieră, melc, pană paralelă, știft cilindric / conic / elastic, inel de siguranță (arbore / alezaj, formă simplificată), cot, teu și reducție de țeavă, cuplaj rigid / cu flanșe / cu gheare, lagăr cu talpă și lagăr cu flanșă (după rulment), mâner, balama, colier, capac, volant / roată cu spițe, roată, disc, camă și excentric, piston, bielă.
+- Mesajul pentru un obiect necunoscut listează piesele noi.
+- Limite spuse în aplicație: profilul dinților la roata de lanț e aproximat, melcul folosește profilul de 60° al motorului, cuplajul cu gheare nu are steaua elastică, balamaua are cel mult 3 noduri când 5 nu încap în 40 de pași.
+
 ## 1.0.0 RC34 — Scalare din text și export verificat în mm
 - Comandă nouă de scalare uniformă a modelului de pe ecran: „scalează 150%”, „scale 2”, „de 2 ori mai mare”, „fă-l de 2 ori mai mic”, „mărește cu 20%”, „dublează”, „fă-l lung de 120 mm”, „scalează la înălțimea 100”.
 - Planurile CAD primesc un singur pas „Uniform scale” la final (operație nouă `scale[factor]`, 0,05–20), editabil și reversibil; scalările repetate se combină. Piesele parametrice (roată dințată, placă, flanșă…) și modelele din corpuri simple își înmulțesc lungimile; numărul de dinți, de găuri și unghiurile rămân.

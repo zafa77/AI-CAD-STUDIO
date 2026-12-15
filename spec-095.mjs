@@ -1,6 +1,6 @@
 import {planarRequest} from './profiles-095.mjs';
 import {conceptualRequest} from './concept-100.mjs';
-import {industrialRequest,featureRequest} from './industrial-100.mjs';
+import {industrialRequest,featureRequest,lastPartRequest} from './industrial-100.mjs';
 import {validateProgram,checkProgramIntent,examples} from './program-090.mjs';
 export const schema={
   "gear": {
@@ -401,6 +401,7 @@ export function parseLocal(input,current,bounds){
  const standard=industrialRequest(input);if(standard)return standard;
  const featured=featureRequest(input);if(featured?.advanced||featured?.question)return featured;
  const concept=conceptualRequest(input);if(concept)return concept;
+ const lastPart=lastPartRequest(input);if(lastPart)return lastPart;
  const t=normalizeBrief(input),i=classifyIntent(t);
  // Explicit bare part names are educational examples, not LLM requests.
  const bare=t.replace(/^(?:(?:vreau|vreu|genereaza|creeaza|creaza|create|generate|make|build)\s+)?(?:(?:un|o|a|an)\s+)?/,'').trim().replace(/[.!?]+$/,'');
@@ -422,7 +423,7 @@ export function parseLocal(input,current,bounds){
  // RC29: a short request for an object we have no model for ("vreau un stitch") does not start the large local
  // AI by itself (it downloads a big model and can crash some graphics drivers): say what exists, offer the AI.
  const unknown=unknownObject(input);
- if(unknown&&!i.type&&!i.edit)return {question:'No ready model for “'+unknown+'”. Ready industrial parts: bolts, nuts, washers, bearings, bushings, L brackets, profiles, pulleys, enclosures, stepped shafts, or any block/cylinder with holes, pockets, slots, bosses, chamfers. Ready conceptual models: robot, robot arm, gripper, figurine, car, mug, chair, table, house, rocket, tree (e.g. “figurine '+unknown+'” gives a generic figurine). To generate it from scratch, use “Import AI plan”: copy the prompt into a free AI chat (ChatGPT, Claude, Gemini), paste the answer back and it is built here as editable CAD. Or try the local AI (large download, may fail on some graphics cards).',blocked:true,offerAI:true};
+ if(unknown&&!i.type&&!i.edit)return {question:'No ready model for “'+unknown+'”. Ready industrial parts: bolts, nuts, washers, bearings, bushings, flanges, couplings, pillow blocks, sprockets, racks, worms, keys, pins, circlips, pipe elbows/tees/reducers, hinges, handles, clamps, caps, wheels, handwheels, cams, pistons, connecting rods, L brackets, profiles, pulleys, enclosures, stepped shafts, or any block/cylinder with holes, pockets, slots, bosses, chamfers. Ready conceptual models: robot, robot arm, gripper, figurine, car, mug, chair, table, house, rocket, tree (e.g. “figurine '+unknown+'” gives a generic figurine). To generate it from scratch, use “Import AI plan”: copy the prompt into a free AI chat (ChatGPT, Claude, Gemini), paste the answer back and it is built here as editable CAD. Or try the local AI (large download, may fail on some graphics cards).',blocked:true,offerAI:true};
  return res;
 }
 /** The object named by a short brief without numbers ("vreau un stitch" -> "stitch"), or null. */
