@@ -137,7 +137,7 @@ try{
   await page.locator('.comp-chip',{hasText:'Piston rod'}).click();await page.waitForFunction(()=>window.__cadAudit.stepMarks()===1,{},{timeout:60000});
   const some=await page.locator('#parameters details[data-step]:not([hidden])').count();assert.ok(some>0&&some<all,'filtered '+some+' of '+all);assert.match(await page.locator('#message').textContent(),/Selected component: Piston rod/);
   await page.screenshot({path:'audit-artifacts/rc38-component.png'});
-  const first=page.locator('#parameters details[data-step]:not([hidden]) input[type=number]').first();await first.fill(String(Number(await first.inputValue())+1));await page.locator('#apply').click();await wait();
+  const first=page.locator('#parameters details[data-step]:not([hidden]) input[type=number]:visible').first();await first.fill(String(Number(await first.inputValue())+1));await page.locator('#apply').click();await wait();
   await page.waitForFunction(()=>window.__cadAudit.stepMarks()===1,{},{timeout:60000});assert.equal(await page.locator('.comp-chip[aria-pressed=true]').textContent(),await page.locator('.comp-chip',{hasText:'Piston rod'}).textContent());
   await page.locator('.comp-chip').first().click();assert.equal(await page.locator('#parameters details[data-step]:not([hidden])').count(),all);assert.equal(await page.evaluate(()=>window.__cadAudit.stepMarks()),0);
   await page.locator('#prompt').fill('robot');await page.locator('#generate').click();await wait();await page.locator('#fit').click();await page.locator('#selectTool').click();
