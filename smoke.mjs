@@ -125,6 +125,19 @@ try{
   assert.match(await page.locator('#message').textContent(),re);assert.match(await page.locator('#stats').textContent(),/\d+\.\d+ × \d+\.\d+ × \d+\.\d+ mm/);
   await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/rc37-'+shot+'.png'});console.log('RC37 "'+brief+'": '+(await page.locator('#stats').textContent()).trim().slice(0,90));
  }
+ // RC38: components of an assembly: pick one from the list or on the model, only its steps stay in the panel
+ {await page.locator('#prompt').fill('cilindru pneumatic 32 cursa 100');await page.locator('#generate').click();await wait();
+  assert.equal(await page.locator('.comp-chip').count(),3);const all=await page.locator('#parameters details[data-step]:not([hidden])').count();
+  await page.locator('.comp-chip',{hasText:'Piston rod'}).click();await page.waitForFunction(()=>window.__cadAudit.stepMarks()===1,{},{timeout:60000});
+  const some=await page.locator('#parameters details[data-step]:not([hidden])').count();assert.ok(some>0&&some<all,'filtered '+some+' of '+all);assert.match(await page.locator('#message').textContent(),/Selected component: Piston rod/);
+  await page.screenshot({path:'audit-artifacts/rc38-component.png'});
+  const first=page.locator('#parameters details[data-step]:not([hidden]) input[type=number]').first();await first.fill(String(Number(await first.inputValue())+1));await page.locator('#apply').click();await wait();
+  await page.waitForFunction(()=>window.__cadAudit.stepMarks()===1,{},{timeout:60000});assert.equal(await page.locator('.comp-chip[aria-pressed=true]').textContent(),await page.locator('.comp-chip',{hasText:'Piston rod'}).textContent());
+  await page.locator('.comp-chip').first().click();assert.equal(await page.locator('#parameters details[data-step]:not([hidden])').count(),all);assert.equal(await page.evaluate(()=>window.__cadAudit.stepMarks()),0);
+  await page.locator('#prompt').fill('robot');await page.locator('#generate').click();await wait();await page.locator('#fit').click();await page.locator('#selectTool').click();
+  const box=await page.locator('#viewport canvas').first().boundingBox();await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+  await page.waitForFunction(()=>window.__cadAudit.stepMarks()===1,{},{timeout:60000});assert.match(await page.locator('#message').textContent(),/Selected component: /);
+  console.log('Components: cylinder 3 chips, rod filtered '+some+'/'+all+' steps, kept after rebuild; robot click → '+(await page.locator('.comp-chip[aria-pressed=true]').textContent()));}
  // RC33: step references. “Show” highlights one step on the model, RESET clears it and restores the default view.
  await page.locator('#prompt').fill('surub M6 x 16');await page.locator('#generate').click();await wait();
  assert.ok((await page.locator('#parameters summary').allTextContents()).some(t=>/Finished bolt — Join: s\d+ \+ s\d+/.test(t)));

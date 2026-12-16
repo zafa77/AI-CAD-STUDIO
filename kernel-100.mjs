@@ -82,6 +82,7 @@ function buildProgram(spec){
     else if(s.op==='spring')next=R.sketchHelix(a[2],a[3],a[0]/2).sweepSketch((plane,origin)=>R.sketchCircle(a[1]/2,{plane,origin}),{frenet:true});
     else if(s.op==='thread')next=threadSolid(a[0],a[1],a[2]);
     else if(s.op==='extrude')next=poly(s.points,spec.drawing?.curved===true,slotTools.get(s.id)).sketchOnPlane('XY').extrude(a[0]);
+    else if(s.op==='twist'){const cfg={};if(a[1])cfg.twistAngle=a[1];if(a[2]!==1)cfg.extrusionProfile={profile:'linear',endFactor:a[2]};next=poly(s.points).sketchOnPlane('XY').extrude(a[0],cfg)}
     else if(s.op==='revolve')next=poly(s.points).sketchOnPlane('XZ').revolve([0,0,1]);
     else if(s.op==='loft'){const profiles=s.points.map(([d,z,x,y])=>R.drawCircle(d/2).sketchOnPlane('XY',z).translate([x,y,0]));next=profiles[0].loftWith(profiles.slice(1),{ruled:false})}
     else if(s.op==='translate')next=copy(r[0]).translate(a);
@@ -168,6 +169,11 @@ self.onmessage=e=>{const {id,action,spec,format,rev,release}=e.data;chain=chain.
   (function visit(k){if(need.has(k))return;need.add(k);by.get(k).refs.forEach(visit)})(e.data.step);
   const solid=buildProgram({type:'program',params:{},steps:spec.steps.filter(s=>need.has(s.id)),result:e.data.step});
   try{const m=solid.mesh({tolerance:0.08,angularTolerance:0.2});self.postMessage({id,ok:true,release:RELEASE,vertices:m.vertices,triangles:m.triangles})}finally{try{solid.delete?.()}catch{}}return;}
+ if(action==='components'){ // RC38: one mesh per component of a multi-part program (each built from only the steps it needs), so the user can pick and highlight it
+  await init();const ids=e.data.ids,by=new Map(spec.steps.map(s=>[s.id,s]));if(!Array.isArray(ids)||ids.length<2||ids.length>40||ids.some(k=>!by.has(k)))throw Error('Invalid component list');
+  const out=[];for(const k of ids){const need=new Set();(function visit(x){if(need.has(x))return;need.add(x);by.get(x).refs.forEach(visit)})(k);
+   const solid=buildProgram({type:'program',params:{},steps:spec.steps.filter(s=>need.has(s.id)),result:k});try{const m=solid.mesh({tolerance:0.08,angularTolerance:0.2});out.push({id:k,vertices:m.vertices,triangles:m.triangles})}finally{try{solid.delete?.()}catch{}}}
+  self.postMessage({id,ok:true,release:RELEASE,components:out});return;}
  if(action==='clear'){shape?.delete?.();shape=null;mesh=null;revision++;self.postMessage({id,ok:true,release:RELEASE});return;}
  await init();
  if(action==='build'||action==='validate'){

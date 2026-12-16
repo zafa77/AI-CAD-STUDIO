@@ -27,6 +27,8 @@ function builder(k){
   // a thin plate tilted about Y (wings)
   plate:(l,w,h,angle,x,y,z)=>move(turn(add('box',[S(l),S(w),S(h)]),angle,0,1,0),x,y,z),
   count:()=>steps.length,
+  // RC38: a readable name on a part, shown as a selectable component
+  name:(id,label)=>{const st=steps.find(x=>x.id===id);if(st&&!st.name)st.name=String(label).slice(0,60);return id},
   cut:(a,b)=>add('cut',[],[a,b]),
   union:(a,b)=>add('add',[],[a,b]),
   extrude:(h,pts)=>add('extrude',[S(h)],[],pts.map(p=>p.map(S))),
@@ -44,57 +46,57 @@ const MODELS={
  robot:{title:'Robot',height:152,size:'82 × 34 × 152 mm',build(b){
   const p=[];
   for(const s of [-1,1]){
-   p.push(b.box(22,30,8,s*14,-3,0));                 // foot
-   p.push(b.box(14,14,40,s*14,0,8));                 // leg
-   p.push(b.box(12,12,44,s*34,0,52));                // arm
-   p.push(b.sphere(14,s*34,0,48));                   // hand
-   p.push(b.cylY(8,4,s*9,-16,121));                  // eye
+   p.push(b.name(b.box(22,30,8,s*14,-3,0),'Foot'+(s<0?' (left)':' (right)')));                 // foot
+   p.push(b.name(b.box(14,14,40,s*14,0,8),'Leg'+(s<0?' (left)':' (right)')));                 // leg
+   p.push(b.name(b.box(12,12,44,s*34,0,52),'Arm'+(s<0?' (left)':' (right)')));                // arm
+   p.push(b.name(b.sphere(14,s*34,0,48),'Hand'+(s<0?' (left)':' (right)')));                   // hand
+   p.push(b.name(b.cylY(8,4,s*9,-16,121),'Eye'+(s<0?' (left)':' (right)')));                  // eye
   }
-  p.push(b.box(54,34,50,0,0,48));                    // torso
-  p.push(b.cylZ(12,6,0,0,98));                       // neck
-  p.push(b.box(40,32,30,0,0,104));                   // head
-  p.push(b.cylZ(3,12,0,0,134));                      // antenna
-  p.push(b.sphere(8,0,0,148));                       // antenna ball
+  p.push(b.name(b.box(54,34,50,0,0,48),'Torso'));                    // torso
+  p.push(b.name(b.cylZ(12,6,0,0,98),'Neck'));                       // neck
+  p.push(b.name(b.box(40,32,30,0,0,104),'Head'));                   // head
+  p.push(b.name(b.cylZ(3,12,0,0,134),'Antenna'));                      // antenna
+  p.push(b.name(b.sphere(8,0,0,148),'Antenna ball'));                       // antenna ball
   return b.group(p);
  }},
  arm:{title:'Robot arm',height:165,size:'80 × 152 × 165 mm',build(b){
   const p=[];
-  p.push(b.cylZ(80,15));                             // base
-  p.push(b.cylZ(56,20,0,0,15));                      // turntable
-  p.push(b.cylX(36,44,0,0,52));                      // shoulder joint
-  p.push(b.box(24,24,100,0,0,52));                   // lower arm
-  p.push(b.cylX(30,36,0,0,152));                     // elbow joint
-  p.push(b.box(22,100,22,0,50,141));                 // upper arm
-  p.push(b.cylY(24,16,0,108,152));                   // wrist
-  p.push(b.box(44,10,24,0,121,140));                 // gripper palm
-  for(const s of [-1,1])p.push(b.box(6,30,14,s*16,141,145)); // fingers
+  p.push(b.name(b.cylZ(80,15),'Base'));                             // base
+  p.push(b.name(b.cylZ(56,20,0,0,15),'Turntable'));                      // turntable
+  p.push(b.name(b.cylX(36,44,0,0,52),'Shoulder joint'));                      // shoulder joint
+  p.push(b.name(b.box(24,24,100,0,0,52),'Lower arm'));                   // lower arm
+  p.push(b.name(b.cylX(30,36,0,0,152),'Elbow joint'));                     // elbow joint
+  p.push(b.name(b.box(22,100,22,0,50,141),'Upper arm'));                 // upper arm
+  p.push(b.name(b.cylY(24,16,0,108,152),'Wrist'));                   // wrist
+  p.push(b.name(b.box(44,10,24,0,121,140),'Gripper palm'));                 // gripper palm
+  for(const s of [-1,1])p.push(b.name(b.box(6,30,14,s*16,141,145),'Fingers'+(s<0?' (left)':' (right)'))); // fingers
   return b.group(p);
  }},
  gripper:{title:'Parallel robot gripper',height:104,size:'100 × 50 × 104 mm',build(b){
   const p=[];
-  p.push(b.cylZ(50,8));                              // mounting flange
-  p.push(b.box(70,36,34,0,0,8));                     // actuator body
-  p.push(b.box(100,14,8,0,0,42));                    // linear rail
+  p.push(b.name(b.cylZ(50,8),'Mounting flange'));                              // mounting flange
+  p.push(b.name(b.box(70,36,34,0,0,8),'Actuator body'));                     // actuator body
+  p.push(b.name(b.box(100,14,8,0,0,42),'Linear rail'));                    // linear rail
   for(const s of [-1,1]){
-   p.push(b.box(16,26,12,s*30,0,42));                // jaw carriage
-   p.push(b.box(10,18,50,s*30,0,54));                // finger
-   p.push(b.box(3,16,30,s*23.5,0,70));               // grip pad (inner face)
+   p.push(b.name(b.box(16,26,12,s*30,0,42),'Jaw carriage'+(s<0?' (left)':' (right)')));                // jaw carriage
+   p.push(b.name(b.box(10,18,50,s*30,0,54),'Finger'+(s<0?' (left)':' (right)')));                // finger
+   p.push(b.name(b.box(3,16,30,s*23.5,0,70),'Grip pad (inner face)'+(s<0?' (left)':' (right)')));               // grip pad (inner face)
   }
   return b.group(p);
  }},
  chair:{title:'Chair',height:850,size:'420 × 420 × 850 mm',build(b){
   const p=[];
   for(const x of [-1,1])for(const y of [-1,1])p.push(b.box(35,35,430,x*185,y*185,0));   // legs
-  p.push(b.box(420,420,30,0,0,430));                 // seat
-  for(const x of [-1,1])p.push(b.box(35,35,390,x*185,185,460));                         // back posts
-  p.push(b.box(420,30,120,0,185,730));               // backrest
+  p.push(b.name(b.box(420,420,30,0,0,430),'Seat'));                 // seat
+  for(const x of [-1,1])p.push(b.name(b.box(35,35,390,x*185,185,460),'Back posts'));                         // back posts
+  p.push(b.name(b.box(420,30,120,0,185,730),'Backrest'));               // backrest
   return b.group(p);
  }},
  table:{title:'Table',height:750,size:'1000 × 600 × 750 mm',build(b){
   const p=[];
   for(const x of [-1,1])for(const y of [-1,1])p.push(b.box(50,50,720,x*460,y*260,0));
   p.push(b.box(1000,600,30,0,0,720));
-  for(const y of [-1,1])p.push(b.box(870,25,80,0,y*260,630));                           // aprons
+  for(const y of [-1,1])p.push(b.name(b.box(870,25,80,0,y*260,630),'Aprons'));                           // aprons
   return b.group(p);
  }},
  mug:{title:'Mug',height:95,size:'Ø80 × 95 mm plus handle',build(b){
@@ -130,52 +132,52 @@ const FIGURINES={
  humanoid:{title:'Humanoid figurine',height:148,size:'about 95 × 40 × 148 mm',body(b){
   const p=[];
   for(const s of [-1,1]){
-   p.push(b.cylZ(16,62,s*11,0,0));                   // leg
-   p.push(b.box(20,30,8,s*11,-6,0));                 // foot
-   p.push(b.tiltedCyl(12,52,s*160,s*29,0,110));      // arm
-   p.push(b.sphere(16,s*47,0,61));                   // hand
-   p.push(b.sphere(6,s*7,-16,134));                  // eye
+   p.push(b.name(b.cylZ(16,62,s*11,0,0),'Leg'+(s<0?' (left)':' (right)')));                   // leg
+   p.push(b.name(b.box(20,30,8,s*11,-6,0),'Foot'+(s<0?' (left)':' (right)')));                 // foot
+   p.push(b.name(b.tiltedCyl(12,52,s*160,s*29,0,110),'Arm'+(s<0?' (left)':' (right)')));      // arm
+   p.push(b.name(b.sphere(16,s*47,0,61),'Hand'+(s<0?' (left)':' (right)')));                   // hand
+   p.push(b.name(b.sphere(6,s*7,-16,134),'Eye'+(s<0?' (left)':' (right)')));                  // eye
   }
-  p.push(b.box(48,26,54,0,0,58));                    // torso
-  p.push(b.sphere(36,0,0,130));                      // head
+  p.push(b.name(b.box(48,26,54,0,0,58),'Torso'));                    // torso
+  p.push(b.name(b.sphere(36,0,0,130),'Head'));                      // head
   return {p,head:[0,0,130,18],hip:[0,13,62],back:[0,13,95]};
  }},
  muscular:{title:'Muscular figurine',height:131,size:'about 135 × 45 × 131 mm',body(b){
   const p=[];
   for(const s of [-1,1]){
-   p.push(b.cylZ(24,56,s*15,0,0));                   // thick leg
-   p.push(b.box(28,36,10,s*15,-6,0));                // big foot
-   p.push(b.sphere(30,s*38,0,92));                   // shoulder
-   p.push(b.tiltedCyl(24,50,s*165,s*42,0,92));       // big arm
-   p.push(b.sphere(28,s*55,0,44));                   // fist
+   p.push(b.name(b.cylZ(24,56,s*15,0,0),'Thick leg'+(s<0?' (left)':' (right)')));                   // thick leg
+   p.push(b.name(b.box(28,36,10,s*15,-6,0),'Big foot'+(s<0?' (left)':' (right)')));                // big foot
+   p.push(b.name(b.sphere(30,s*38,0,92),'Shoulder'+(s<0?' (left)':' (right)')));                   // shoulder
+   p.push(b.name(b.tiltedCyl(24,50,s*165,s*42,0,92),'Big arm'+(s<0?' (left)':' (right)')));       // big arm
+   p.push(b.name(b.sphere(28,s*55,0,44),'Fist'+(s<0?' (left)':' (right)')));                   // fist
   }
-  p.push(b.box(72,38,44,0,0,54));                    // chest
-  p.push(b.cylZ(18,10,0,0,96));                      // neck
-  p.push(b.sphere(30,0,0,116));                      // small head
+  p.push(b.name(b.box(72,38,44,0,0,54),'Chest'));                    // chest
+  p.push(b.name(b.cylZ(18,10,0,0,96),'Neck'));                      // neck
+  p.push(b.name(b.sphere(30,0,0,116),'Small head'));                      // small head
   return {p,head:[0,0,116,15],hip:[0,19,56],back:[0,19,80]};
  }},
  round:{title:'Round mascot figurine',height:112,size:'about 110 × 95 × 112 mm',body(b){
   const p=[];
   for(const s of [-1,1]){
-   p.push(b.sphere(28,s*22,-8,12));                  // foot
-   p.push(b.sphere(20,s*17,-40,72));                 // big eye
-   p.push(b.tiltedCyl(12,26,s*110,s*44,0,58));       // short arm
+   p.push(b.name(b.sphere(28,s*22,-8,12),'Foot'+(s<0?' (left)':' (right)')));                  // foot
+   p.push(b.name(b.sphere(20,s*17,-40,72),'Big eye'+(s<0?' (left)':' (right)')));                 // big eye
+   p.push(b.name(b.tiltedCyl(12,26,s*110,s*44,0,58),'Short arm'+(s<0?' (left)':' (right)')));       // short arm
   }
-  p.push(b.sphere(96,0,0,58));                       // round body
-  p.push(b.sphere(10,0,-48,58));                     // nose
+  p.push(b.name(b.sphere(96,0,0,58),'Round body'));                       // round body
+  p.push(b.name(b.sphere(10,0,-48,58),'Nose'));                     // nose
   return {p,head:[0,0,58,48],hip:[0,46,30],back:[0,40,70]};
  }},
  animal:{title:'Animal figurine',height:140,size:'about 120 × 70 × 140 mm',body(b){
   const p=[];
   for(const s of [-1,1]){
-   p.push(b.sphere(22,s*16,-4,11));                  // foot
-   p.push(b.sphere(16,s*13,-27,110));                // eye
-   p.push(b.tiltedCyl(12,34,s*125,s*24,0,66));       // arm
+   p.push(b.name(b.sphere(22,s*16,-4,11),'Foot'+(s<0?' (left)':' (right)')));                  // foot
+   p.push(b.name(b.sphere(16,s*13,-27,110),'Eye'+(s<0?' (left)':' (right)')));                // eye
+   p.push(b.name(b.tiltedCyl(12,34,s*125,s*24,0,66),'Arm'+(s<0?' (left)':' (right)')));       // arm
   }
-  p.push(b.sphere(60,0,0,48));                       // body
-  p.push(b.sphere(40,0,-13,44));                     // belly
-  p.push(b.sphere(64,0,0,104));                      // head
-  p.push(b.sphere(12,0,-31,97));                     // nose
+  p.push(b.name(b.sphere(60,0,0,48),'Body'));                       // body
+  p.push(b.name(b.sphere(40,0,-13,44),'Belly'));                     // belly
+  p.push(b.name(b.sphere(64,0,0,104),'Head'));                      // head
+  p.push(b.name(b.sphere(12,0,-31,97),'Nose'));                     // nose
   return {p,head:[0,0,104,32],hip:[0,28,40],back:[0,26,60],ears:true};
  }}
 };
