@@ -258,7 +258,7 @@ function enclosure(t){
 function shaft(t){
  let seg=[...t.matchAll(new RegExp(NUM+'x'+NUM,'g'))].map(m=>[+m[1],+m[2]]);const notes=[];
  if(!seg.length){const ds=(t.match(new RegExp('(?:diametre|diam\\w*|trepte)\\s*(?:de\\s*)?((?:\\d+(?:\\.\\d+)?\\s*(?:mm)?\\s*(?:/|,|si|and|-)\\s*)+\\d+(?:\\.\\d+)?)'))||[])[1];
-  const nums=ds?ds.match(/\d+(?:\.\d+)?/g).map(Number):[...t.matchAll(new RegExp(NUM+'\\s*mm'))].map(m=>+m[1]);
+  const nums=ds?ds.match(/\d+(?:\.\d+)?/g).map(Number):[...t.matchAll(new RegExp(NUM+'\\s*mm','g'))].map(m=>+m[1]);
   const ls=(t.match(new RegExp('lungimi(?:le)?\\s*(?:de\\s*)?((?:\\d+(?:\\.\\d+)?\\s*(?:mm)?\\s*(?:/|,|si|and|-)\\s*)+\\d+(?:\\.\\d+)?)'))||[])[1];
   let lens=ls?ls.match(/\d+(?:\.\d+)?/g).map(Number):null;const total=lengthIn(t);
   let dia=nums.slice(0,ds?undefined:nums.length-(total&&nums.includes(total)?1:0));
@@ -519,7 +519,8 @@ function sprocket(t){
  const z=get(t,new RegExp(NUM+'\\s*(?:dinti|teeth|z)\\b'))??get(t,/\bz\s*=?\s*(\d+)/)??18;
  const code=(t.match(/\b(0[4-6]b|08b|1[026]b|25|35|40|50|60)\b(?!\s*(?:dinti|teeth|mm))/)||[])[1]??(/\b1\/2\b/.test(t)?'08b':'08b');
  const [p,d1,b1]=CHAINS[code];if(!Number.isInteger(z)||z<8||z>80)return ask('A sprocket here has 8–80 teeth.');
- const d=p/Math.sin(Math.PI/z),da=p*(.54+1/Math.tan(Math.PI/z)),df=d-d1,W=r3(b1*.93),bore=boreIn(t)??Math.max(8,Math.round(df*.2));
+ const strands=/\b(?:triplu|triplex|tripla)\b/.test(t)?3:/\b(?:dublu|duplex|dubla)\b/.test(t)?2:1,e=r3(p*1.096);
+ const d=p/Math.sin(Math.PI/z),da=p*(.54+1/Math.tan(Math.PI/z)),df=d-d1,W1=r3(b1*.93),W=r3(W1+(strands-1)*e),bore=boreIn(t)??Math.max(8,Math.round(df*.2));
  const hub=!/\bfara butuc|without hub|plat\w*\b/.test(t),hubD=Math.min(df-2*d1,Math.max(bore*1.8,bore+16)),hubL=W*1.6;
  if(bore>=hubD-4&&hub||bore>=df-2*d1)return ask('The bore is too large for this sprocket.');
  const b=builder(),ch=Math.min(W/3,p*.12);
@@ -528,8 +529,9 @@ function sprocket(t){
  const seat=b.cyl(d1*1.01,W+2,d/2,0,-1),flank=b.extrude(W+2,[[d/2,-d1*.49],[da/2+2,-wt/2],[da/2+2,wt/2],[d/2,d1*.49]],-1);
  const gapTool=named(b,b.union(seat,flank),'Tooth gap tool (roller seat Ø'+fmt(d1*1.01)+' + flanks)');
  body=named(b,b.cut(body,ringOf(b,gapTool,z)),z+' tooth gaps');
+ if(strands>1)body=named(b,b.cut(body,b.group([...Array(strands-1)].map((_,i)=>b.move(b.revolve([[df/2-1,0],[da/2+1,0],[da/2+1,e-W1],[df/2-1,e-W1]]),0,0,W1+i*e)))),(strands-1)+' groove(s) between strands');
  if(hub)body=named(b,b.cut(b.union(body,b.cyl(hubD,hubL,0,0,W-.01)),b.cyl(bore,W+hubL+2,0,0,-1)),'Hub Ø'+fmt(hubD));
- return ok(b.done(body),'Chain sprocket '+code.toUpperCase()+', '+z+' teeth',['Chain pitch '+p+' mm, roller Ø'+d1+'; pitch Ø'+fmt(d)+', tip Ø'+fmt(da)+', root Ø'+fmt(df)+', tooth width '+fmt(W)+', bore Ø'+fmt(bore)+' mm.',hub?'Hub Ø'+fmt(hubD)+' × '+fmt(hubL)+' mm.':'','Tooth form approximated with circular seats and flanks (ISO 606 sizes).']);
+ return ok(b.done(body),(strands===3?'Triplex':strands===2?'Duplex':'Chain')+' sprocket '+code.toUpperCase()+', '+z+' teeth',['Chain pitch '+p+' mm, roller Ø'+d1+'; pitch Ø'+fmt(d)+', tip Ø'+fmt(da)+', root Ø'+fmt(df)+', tooth width '+fmt(W1)+(strands>1?' × '+strands+' strands at '+fmt(e)+' mm':'')+', bore Ø'+fmt(bore)+' mm.',hub?'Hub Ø'+fmt(hubD)+' × '+fmt(hubL)+' mm.':'','Tooth form approximated with circular seats and flanks (ISO 606 sizes).']);
 }
 
 function rack(t){
@@ -1249,7 +1251,7 @@ function gasket(t){
 }
 
 function roller(t){
- const D=diameterIn(t)??sizeAfter(t,'rol[ae]\\w*|role|roller\\w*|tambur\\w*')??40,L=lengthIn(t)??r3(D*1.5),b=builderFor(t);
+ const xy=dims2(t),D=diameterIn(t)??(xy?xy[0]:null)??sizeAfter(t,'rol[ae]\\w*|role|roller\\w*|tambur\\w*')??40,L=lengthIn(t)??(xy?xy[1]:null)??r3(D*1.5),b=builderFor(t);
  if(D<10||D>500||L<5||L>2000)return ask('A roller here is Ø10–500 mm and 5–2000 mm long.');
  const c=Math.min(1,D/20);
  if(/\b(?:cu ax|cu arbore|with shaft|cu fusuri|plin|solid)\b/.test(t)){const ds=r3(Math.max(6,D*.3)),ls=r3(Math.max(10,ds*1.5));
@@ -1436,9 +1438,1076 @@ const PARTS36=[
  [/\b(?:butuc\w* (?:de |pentru )?roat\w*|butuc\w* roti|wheel hub)\b/,wheelHub]
 ];
 
+// ───────────────────────── RC37: more engineering parts ─────────────────────────
+// Axes: Z up. alongX / alongY lay a Z-axis body (cylinder, extrusion) along +X / +Y.
+const alongX=(b,id)=>b.turn(id,90,0,1,0);
+const alongY=(b,id)=>b.turn(id,-90,1,0,0);
+/** Closed ring band between radii r1 < r2 from angle a0 to a1 (degrees) in XY. */
+const bandPts=(r1,r2,a0,a1,n=16)=>[...circlePts(r2,n,0,0,a0,a1),...circlePts(r1,n,0,0,a1,a0)];
+const firstNum=t=>get(t,/(?<![\w.])(\d+(?:\.\d+)?)(?![\d.])/);
+const hexNut=(b,M,h)=>{const R=M.s/Math.sqrt(3),c=Math.min(h*.2,(R*1.02-M.s*.475)*Math.tan(Math.PI/6));return b.inter(b.extrude(h,hexagon(M.s)),b.revolve([[0,0],[M.s*.475,0],[R*1.02,c],[R*1.02,h-c],[M.s*.475,h],[0,h]]))};
+const ringBody=(b,d,D,h,z=0)=>b.move(b.revolve([[d/2,0],[D/2,0],[D/2,h],[d/2,h]]),0,0,z);
+
+// springs
+function leafSpring(t){
+ const d3=dims3(t),L=d3?d3[0]:lengthIn(t)??600,W=d3?d3[1]:widthIn(t)??50,T=d3?d3[2]:thickIn(t)??6,n=clamp(get(t,/(\d+)\s*(?:foi|lamele|lame|leaves|leafs|foile)\b/)??4,1,8);
+ if(L<100||L>2000||W<10||W>200||T<2||T>30)return ask('A leaf spring here is 100–2000 mm long, 10–200 mm wide, with leaves 2–30 mm thick.');
+ const camber=r3(clamp(numAfter(t,'sageata|camber|arcuire')??L*.08,L*.01,L*.25)),R=(L*L/4+camber*camber)/(2*camber),cy=camber-R,b=builderFor(t),leaves=[];
+ for(let i=0;i<n;i++){const ri=R-i*T,half=L/2*(1-i*.8/n),th=Math.asin(Math.min(.999,half/ri))*180/Math.PI;
+  const pts=[...circlePts(ri+T,14,0,cy,90+th,90-th),...circlePts(ri,14,0,cy,90-th,90+th)];
+  leaves.push(b.extrude(W,pts,-W/2))}
+ const th0=Math.asin(Math.min(.999,L/2/R)),xe=r3((R+T)*Math.sin(th0)),ze=r3(cy+(R+T)*Math.cos(th0)),Di=r3(Math.max(10,W*.4)),Do=r3(Di+2*T);
+ let main=b.union(leaves[0],b.group([b.cyl(Do,W,xe,ze+Di/2,-W/2),b.cyl(Do,W,-xe,ze+Di/2,-W/2)]));
+ main=named(b,b.cut(main,b.group([b.cyl(Di,W+2,xe,ze+Di/2,-W/2-1),b.cyl(Di,W+2,-xe,ze+Di/2,-W/2-1)])),'Main leaf with 2 eyes Ø'+fmt(Di));
+ const bolt=b.move(alongY(b,b.cyl(r3(Math.max(6,W*.2)),r3((n+1.6)*T))),0,r3(camber-(n-.2)*T),0);
+ const body=b.turn(b.group([main,...leaves.slice(1),named(b,bolt,'Centre bolt')]),90,1,0,0);
+ return ok(b.done(named(b,body,'Leaf pack')),'Leaf spring '+fmt(L)+' × '+fmt(W)+' × '+fmt(T)+', '+n+' leaves',['Main leaf '+fmt(L)+' mm between eye centres, camber '+fmt(camber)+' mm, '+n+' leaves '+fmt(T)+' mm thick, eyes Ø'+fmt(Di)+' mm, centre bolt.','Leaves are separate bodies (no clips); length along X, width along Y.']);
+}
+function belleville(t){
+ const D=outerIn(t)??diameterIn(t)??sizeAfter(t,'arc\\w* (?:disc|taler|belleville)|disc spring|belleville\\w*|saib\\w* (?:belleville|conica)')??20,k=clamp(get(t,/(\d+)\s*(?:discuri|buc|bucati|pcs|discs?)\b/)??1,1,8);
+ if(D<8||D>250)return ask('Disc springs here are Ø8–250 mm.');
+ const d=r3(D*.51),s=r3(Math.max(.3,D/18)),h0=r3(s*.4),l0=r3(h0+s),b=builderFor(t),discs=[];
+ for(let i=0;i<k;i++){const up=i%2===0,z=i*l0;discs.push(b.revolve(up?[[d/2,z+h0],[D/2,z],[D/2,z+s],[d/2,z+h0+s]]:[[d/2,z],[D/2,z+h0],[D/2,z+h0+s],[d/2,z+s]]))}
+ return ok(b.done(named(b,discs.length>1?b.group(discs):discs[0],k>1?k+' discs in series':'Disc spring')),'Disc spring (Belleville) Ø'+fmt(D),['Ø'+fmt(D)+' / Ø'+fmt(d)+' × '+fmt(s)+' mm, free height '+fmt(l0)+' mm (DIN 2093 series A proportions)'+(k>1?', '+k+' discs stacked in series':'')+'.']);
+}
+function torsionSpring(t){
+ const D=diameterIn(t)??outerIn(t)??sizeAfter(t,'arc\\w* (?:de )?torsiune|torsion spring')??15,w=get(t,new RegExp('(?:sarma|wire|fir)\\s*(?:de\\s*|diam\\w*\\s*)?'+NUM))??r3(Math.max(.5,D*.1)),n=clamp(get(t,/(\d+)\s*(?:spire|turns|coils)\b/)??5,1,40),Lg=lengthIn(t)??r3(D*1.6);
+ if(w>=D/3||D>200)return ask('A torsion spring needs a wire thinner than a third of its diameter.');
+ const p=r3(w*1.08),H=r3(n*p),Rm=(D-w)/2,b=builderFor(t);
+ const coil=b.spring(D-w,w,p,H),leg1=b.move(b.turn(b.cyl(w,Lg),90,1,0,0),Rm,0,0),leg2=b.move(alongY(b,b.cyl(w,Lg)),Rm,0,H);
+ return ok(b.done(named(b,b.move(b.group([coil,leg1,leg2]),0,0,w/2),'Coil and 2 legs')),'Torsion spring Ø'+fmt(D),['Outer Ø'+fmt(D)+', wire Ø'+fmt(w)+', '+n+' close-wound coils, 2 straight tangential legs '+fmt(Lg)+' mm (legs parallel, 0° free angle).']);
+}
+
+// bearings
+const THRUST={'51100':[10,24,9],'51101':[12,26,9],'51102':[15,28,9],'51103':[17,30,9],'51104':[20,35,10],'51105':[25,42,11],'51106':[30,47,11],'51107':[35,52,12],'51108':[40,60,13],'51109':[45,65,14],'51110':[50,70,14],'51200':[10,26,11],'51201':[12,28,11],'51202':[15,32,12],'51203':[17,35,12],'51204':[20,40,14],'51205':[25,47,15],'51206':[30,52,16]};
+function thrustBearing(t){
+ const code=(t.match(/\b(51[12]\d\d)\b/)||[])[1]??'51105',row=THRUST[code];if(!row)return ask('Thrust bearings here: '+Object.keys(THRUST).join(', ')+'.');
+ const [d,D,H]=row,tw=r3(H*.27),dB=r3(H*.56),Rp=(d+D)/4,zc=H/2,n=clamp(Math.floor(2*Math.PI*Rp/(dB*1.3)),6,24),b=builderFor(t);
+ const groove=b.revolve(circlePts(dB/2*1.04,20,Rp,zc));
+ const w1=named(b,b.cut(b.revolve([[d/2,0],[D/2-.6,0],[D/2-.6,tw],[d/2,tw]]),groove),'Shaft washer');
+ const w2=named(b,b.cut(b.revolve([[d/2+1,H-tw],[D/2,H-tw],[D/2,H],[d/2+1,H]]),groove),'Housing washer');
+ const balls=named(b,ringOf(b,b.move(b.add('sphere',[dB]),Rp,0,zc),n),n+' balls Ø'+fmt(dB));
+ return ok(b.done(b.group([w1,w2,balls])),'Thrust ball bearing '+code,['d '+d+' × D '+D+' × H '+H+' mm (catalogue size), '+n+' balls Ø'+fmt(dB)+' in grooved washers; the cage is not modelled.']);
+}
+const TAPERED={'30203':[17,40,13.25,12,11],'30204':[20,47,15.25,14,12],'30205':[25,52,16.25,15,13],'30206':[30,62,17.25,16,14],'30207':[35,72,18.25,17,15],'30208':[40,80,19.75,18,16],'30209':[45,85,20.75,19,16],'30210':[50,90,21.75,20,17]};
+function taperedBearing(t){
+ const code=(t.match(/\b(30[23]\d\d)\b/)||[])[1]??'30205',row=TAPERED[code];if(!row)return ask('Tapered roller bearings here: '+Object.keys(TAPERED).join(', ')+'.');
+ const [d,D,T,B,C]=row,Rm=(d+D)/4,dr=r3((D-d)/2*.38),zc=T/2,ta=Math.tan(12*Math.PI/180),rin=z=>Rm-dr/2+(zc-z)*ta,rout=z=>Rm+dr/2+(zc-z)*ta,Lr=r3(B*.72),b=builderFor(t);
+ const rib=rin(0)+dr*.35,cone=named(b,b.revolve([[d/2,0],[rib,0],[rib,B*.14],[rin(B*.14),B*.14],[rin(B),B],[d/2,B]]),'Cone (inner ring)');
+ const cup=named(b,b.revolve([[rout(T-C),T-C],[D/2,T-C],[D/2,T],[rout(T),T]]),'Cup (outer ring)');
+ const n=clamp(Math.floor(2*Math.PI*Rm/(dr*1.32)),8,30);
+ const roller=b.move(b.turn(b.frustum(r3(dr*.96),r3(dr*.8),Lr,0,0,-Lr/2),-12,0,1,0),Rm,0,zc);
+ return ok(b.done(b.group([cone,cup,named(b,ringOf(b,roller,n),n+' tapered rollers')])),'Tapered roller bearing '+code,['d '+d+' × D '+D+' × T '+T+' mm (catalogue size), cone width '+B+', cup width '+C+', '+n+' rollers at 12°; the cage is not modelled.']);
+}
+function needleBearing(t){
+ const x=dims3(t),d=x?x[0]:boreIn(t)??8,D=x?x[1]:outerIn(t)??d+4,B=x?x[2]:widthIn(t)??lengthIn(t)??10;
+ if(D-d<2||D-d>20||B<4||B>60||d<3)return ask('Drawn-cup needle bearings here: d × D × B, e.g. “rulment cu ace 8x12x10”.');
+ const w=(D-d)/2,s=r3(Math.max(.3,w*.28)),dn=r3(w-s-.06),lip=d/2+dn*.4,Rn=d/2+dn/2,n=clamp(Math.floor(2*Math.PI*Rn/(dn*1.08)),6,40),b=builderFor(t);
+ const cup=named(b,b.revolve([[lip,0],[D/2,0],[D/2,B],[lip,B],[lip,B-s],[D/2-s,B-s],[D/2-s,s],[lip,s]]),'Drawn cup');
+ const needle=b.cyl(dn,r3(B-2*s-.4),Rn,0,s+.2);
+ return ok(b.done(b.group([cup,named(b,ringOf(b,needle,n),n+' needles Ø'+fmt(dn))])),'Needle roller bearing '+fmt(d)+' × '+fmt(D)+' × '+fmt(B),['Drawn cup with 2 lips, '+n+' needles Ø'+fmt(dn)+' running on a Ø'+fmt(d)+' shaft.']);
+}
+function flangedBushing(t){
+ const x=dims3(t),d=x?x[0]:boreIn(t)??12,D=x?x[1]:outerIn(t)??d+4,L=x?x[2]:lengthIn(t)??d*1.25,Df=get(t,new RegExp('(?:flans\\w*|guler\\w*|collar|flange)\\s*(?:de\\s*|diam\\w*\\s*)?'+NUM+'(?![\\d.x])'))??r3(D+6),f=thickIn(t)??r3(Math.max(1,(D-d)/2));
+ if(D<=d||Df<=D||L<=f||D>300)return ask('A flanged bushing needs d < D < flange Ø and a length longer than the flange.');
+ const c=Math.min(.5,(D-d)/4),b=builderFor(t);
+ const body=b.revolve([[d/2+c,0],[D/2-c,0],[D/2,c],[D/2,L-f],[Df/2-c,L-f],[Df/2,L-f+c],[Df/2,L],[d/2+c,L],[d/2,L-c],[d/2,c]]);
+ return ok(b.done(named(b,body,'Flanged bushing')),'Flanged bushing '+fmt(d)+' × '+fmt(D)+' × '+fmt(L),['Bore Ø'+fmt(d)+', outer Ø'+fmt(D)+', length '+fmt(L)+', flange Ø'+fmt(Df)+' × '+fmt(f)+' mm (ISO 4379 F style), chamfered.']);
+}
+function plainBearing(t){
+ const x=dims3(t),d=x?x[0]:boreIn(t)??20,D=x?x[1]:outerIn(t)??r3(d*1.25),L=x?x[2]:lengthIn(t)??d;
+ if(D<=d+1||L<4||D>400)return ask('A plain bearing bush needs d × D × L with D > d, e.g. “lagăr de alunecare 20x25x20”.');
+ const g=r3(Math.max(.4,(D-d)/8)),gw=r3(Math.max(1.5,L*.12)),b=builderFor(t);
+ let body=b.revolve([[d/2,0],[D/2,0],[D/2,L],[d/2,L],[d/2,L/2+gw/2],[d/2+g,L/2+gw/2],[d/2+g,L/2-gw/2],[d/2,L/2-gw/2]]);
+ body=named(b,b.cut(body,b.move(alongX(b,b.cyl(r3(Math.max(2,gw*.8)),D/2+1)),0,0,L/2)),'Bush with oil groove and oil hole');
+ return ok(b.done(body),'Plain bearing bush '+fmt(d)+' × '+fmt(D)+' × '+fmt(L),['Bore Ø'+fmt(d)+', outer Ø'+fmt(D)+', length '+fmt(L)+' mm, internal oil groove '+fmt(gw)+' × '+fmt(g)+' and a radial oil hole.']);
+}
+
+// couplings and joints
+function cardan(t){
+ const d=boreIn(t)??sizeAfter(t,'cuplaj\\w* cardanic\\w*|articulati\\w* cardanic\\w*|cardan\\w*|universal joint|u-?joint|cruce cardanic\\w*')??diameterIn(t)??20;
+ if(d<4||d>80)return ask('Universal joints here are for Ø4–Ø80 shafts.');
+ const D=r3(d*2+8),Lh=r3(d*1.5+6),e=r3(D*.22),He=r3(D*.9),pc=r3(He*.6),dp=r3(D*.25),b=builderFor(t);
+ let yoke=b.cyl(D,Lh,0,0,-pc-Lh);
+ const ear=b.box(e,D*.5,He,D/2-e/2,0,-pc);
+ yoke=b.union(b.union(yoke,ear),b.turn(ear,180,0,0,1));
+ yoke=b.cut(yoke,b.cyl(d,Lh*.85+1,0,0,-pc-Lh-1));
+ yoke=named(b,b.cut(yoke,b.move(alongX(b,b.cyl(dp,D+2)),-D/2-1,0,0)),'Yoke with bore Ø'+fmt(d)+' and pin holes');
+ const yoke2=named(b,b.turn(b.turn(yoke,180,1,0,0),90,0,0,1),'Second yoke');
+ const armX=b.move(alongX(b,b.cyl(dp*.98,D)),-D/2,0,0);
+ const cross=named(b,b.union(b.union(armX,b.turn(armX,90,0,0,1)),b.box(dp*1.5,dp*1.5,dp*1.5,0,0,-dp*.75)),'Cross (spider)');
+ return ok(b.done(b.group([yoke,yoke2,cross])),'Universal joint (cardan) for Ø'+fmt(d),['Two yokes Ø'+fmt(D)+' with hubs '+fmt(Lh)+' mm long and bores Ø'+fmt(d)+', cross with 4 trunnions Ø'+fmt(dp)+' mm; shaft axis along Z.','Needle bearings and circlips are not modelled.']);
+}
+function oldham(t){
+ const d=boreIn(t)??sizeAfter(t,'cuplaj\\w* oldham|oldham\\w*')??diameterIn(t)??20;
+ if(d<3||d>80)return ask('Oldham couplings here are for Ø3–Ø80 shafts.');
+ const D=r3(d*2+10),Lh=r3(d*1.2+6),ws=r3(D*.3),hs=r3(Math.max(3,D*.12)),g=.5,b=builderFor(t);
+ let hub=b.cut(b.cyl(D,Lh),b.cyl(d,Lh+2,0,0,-1));
+ hub=named(b,b.cut(hub,b.box(D+2,ws,hs+1,0,0,Lh-hs)),'Hub with slot '+fmt(ws));
+ const z0=Lh+g,Tcore=r3(Math.max(4,D*.15)),th=r3(hs-.3+g+.01);
+ const disc=named(b,b.union(b.union(b.cyl(D,Tcore,0,0,z0),b.box(D-1,ws-.4,th,0,0,Lh-hs+.3)),b.box(ws-.4,D-1,th,0,0,z0+Tcore-.01)),'Centre disc with 2 tongues at 90°');
+ const hub2=named(b,b.move(b.turn(b.turn(hub,180,1,0,0),90,0,0,1),0,0,z0+Tcore+g+Lh),'Second hub');
+ return ok(b.done(b.group([hub,disc,hub2])),'Oldham coupling for Ø'+fmt(d),['Hubs Ø'+fmt(D)+' × '+fmt(Lh)+' with slots '+fmt(ws)+' × '+fmt(hs)+', centre disc '+fmt(Tcore)+' mm with two tongues at 90°, 0.5 mm gaps; bores Ø'+fmt(d)+'.']);
+}
+function pinCoupling(t){
+ const d=boreIn(t)??firstNum(t)??30;
+ if(d<10||d>120)return ask('Pin-and-bush couplings here are for Ø10–Ø120 shafts.');
+ const D=r3(d*3+30),T=r3(Math.max(12,d*.5)),hubD=r3(d*1.8),hubL=r3(d*1.1),n=d<=40?6:8,pd=r3(Math.max(8,d*.32)),bd=r3(pd*1.6),K=r3((D+hubD)/2),g=3,b=builderFor(t);
+ const halfProfile=[[d/2,0],[D/2-1,0],[D/2,1],[D/2,T],[hubD/2,T],[hubD/2,T+hubL-1],[hubD/2-1,T+hubL],[d/2,T+hubL]];
+ const A=named(b,b.cut(b.revolve(halfProfile),ringOf(b,b.cyl(bd+1,T+2,K/2,0,-1),n)),'Half A with '+n+' bush holes');
+ const bushes=named(b,ringOf(b,b.move(b.revolve([[pd/2,0],[bd/2,0],[bd/2,T],[pd/2,T]]),K/2,0,0),n),n+' rubber bushes');
+ const Bh=b.move(b.turn(b.revolve(halfProfile),180,1,0,0),0,0,-g);
+ const pins=b.cyl(pd,T*1.5+g,K/2,0,-g-T*.5);
+ const Bp=named(b,b.union(Bh,ringOf(b,pins,n)),'Half B with '+n+' pins Ø'+fmt(pd));
+ return ok(b.done(b.group([A,bushes,Bp])),'Pin-and-bush flexible coupling for Ø'+fmt(d),['Flanges Ø'+fmt(D)+' × '+fmt(T)+', hubs Ø'+fmt(hubD)+' × '+fmt(hubL)+', '+n+' pins Ø'+fmt(pd)+' in rubber bushes Ø'+fmt(bd)+' on Ø'+fmt(K)+', '+g+' mm gap between halves.']);
+}
+
+// brakes and clutches
+function brakeDisc(t){
+ const D=diameterIn(t)??sizeAfter(t,'disc\\w* de frana|brake disc|rotor de frana')??280,T=thickIn(t)??r3(Math.max(6,D*.08));
+ if(D<80||D>500)return ask('Brake discs here are Ø80–500 mm.');
+ const vented=/\bventilat\w*|vented\b/.test(t)||!/\b(?:plin|solid|neventilat\w*)\b/.test(t)&&D>=260,Dm=r3(D*.55),wt=r3(D*.02),Hh=r3(D*.17),tm=r3(D*.03),Dc=r3(D*.24),pcd=r3(D*.4),hd=D>=200?14:10,b=builderFor(t),c=1;
+ let body=b.revolve([[Dc/2,Hh],[Dm/2-wt,Hh],[Dm/2-wt,0],[D/2-c,0],[D/2,c],[D/2,T-c],[D/2-c,T],[Dm/2,T],[Dm/2,Hh+tm],[Dc/2,Hh+tm]]);
+ body=named(b,b.cut(body,ringOf(b,b.cyl(hd,tm+2,pcd/2,0,Hh-1),5)),'Hat with 5 bolt holes Ø'+hd+' on Ø'+fmt(pcd));
+ const r1=Dm/2+(D/2-Dm/2)*.35,r2=Dm/2+(D/2-Dm/2)*.68,dh=r3(Math.max(4,T*.3));
+ body=named(b,b.cut(body,b.group([ringOf(b,b.cyl(dh,T+2,r1,0,-1),12),b.turn(ringOf(b,b.cyl(dh,T+2,r2,0,-1),12),15,0,0,1)])),'24 cross-drilled holes Ø'+fmt(dh));
+ if(vented){const vw=r3(Math.max(2,D*.012)),vh=r3(T*.4);body=named(b,b.cut(body,ringOf(b,b.box(D/2-Dm/2,vw,vh,(D/2+Dm/2)/2+2,0,(T-vh)/2),30)),'30 radial cooling vanes')}
+ return ok(b.done(body),(vented?'Vented':'Solid')+' brake disc Ø'+fmt(D),['Ø'+fmt(D)+' × '+fmt(T)+' mm, hat '+fmt(Hh+tm)+' mm high, centre bore Ø'+fmt(Dc)+', 5 bolt holes on Ø'+fmt(pcd)+', 24 cross-drilled holes'+(vented?', 30 radial vanes':'')+'.']);
+}
+function brakeCaliper(t){
+ const T=thickIn(t)??numAfter(t,'disc\\w*|rotor')??22,P=numAfter(t,'piston\\w*')??r3(Math.max(30,T*1.9));
+ if(T<5||T>45||P<15||P>80)return ask('A caliper here fits a disc 5–45 mm thick with pistons Ø15–80 mm.');
+ const pad=r3(Math.max(8,T*.45)),wall=r3(P*.45),L=r3(P*2.6+20),W=r3(P*1.25),H=r3(T+2*pad+2*wall),gap=T+2*pad+2,b=builderFor(t);
+ let body=b.box(L,W,H,0,0,-H/2);
+ body=b.cut(body,b.box(L+2,W*.72+1,gap,0,-W/2+W*.36-.5,-gap/2));
+ body=named(b,b.cut(body,b.group([-L/4,L/4].map(x=>b.cyl(P,wall*.7,x,-W/2+W*.36,gap/2-.01)))),'Caliper body with 2 piston bores Ø'+fmt(P));
+ const lug=b.cut(b.box(wall*1.6,W*.5,H*.45,0,W/2+W*.25-.01,-H*.225),b.cyl(r3(Math.max(8,P*.33)),H*.45+2,0,W/2+W*.25,-H*.225-1));
+ body=named(b,b.union(body,b.group([b.move(lug,-L/2+wall,0,0),b.move(lug,L/2-wall,0,0)])),'2 mounting lugs');
+ const pads=named(b,b.group([b.box(L*.75,W*.7,pad,0,-W/2+W*.36,T/2),b.box(L*.75,W*.7,pad,0,-W/2+W*.36,-T/2-pad)]),'2 brake pads');
+ return ok(b.done(b.group([body,pads])),'Brake caliper for a '+fmt(T)+' mm disc',['Fixed-type body '+fmt(L)+' × '+fmt(W)+' × '+fmt(H)+' mm, disc slot '+fmt(gap)+' mm, 2 piston bores Ø'+fmt(P)+', 2 pads '+fmt(pad)+' mm thick, 2 mounting lugs.','Simplified housing: no fluid passages, seals or bleed screws.']);
+}
+function brakeShoes(t){
+ const D=diameterIn(t)??sizeAfter(t,'sabot\\w*(?: de frana)?|tambur\\w*(?: de frana)?|brake shoes?|brake drum')??200,W=widthIn(t)??r3(D*.2);
+ if(D<60||D>600)return ask('Drum brakes here are Ø60–600 mm.');
+ const b=builderFor(t);
+ if(/\btambur\w*|drum\b/.test(t)){const Hd=r3(W+12),tw=r3(Math.max(4,D*.04)),tb=r3(Math.max(5,D*.04)),bore=r3(D*.28),pcd=r3(D*.42);
+  let drum=b.revolve([[bore/2,0],[D/2+tw,0],[D/2+tw,Hd],[D/2,Hd],[D/2,tb],[bore/2,tb]]);
+  drum=named(b,b.cut(drum,ringOf(b,b.cyl(12,tb+2,pcd/2,0,-1),4)),'Brake drum with 4 bolt holes');
+  return ok(b.done(drum),'Brake drum Ø'+fmt(D),['Braking surface Ø'+fmt(D)+' × '+fmt(Hd-tb)+' mm, wall '+fmt(tw)+', base '+fmt(tb)+' mm with bore Ø'+fmt(bore)+' and 4 holes on Ø'+fmt(pcd)+'.'])}
+ const tl=r3(Math.max(4,D*.03)),tt=3,R=D/2-.5,web=r3(Math.max(20,D*.12));
+ const lining=b.extrude(W,bandPts(R-tl,R,-55,55),0),table=b.extrude(W,bandPts(R-tl-tt,R-tl+.01,-58,58),0),webPl=b.extrude(5,bandPts(R-tl-tt-web,R-tl-tt+.01,-50,50),W/2-2.5);
+ const shoe=named(b,b.group([lining,b.union(table,webPl)]),'Shoe (lining, table and web)');
+ return ok(b.done(b.group([shoe,b.turn(shoe,180,0,0,1)])),'Brake shoes for a Ø'+fmt(D)+' drum',['Two shoes, linings '+fmt(tl)+' mm thick over 110°, '+fmt(W)+' mm wide, webs '+fmt(web)+' mm deep; anchor pins and springs are not modelled. Say “tambur de frână” for the drum.']);
+}
+function clutchDisc(t){
+ const D=diameterIn(t)??sizeAfter(t,'disc\\w* de ambreiaj|ambreiaj\\w*|clutch\\w*(?: disc)?')??200;
+ if(D<100||D>450)return ask('Clutch discs here are Ø100–450 mm.');
+ const Di=r3(D*.64),ft=3.5,ct=1.5,hubD=r3(D*.22),hubL=22,spl=r3(D*.11),b=builderFor(t);
+ let body=b.revolve([[Di/2,-ft-ct/2],[D/2,-ft-ct/2],[D/2,ft+ct/2],[Di/2,ft+ct/2]]);
+ body=b.union(body,b.revolve([[hubD/2-.01,-ct/2],[Di/2+.01,-ct/2],[Di/2+.01,ct/2],[hubD/2-.01,ct/2]]));
+ const win=b.box(r3(D*.06),r3(D*.12),ct+2,r3(D*.21),0,-ct/2-1);
+ body=named(b,b.cut(body,ringOf(b,win,6)),'Facings and carrier plate with 6 spring windows');
+ body=b.union(body,b.cyl(hubD,hubL,0,0,-hubL/2));
+ body=b.cut(body,b.cyl(spl,hubL+2,0,0,-hubL/2-1));
+ body=named(b,b.cut(body,ringOf(b,b.box(r3(spl*.16),r3(spl*.16),hubL+2,spl/2,0,-hubL/2-1),10)),'Hub with 10 splines Ø'+fmt(spl));
+ const spr=b.move(b.turn(b.cyl(r3(D*.05),r3(D*.11)),90,1,0,0),r3(D*.21),r3(D*.055),0);
+ return ok(b.done(b.group([body,named(b,ringOf(b,spr,6),'6 torsion springs')])),'Clutch disc Ø'+fmt(D),['Friction ring Ø'+fmt(D)+' / Ø'+fmt(Di)+', 2 facings '+ft+' mm on a '+ct+' mm carrier, hub Ø'+fmt(hubD)+' × '+hubL+' with a 10-spline bore Ø'+fmt(spl)+', 6 damper springs.','Splines are simplified square teeth.']);
+}
+
+// splines
+const SPLINES=[[6,11,14,3],[6,13,16,3.5],[6,16,20,4],[6,18,22,5],[6,21,25,5],[6,23,26,6],[6,26,30,6],[6,28,32,7],[8,32,36,6],[8,36,40,7],[8,42,46,8],[8,46,50,9],[8,52,58,10],[8,56,62,10],[8,62,68,12],[10,72,78,12],[10,82,88,12],[10,92,98,14],[10,102,108,16],[10,112,120,18]];
+const splineRow=x=>SPLINES.reduce((best,r)=>Math.min(Math.abs(r[1]-x),Math.abs(r[2]-x))<Math.min(Math.abs(best[1]-x),Math.abs(best[2]-x))?r:best,SPLINES[0]);
+function splineShaft(t){
+ const x=boreIn(t)??diameterIn(t)??sizeAfter(t,'arbore\\w* canelat\\w*|ax\\w* canelat\\w*|spline shaft|splined shaft')??firstNum(t)??25,[n,d,D,w]=splineRow(x),L=lengthIn(t)??r3(Math.max(60,D*4)),b=builderFor(t);
+ if(L<10||L>1000)return ask('A splined shaft here is 10–1000 mm long.');
+ const core=b.revolve([[0,0],[d/2-.5,0],[d/2,.5],[d/2,L-.5],[d/2-.5,L],[0,L]]);
+ const sp=b.box((D-d)/2+.5,w,L-1,d/2+(D-d)/4-.25,0,.5);
+ return ok(b.done(named(b,b.union(core,ringOf(b,sp,n)),n+' splines')),'Splined shaft '+n+' × '+d+' × '+D,['ISO 14 straight-sided splines: '+n+' × '+d+' × '+D+', spline width '+w+' mm, '+fmt(L)+' mm long along Z.']);
+}
+function splineHub(t){
+ const x=boreIn(t)??diameterIn(t)??sizeAfter(t,'butuc\\w* canelat\\w*|bucs\\w* canelat\\w*|splined hub|spline hub')??firstNum(t)??25,[n,d,D,w]=splineRow(x),Do=outerIn(t)??r3(D*1.8),L=lengthIn(t)??r3(D*1.2),b=builderFor(t);
+ if(Do<=D+4||L<5||L>500)return ask('A splined hub needs an outer Ø at least 4 mm larger than the spline.');
+ let body=b.revolve([[d/2,0],[Do/2-1,0],[Do/2,1],[Do/2,L-1],[Do/2-1,L],[d/2,L]]);
+ body=named(b,b.cut(body,ringOf(b,b.box((D-d)/2+1,w+.1,L+2,d/2+(D-d)/4,0,-1),n)),n+' spline slots');
+ return ok(b.done(body),'Splined hub '+n+' × '+d+' × '+D,['ISO 14 internal splines '+n+' × '+d+' × '+D+' (width '+w+'), hub Ø'+fmt(Do)+' × '+fmt(L)+' mm.']);
+}
+
+// mechanisms
+function geneva(t){
+ const n=clamp(get(t,/(\d+)\s*(?:sloturi|fante|canale|slots|statii|pozitii)\b/)??4,3,8),D=diameterIn(t)??get(t,/(?:geneva|maltese\w*|malte\w*|malta)\s+(?:de\s+)?(\d+(?:\.\d+)?)(?![\d.])(?!\s*(?:sloturi|fante|canale|slots|statii|pozitii))/)??80,T=thickIn(t)??r3(Math.max(5,D*.1));
+ if(D<20||D>400)return ask('Geneva wheels here are Ø20–400 mm.');
+ const R=D/2,a=R/Math.cos(Math.PI/n),r=a*Math.sin(Math.PI/n),dp=r3(R*.15),ws=r3(dp*1.06),Ls=R+r-a+dp*.6,Rl=r3(r-dp*.9),b=builderFor(t);
+ let wheel=b.cut(b.cyl(D,T),b.cyl(r3(D*.15),T+2,0,0,-1));
+ const slot=b.union(b.box(Ls+1,ws,T+2,R-Ls/2+.5,0,-1),b.cyl(ws,T+2,R-Ls,0,-1));
+ wheel=b.cut(wheel,ringOf(b,slot,n));
+ wheel=named(b,b.cut(wheel,b.turn(ringOf(b,b.cyl(2*Rl+1,T+2,a,0,-1),n),180/n,0,0,1)),'Geneva wheel with '+n+' slots');
+ const top=T+.5,ta=r3(Math.max(3,T*.6));
+ let drv=b.cut(b.cyl(2*Rl,T,a,0,0),b.cyl(2*R+2,T+2,0,0,-1));
+ drv=b.union(drv,b.cyl(r3(dp*2.2),top+ta,a,0,0));
+ drv=b.union(drv,b.extrude(ta,shiftPts(stadium(r+dp*2,dp*2.2),a-r/2,0),top));
+ drv=named(b,b.union(drv,b.cyl(dp,top+ta-T*.2,a-r,0,T*.2)),'Driver: locking disc, crank and pin');
+ return ok(b.done(b.group([wheel,drv])),'Geneva mechanism, '+n+' stations',['Wheel Ø'+fmt(D)+' × '+fmt(T)+' with '+n+' slots '+fmt(ws)+' mm wide, centre distance '+fmt(a)+', crank radius '+fmt(r)+', pin Ø'+fmt(dp)+', locking disc R'+fmt(Rl)+' mm; shown with the pin in a slot.']);
+}
+
+// ball screws and linear guides
+const BALLSCREW={1204:[12,4],1605:[16,5],1610:[16,10],2005:[20,5],2505:[25,5],2510:[25,10],3205:[32,5],3210:[32,10]};
+const BALLNUT={12:[24,35,40,10,4.5,32,30],16:[28,42,48,10,5.5,38,40],20:[36,42,58,10,6.6,47,44],25:[40,42,62,10,6.6,51,48],32:[50,45,80,12,9,65,62]};
+function ballSpec(t){const code=(t.match(/\bsfu\s?(\d{4})\b/)||[])[1];if(code&&BALLSCREW[code])return BALLSCREW[code];const d=sizeAfter(t,'surub\\w* cu bil\\w*|piulit\\w* cu bil\\w*|ball ?screw|ball nut')??firstNum(t)??16,k=Object.keys(BALLSCREW).find(c=>BALLSCREW[c][0]===d);return k?BALLSCREW[k]:null}
+function ballNut(t,b0=null){
+ const s=ballSpec(t);if(!s)return ask('Ball screws here: SFU'+Object.keys(BALLSCREW).join(', SFU')+' (diameter 12–32).');
+ const [d,p]=s,[D,L,Df,T,hd,pcd,fw]=BALLNUT[d],b=b0??builderFor(t);
+ let nut=b.revolve([[d/2+.2,0],[Df/2,0],[Df/2,T],[D/2,T],[D/2,L-1],[D/2-1,L],[d/2+.2,L]]);
+ nut=b.cut(nut,b.group([b.box(Df,Df,T+2,0,fw/2+Df/2,-1),b.box(Df,Df,T+2,0,-fw/2-Df/2,-1)]));
+ nut=named(b,b.cut(nut,ringOf(b,b.cyl(hd,T+2,pcd/2,0,-1),6)),'Flange nut with 6 holes and 2 flats');
+ if(b0)return nut;
+ return ok(b.done(nut),'Ball nut SFU'+d+(p<10?'0':'')+p,['Body Ø'+D+' × '+L+', flange Ø'+Df+' × '+T+' with 6 × Ø'+hd+' on Ø'+pcd+' and flats '+fw+' mm apart.','Ball circuit and wipers are not modelled.']);
+}
+function ballScrew(t){
+ const s=ballSpec(t);if(!s)return ask('Ball screws here: SFU'+Object.keys(BALLSCREW).join(', SFU')+' (diameter 12–32).');
+ const [d,p]=s,L=lengthIn(t)??300,j=r3(Math.max(6,d-6)),lj=r3(Math.max(12,d*1.2)),Lt=Math.min(L-2*lj,58*p),b=builderFor(t);
+ if(L<4*lj||L>1500)return ask('A ball screw here is '+fmt(4*lj)+'–1500 mm long.');
+ const helix=p<d/3;
+ let shaft=b.revolve([[0,0],[j/2,0],[j/2,lj],[helix?d/2-.6134*p:d/2,lj],[helix?d/2-.6134*p:d/2,L-lj],[j/2,L-lj],[j/2,L],[0,L]]);
+ shaft=helix?named(b,b.union(shaft,b.thread(d,p,Lt,lj+(L-2*lj-Lt)/2)),'Ball track (60° form) over '+fmt(Lt)+' mm'):named(b,shaft,'Ground shaft (track not modelled: lead too large)');
+ const parts=[shaft];
+ if(/\bcu piulit\w*|with nut|si piulit\w*/.test(t))parts.push(b.move(ballNut(t,b),0,0,L/2-BALLNUT[d][1]/2));
+ return ok(b.done(parts.length>1?b.group(parts):shaft),'Ball screw SFU'+d+(p<10?'0':'')+p+' × '+fmt(L),['Ø'+d+' × lead '+p+' mm, '+fmt(L)+' mm long, machined ends Ø'+fmt(j)+' × '+fmt(lj)+'.',helix?'The ball groove is shown as a 60° thread form (the gothic-arch profile is not modelled).'+(Lt<L-2*lj-1?' Track limited to 58 turns.':''):'A lead of '+p+' mm on Ø'+d+' is beyond the helix modeller: the track is not drawn.']);
+}
+const RAIL={15:[15,15,60,4.5,7.5,5.3],20:[20,17.5,60,6,9.5,8.5],25:[23,22,60,7,11,9],30:[28,26,80,9,14,12],35:[34,29,80,9,14,12]};
+const CARRIAGE={15:[34,61.4,28,4.3,26,26,4],20:[44,77.5,30,4.6,36,32,5],25:[48,84,40,5.5,35,35,6],30:[60,97.4,45,6,40,40,8],35:[70,111.4,55,7.5,50,50,8]};
+function linearGuide(t){
+ const size=get(t,/\b(?:hg[rhw]?|mgn?|sbr)?\s?(15|20|25|30|35)\b/)??15,row=RAIL[size];if(!row)return ask('Linear guides here: size 15, 20, 25, 30 or 35.');
+ const [Wr,Hr,P,hdia,cb,ch]=row,[Wb,Lb,Ht,H1,C,Bs,Mt]=CARRIAGE[size],b=builderFor(t),parts=[];
+ const railOnly=/\bsin\w* liniar\w*|linear rail|rail\b/.test(t)&&!/\b(?:sanie|carucior|patina|carriage|block|cu sanie)\b/.test(t),carOnly=/\b(?:sanie|carucior|patina|carriage|block)\b/.test(t)&&!/\b(?:ghidaj|sina|rail|cu sina)\b/.test(t);
+ let L=lengthIn(t)??sizeAfter(t,'sina|rail|lungime')??null;if(L===null||L<Lb+20)L=Math.max(Lb+40,240);
+ if(L>12*P)return ask('A rail here is at most '+12*P+' mm long (12 mounting holes).');
+ if(!carOnly){const g=Wr*.1,pr=[[-Wr/2,0],[Wr/2,0],[Wr/2,Hr*.55],[Wr/2-g,Hr*.62],[Wr/2-g,Hr*.75],[Wr/2,Hr*.82],[Wr/2,Hr],[-Wr/2,Hr],[-Wr/2,Hr*.82],[-Wr/2+g,Hr*.75],[-Wr/2+g,Hr*.62],[-Wr/2,Hr*.55]].map(([y,z])=>[-z,y]);
+  let rail=b.move(alongX(b,b.extrude(L,pr)),-L/2,0,0);
+  const k=Math.max(1,Math.floor((L-P*.3)/P)+1),x0=-(k-1)*P/2,hole=b.union(b.cyl(cb,ch+1,x0,0,Hr-ch),b.cyl(hdia,Hr+2,x0,0,-1));
+  rail=named(b,b.cut(rail,k>1?b.add('linearPattern',[k,P,0,0],[hole]):hole),'Rail '+Wr+' × '+Hr+' with '+k+' counterbored holes');parts.push(rail)}
+ if(!railOnly){const Lbody=r3(Lb*.78),endL=r3((Lb-Lbody)/2);
+  let car=b.box(Lbody,Wb,Ht-H1,0,0,H1);
+  car=b.cut(car,b.box(Lbody+2,Wr+.4,Hr-H1+1.1,0,0,H1-1));
+  const tap=b.add('linearPattern',[2,0,Bs,0],[b.add('linearPattern',[2,C,0,0],[b.cyl(METRIC[Mt].tap,Ht-Hr-1,-C/2,-Bs/2,Hr+1.5)])]);
+  car=named(b,b.cut(car,tap),'Carriage block with 4 × M'+Mt+' tap holes');
+  const cap=b.move(b.cut(b.box(endL,Wb-2,Ht-H1-2,0,0,H1+1),b.box(endL+2,Wr+.6,Hr-H1+.5,0,0,H1)),-Lbody/2-endL/2,0,0);
+  car=b.group([car,named(b,b.add('linearPattern',[2,Lbody+endL,0,0],[cap]),'2 end seals')]);parts.push(car)}
+ const title=railOnly?'Linear rail size '+size:carOnly?'Linear carriage size '+size:'Linear guide size '+size+' (rail + carriage)';
+ return ok(b.done(parts.length>1?b.group(parts):parts[0]),title,[(carOnly?'':'Rail '+Wr+' × '+Hr+' × '+fmt(L)+' mm along X, hole pitch '+P+'. ')+(railOnly?'':'Carriage '+Wb+' × '+Lb+' mm, height '+Ht+' from the rail base, 4 × M'+Mt+' on '+C+' × '+Bs+'.'),'HGR/HGH-style sizes; ball recirculation is not modelled.']);
+}
+
+// fluid power
+const PNEU={32:[45,12,10,26],40:[54,16,12,30],50:[64,20,16,32],63:[75,20,16,33],80:[93,25,20,38],100:[110,25,20,40]};
+function pneumaticCylinder(t){
+ const D=boreIn(t)??diameterIn(t)??sizeAfter(t,'cilindr\\w* pneumatic\\w*|pneumatic cylinder|piston pneumatic')??32,S=numAfter(t,'cursa|cursa de|stroke')??100,row=PNEU[D];
+ if(!row)return ask('Pneumatic cylinders here (ISO 15552): bore '+Object.keys(PNEU).join(', ')+' mm.');
+ if(S<5||S>1000)return ask('Strokes here are 5–1000 mm.');
+ const [E,rod,Mr,endL]=row,Lb=S+20,b=builderFor(t),sq=roundedRect(E,E,E*.12);
+ const rear=b.extrude(endL,sq),barrel=b.cut(b.extrude(Lb,roundedRect(E*.96,E*.96,E*.15),endL),b.cyl(D,Lb+2,0,0,endL-1)),front=b.extrude(endL,sq,endL+Lb);
+ let body=b.union(b.union(rear,barrel),front);
+ body=b.union(body,b.cyl(rod*2,6,0,0,2*endL+Lb-.01));
+ const port=b.move(alongX(b,b.cyl(8.8,12)),E/2-11,0,0);
+ body=named(b,b.cut(body,b.group([b.move(port,0,0,endL/2),b.move(port,0,0,endL*1.5+Lb)])),'Profile barrel with end caps and 2 ports');
+ const zr=2*endL+Lb+6,Lr=r3(rod*1.2+15),M={d:Mr,...METRIC[Mr]};
+ const rodBody=named(b,b.union(b.cyl(rod,Lr,0,0,zr-.01),studZ(b,M,r3(Mr*2),zr+Lr-.02)),'Piston rod Ø'+rod+' with M'+Mr+' thread');
+ return ok(b.done(b.group([body,rodBody])),'Pneumatic cylinder Ø'+D+' × '+fmt(S),['ISO 15552-style: profile '+E+' × '+E+', stroke '+fmt(S)+', rod Ø'+rod+' with M'+Mr+' thread, 2 G1/8 ports (Ø8.8 holes).','Tie rods, cushioning and the piston are not modelled.']);
+}
+function hydraulicCylinder(t){
+ const D=boreIn(t)??diameterIn(t)??sizeAfter(t,'cilindr\\w* hidraulic\\w*|hydraulic cylinder|piston hidraulic|vérin')??50,S=numAfter(t,'cursa|cursa de|stroke')??200;
+ if(D<20||D>250||S<10||S>2000)return ask('Hydraulic cylinders here: bore Ø20–250, stroke 10–2000 mm.');
+ const rod=r3(Math.round(D*.56)),OD=r3(D+2*Math.max(5,D*.12)),capL=r3(D*.5),Lb=S+r3(D*.6),gl=r3(D*.55),eye=r3(rod*1.6),pin=r3(rod*.7),b=builderFor(t);
+ let body=b.revolve([[0,0],[OD/2,0],[OD/2,capL+Lb],[OD/2-2,capL+Lb],[OD/2-2,capL+Lb+gl],[0,capL+Lb+gl]]);
+ const lug=b.union(b.box(eye,eye*.8,eye*.9,0,0,-eye*.9+.01),b.move(alongY(b,b.cyl(eye,eye*.8)),0,-eye*.4,-eye*.9));
+ body=b.union(body,lug);
+ body=b.cut(body,b.move(alongY(b,b.cyl(pin,eye*.8+2)),0,-eye*.4-1,-eye*.9));
+ const boss=b.move(alongX(b,b.cyl(r3(D*.35),OD/2+8)),0,0,0);
+ body=b.union(body,b.group([b.move(boss,0,0,capL+D*.25),b.move(boss,0,0,capL+Lb-D*.25)]));
+ body=named(b,b.cut(body,b.group([b.move(alongX(b,b.cyl(r3(D*.16),OD/2+10)),0,0,capL+D*.25),b.move(alongX(b,b.cyl(r3(D*.16),OD/2+10)),0,0,capL+Lb-D*.25)])),'Barrel with rear clevis and 2 ports');
+ const z1=capL+Lb+gl,Lr=r3(Math.max(rod*2,S*.25));
+ let r=b.union(b.cyl(rod,Lr,0,0,z1-.01),b.move(alongY(b,b.cyl(eye,eye*.8)),0,-eye*.4,z1+Lr+eye*.4));
+ r=named(b,b.cut(r,b.move(alongY(b,b.cyl(pin,eye*.8+2)),0,-eye*.4-1,z1+Lr+eye*.4)),'Piston rod Ø'+fmt(rod)+' with rod eye');
+ return ok(b.done(b.group([body,r])),'Hydraulic cylinder Ø'+fmt(D)+' × '+fmt(S),['Bore Ø'+fmt(D)+', barrel Ø'+fmt(OD)+', stroke '+fmt(S)+', rod Ø'+fmt(rod)+' shown partly extended, clevis and rod eye with Ø'+fmt(pin)+' pin holes, 2 port bosses.','Solid outer envelope: seals, piston and fluid passages are not modelled.']);
+}
+function pistonRod(t){
+ const d=diameterIn(t)??sizeAfter(t,'tij\\w* (?:de |pentru )?piston\\w*|piston rod')??20,L=lengthIn(t)??r3(d*10);
+ if(d<6||d>150||L<d*2||L>3000)return ask('A piston rod here is Ø6–150 mm and at least twice its diameter long.');
+ const Md=[...Object.keys(METRIC)].map(Number).filter(m=>m<=d*.8).at(-1)??3,M={d:Md,...METRIC[Md]},lt=r3(Md*1.6),c=Math.min(1,d*.05),b=builderFor(t);
+ const rod=b.revolve([[0,0],[d/2-c,0],[d/2,c],[d/2,L-c],[d/2-c,L],[0,L]]);
+ return ok(b.done(named(b,b.union(rod,studZ(b,M,lt,L-.01)),'Rod with M'+Md+' end thread')),'Piston rod Ø'+fmt(d)+' × '+fmt(L),['Ground rod Ø'+fmt(d)+' × '+fmt(L)+' mm with an M'+Md+' × '+fmt(lt)+' threaded end, chamfered.']);
+}
+
+// valves and fittings
+function butterflyValve(t){
+ const dn=get(t,/\bdn\s*(\d{2,3})\b/)??sizeAfter(t,'valv\\w* fluture|clapet\\w* fluture|robinet\\w* fluture|butterfly valve')??50,row=DN16[dn];
+ if(!row)return ask('Butterfly valves here: DN'+Object.keys(DN16).join(', DN')+'.');
+ const [Dfl,K,,hd]=row,Ro=r3((K-hd)/2-2),Wf=r3(40+dn*.1),neck=r3(dn*.3+14),b=builderFor(t);
+ let body=b.revolve([[dn/2,0],[Ro,0],[Ro,Wf],[dn/2,Wf]]);
+ body=b.union(body,b.move(alongX(b,b.cyl(neck,r3(dn*.6+20))),Ro-2,0,Wf/2));
+ body=named(b,b.union(body,b.move(alongX(b,b.cyl(r3(neck*1.8),8)),Ro+dn*.6+18-.01,0,Wf/2)),'Wafer body, neck and top flange');
+ body=b.cut(body,b.move(alongX(b,b.cyl(r3(dn*.12+6),Ro+dn*.6+30)),dn/2-1,0,Wf/2));
+ const stem=b.move(alongX(b,b.cyl(r3(dn*.12+5),Ro+dn*1.1+40)),-dn/2,0,Wf/2);
+ const disc=b.cyl(dn-1,r3(Math.max(4,dn*.12)),0,0,Wf/2-Math.max(4,dn*.12)/2);
+ const lever=b.box(14,r3(dn*2+60),10,Ro+dn*.6+28+14,r3(dn+30)-7,Wf/2-5);
+ const all=b.turn(b.group([body,named(b,b.union(disc,stem),'Disc and stem'),named(b,lever,'Hand lever')]),-90,0,1,0);
+ return ok(b.done(all),'Butterfly valve DN'+dn,['Wafer body Ø'+fmt(2*Ro)+' × '+fmt(Wf)+' mm for PN16 flanges, disc Ø'+fmt(dn-1)+' shown closed, stem up Z with a hand lever; pipe axis along X.']);
+}
+function ballValve(t){
+ const size=(t.match(/\b(1\/8|1\/4|3\/8|1\/2|3\/4|1(?:\s1\/4|\s1\/2)?|2)\b/)||[])[1]??'1/2',row=GPIPE[size];
+ if(!row)return ask('Ball valves here: G1/4–G2.');
+ const [OD,p]=row,Dm=r3(OD*1.9),h=r3(OD*.75),Lc=r3(OD*1.3),s=r3(OD*1.25),b=builderFor(t);
+ let body=b.union(b.union(b.extrude(h,hexagon(s)),b.cyl(Dm,Lc,0,0,h-1)),b.extrude(h,hexagon(s),h+Lc-2));
+ const zc=h+Lc/2-1,Lt=2*h+Lc-2;
+ body=b.union(body,b.move(alongX(b,b.cyl(r3(OD*.55),Dm/2+8)),0,0,zc));
+ body=b.cut(body,b.group([b.cyl(r3(OD-1.6*p),h+1,0,0,-1),b.cyl(r3(OD-1.6*p),h+1,0,0,Lt-h),b.cyl(r3(OD*.62),Lt+2,0,0,-1)]));
+ body=named(b,b.union(body,b.move(alongX(b,b.cyl(r3(OD*.3),12)),Dm/2+7.99,0,zc)),'Body with 2 hex ends, female G'+size+' ports and stem');
+ const lever=named(b,b.box(r3(Math.max(4,OD*.2)),14,r3(Dm*2.2),Dm/2+20+r3(Math.max(4,OD*.2))/2,0,zc-6),'Lever (open)');
+ return ok(b.done(b.turn(b.group([body,lever]),-90,0,1,0)),'Ball valve G'+size,['Brass-style 2-piece body Ø'+fmt(Dm)+', hex '+fmt(s)+', female G'+size+' ports (plain Ø'+fmt(OD-1.6*p)+'), stem and lever up Z, flow along X.','The ball and the pipe thread are not modelled.']);
+}
+function quickCoupling(t){
+ const tube=sizeAfter(t,'racord\\w* rapid\\w*|cupl\\w* rapid\\w*|push[- ]?in(?: fitting)?|quick (?:coupling|connector)')??diameterIn(t)??8,size=(t.match(/\b(1\/8|1\/4|3\/8|1\/2)\b/)||[])[1]??(tube<=6?'1/8':tube<=10?'1/4':'3/8'),[OD,p]=GPIPE[size];
+ if(tube<3||tube>16)return ask('Push-in fittings here are for 3–16 mm tube.');
+ const s=r3(Math.max(OD+3,tube*1.6)),hh=r3(Math.max(5,OD*.45)),lt=r3(OD*.8),bodyD=r3(tube*1.75),bodyL=r3(tube*1.5),b=builderFor(t);
+ const M={d:OD,p,tap:OD-1.6*p};
+ // the bore is cut before the thread is added: OpenCascade fails when a cut crosses a helix sweep
+ const real=wantsThread(t)&&lt/p<=MAX_THREAD_TURNS,rm=OD/2-.6134*p,c=Math.min(p,OD*.15);
+ const stud=real?b.move(b.revolve([[0,0],[rm-c,0],[rm,c],[rm,lt],[0,lt]]),0,0,-lt+.01):studZ(b,M,lt,-lt+.01);
+ let body=b.union(b.union(hexNut(b,{s},hh),stud),b.cyl(bodyD,bodyL,0,0,hh-.01));
+ body=b.cut(b.cut(body,b.cyl(tube,bodyL*.8,0,0,hh+bodyL*.2+.01)),b.cyl(r3(tube*.6),hh+bodyL+lt+2,0,0,-lt-1));
+ if(real)body=b.union(body,b.thread(OD,p,lt-p,-lt+.01+.5*p));
+ body=named(b,body,'Body with hex, G'+size+' thread and tube socket');
+ const collet=named(b,b.cut(b.cyl(r3(tube*1.45),3,0,0,hh+bodyL),b.cyl(tube,5,0,0,hh+bodyL-1)),'Release collet');
+ return ok(b.done(b.group([body,collet])),'Push-in fitting '+fmt(tube)+' mm × G'+size,['Male G'+size+' thread, hex '+fmt(s)+', socket for Ø'+fmt(tube)+' tube with a release collet.']);
+}
+function nozzle(t){
+ const d=diameterIn(t)??sizeAfter(t,'duz\\w*|ajutaj\\w*|nozzle')??10;
+ if(d<.5||d>80)return ask('Nozzles here have an orifice of Ø0.5–80 mm.');
+ const Di=r3(d*3),Ro=r3(Di/2+Math.max(2,d*.6)),L=r3(d*5+10),wt=r3(Math.max(1,d*.25)),b=builderFor(t),s=r3(Ro*2*1.05),hh=r3(Math.max(6,Di*.4));
+ let body=b.revolve([[Di/2,0],[Ro,0],[Ro,L*.45],[d/2+wt,L],[d/2,L],[d/2,L-Math.max(1,d*.5)],[Di/2,L*.45]]);
+ body=b.union(b.move(body,0,0,hh-.01),b.cut(hexNut(b,{s},hh),b.cyl(Di,hh+2,0,0,-1)));
+ return ok(b.done(named(b,body,'Convergent nozzle with hex base')),'Nozzle, orifice Ø'+fmt(d),['Inlet Ø'+fmt(Di)+' converging to an orifice Ø'+fmt(d)+', overall '+fmt(L+hh)+' mm with a hex '+fmt(s)+' base.']);
+}
+function yStrainer(t){
+ const dn=get(t,/\bdn\s*(\d{2,3})\b/),size=(t.match(/\b(1\/2|3\/4|1|2)\b/)||[])[1],OD=dn&&DN16[dn]?DN16[dn][4]:size&&GPIPE[size]?GPIPE[size][0]:33.7;
+ const flanged=/\bflans\w*|flanged\b/.test(t)||dn>=50,Db=r3(OD*1.3),Lr=r3(OD*3.4),b=builderFor(t);
+ const run=b.move(alongX(b,b.cyl(Db,Lr)),-Lr/2,0,0);
+ const br=b.move(b.turn(b.cyl(r3(OD*1.1),r3(OD*2.1)),135,0,1,0),0,0,0);
+ let body=b.union(run,br);
+ const capPos=[OD*2.1*Math.SQRT1_2,-OD*2.1*Math.SQRT1_2].map(r3);
+ body=b.union(body,b.move(b.turn(b.cyl(r3(OD*1.35),r3(OD*.5)),135,0,1,0),capPos[0],0,capPos[1]));
+ const endD=flanged&&dn&&DN16[dn]?DN16[dn][0]:r3(OD*1.45),endL=flanged?r3(Math.max(14,DN16[dn]?.[5]??16)):r3(OD*.6);
+ const end=flanged?alongX(b,b.cyl(endD,endL)):alongX(b,b.extrude(endL,hexagon(endD)));
+ body=b.union(body,b.group([b.move(end,-Lr/2-endL+.01,0,0),b.move(end,Lr/2-.01,0,0)]));
+ body=named(b,b.cut(body,b.group([b.move(alongX(b,b.cyl(r3(OD*.8),Lr+2*endL+2)),-Lr/2-endL-1,0,0),b.turn(b.cyl(r3(OD*.85),r3(OD*2.1)),135,0,1,0)])),'Y strainer body with screen leg');
+ return ok(b.done(body),'Y strainer '+(dn?'DN'+dn:'G'+(size??'1')),['Run Ø'+fmt(Db)+' × '+fmt(Lr)+' along X with '+(flanged?'flanged':'hex')+' ends, 45° screen leg with cap.','The screen is not modelled.']);
+}
+function heatExchanger(t){
+ const x=dims2(t),D=x?x[0]:diameterIn(t)??200,L=x?x[1]:lengthIn(t)??r3(D*5);
+ if(D<50||D>1500||L<D*1.5||L>10000)return ask('A shell-and-tube exchanger here has a shell Ø50–1500 mm and a length of at least 1.5 × Ø.');
+ const fl=r3(D*1.22),ft=r3(Math.max(10,D*.06)),hd=r3(D*.35),noz=r3(D*.3),b=builderFor(t);
+ const hp=[...Array(9)].map((_,i)=>{const a=i/8*Math.PI/2;return [r3(D/2*Math.cos(a)),r3(hd*Math.sin(a))]});
+ let body=b.revolve([...hp.map(([r,z])=>[r,-ft-z]).reverse().slice(0,-1),[D/2,-ft],[fl/2,-ft],[fl/2,0],[D/2,0],[D/2,L],[fl/2,L],[fl/2,L+ft],[D/2,L+ft],...hp.slice(1).map(([r,z])=>[r,L+ft+z])]);
+ // nozzles: built along +Z from radius r0, then laid along -X (up once the shell lies along X) or +X (down)
+ const nz=r0=>b.union(b.cyl(noz,r3(D/2+D*.35-r0),0,0,r0),b.cyl(r3(noz*1.6),r3(Math.max(8,D*.04)),0,0,r3(D/2+D*.35-Math.max(8,D*.04))));
+ const up=r0=>b.turn(nz(r0),-90,0,1,0);
+ body=b.union(body,b.group([b.move(up(D/2-2),0,0,L*.12),b.move(b.turn(nz(D/2-2),90,0,1,0),0,0,L*.88),b.move(up(0),0,0,-ft-hd*.5),b.move(up(0),0,0,L+ft+hd*.5)]));
+ const shell=b.move(b.turn(named(b,body,'Shell, flanges, heads and 4 nozzles'),90,0,1,0),0,0,r3(D*.85));
+ const saddle=b.box(r3(D*.25),r3(D*.9),r3(D*.5),L*.2,0,0);
+ const saddles=named(b,b.add('linearPattern',[2,L*.6,0,0],[saddle]),'2 saddles');
+ return ok(b.done(b.group([shell,saddles])),'Shell-and-tube heat exchanger Ø'+fmt(D)+' × '+fmt(L),['Shell Ø'+fmt(D)+' × '+fmt(L)+' along X, body flanges Ø'+fmt(fl)+', elliptical heads, 2 shell and 2 channel nozzles Ø'+fmt(noz)+', 2 saddles.','Outer envelope only: tube bundle and baffles are not modelled.']);
+}
+function pressureTank(t){
+ const x=dims2(t),D=x?x[0]:diameterIn(t)??sizeAfter(t,'rezervor\\w*(?: cilindric\\w*)?|vas\\w* (?:sub presiune|de presiune)|butelie|recipient\\w*|pressure vessel|tank')??400,L=x?x[1]:lengthIn(t)??heightIn(t)??r3(D*2);
+ if(D<50||D>4000||L<10||L>20000)return ask('A tank here is Ø50–4000 mm.');
+ const tw=thickIn(t)??r3(Math.max(2,D*.01)),a=D/2,hb=D/4,horiz=/\borizontal\w*|horizontal|culcat\b/.test(t),b=builderFor(t),k=10;
+ if(tw*4>=D)return ask('The wall is too thick for this diameter.');
+ const ell=(A,B,z0,up)=>[...Array(k+1)].map((_,i)=>{const th=i/k*Math.PI/2;return [r3(A*Math.cos(th)),r3(z0+(up?1:-1)*B*Math.sin(th))]});
+ const outer=[...ell(a,hb,0,false).reverse(),...ell(a,hb,L,true)],inner=[...ell(a-tw,hb-tw,L,true).reverse(),...ell(a-tw,hb-tw,0,false)];
+ let body=named(b,b.revolve([...outer,...inner]),'Shell with 2:1 elliptical heads, wall '+fmt(tw));
+ const noz=r3(Math.max(20,D*.12));
+ body=named(b,b.union(body,b.cut(b.cyl(noz,r3(D*.08+20),0,0,L+hb-tw-1),b.cyl(noz-2*tw,D*.08+22,0,0,L+hb-tw-2))),'Vessel with top nozzle Ø'+fmt(noz));
+ let all;
+ if(horiz){const v=b.move(b.turn(body,90,0,1,0),0,0,r3(D*.85));
+  const saddle=b.box(r3(D*.25),r3(D*.85),r3(D*.5),L*.2,0,0);
+  all=b.group([v,named(b,b.add('linearPattern',[2,L*.6,0,0],[saddle]),'2 saddles')])}
+ else{const leg=b.cyl(r3(Math.max(20,D*.08)),r3(hb+D*.35),a*.75,0,-hb-D*.35);all=b.move(b.group([body,named(b,ringOf(b,leg,D>=800?4:3),'Legs')]),0,0,r3(hb+D*.35))}
+ return ok(b.done(all),'Pressure vessel Ø'+fmt(D)+' × '+fmt(L),['Cylindrical shell Ø'+fmt(D)+' × '+fmt(L)+', 2:1 elliptical heads, wall '+fmt(tw)+' mm (hollow), top nozzle, '+(horiz?'2 saddles (horizontal)':'legs (vertical; say “orizontal” for saddles)')+'.','Wall thickness is illustrative, not a pressure design (EN 13445 / ASME VIII).']);
+}
+function flangedPipe(t){
+ const dn=get(t,/\bdn\s*(\d{2,3})\b/)??50,row=DN16[dn];if(!row)return ask('Flanged pipes here: DN'+Object.keys(DN16).join(', DN')+'.');
+ const [D,K,n,hd,OD,T]=row,wt=r3(Math.max(2,OD*.05)),ri=OD/2-wt,b=builderFor(t);
+ const flangeZ=b.cut(b.cyl(D,T),b.group([b.cyl(2*ri,T+2,0,0,-1),ringOf(b,b.cyl(hd,T+2,K/2,0,-1),n)]));
+ if(/\bcot\w*|elbow|curb\w*/.test(t)){
+  const ang=get(t,new RegExp(NUM+'\\s*(?:grade|deg|°|grd)'))??90,Rb=r3(OD*1.5),big=Rb+OD*2;
+  if(ang<15||ang>90)return ask('Flanged elbows here are 15–90°.');
+  let bend=b.cut(b.revolve(circlePts(OD/2,40,Rb,0)),b.revolve(circlePts(ri,40,Rb,0)));
+  bend=b.cut(bend,b.extrude(OD+2,[[0,0],[big*Math.cos(ang*Math.PI/180),big*Math.sin(ang*Math.PI/180)],[-big,big],[-big,-big],[big,-big],[big,0]],-OD/2-1));
+  const f1=b.move(b.turn(flangeZ,90,1,0,0),Rb,0,0),f2=b.turn(b.move(b.turn(flangeZ,-90,1,0,0),Rb,0,0),ang,0,0,1);
+  return ok(b.done(named(b,b.union(b.union(bend,f1),f2),'Bend with 2 flanges')),'Flanged elbow '+fmt(ang)+'° DN'+dn,['Pipe Ø'+OD+' × '+fmt(wt)+', bend radius '+fmt(Rb)+' (1.5 D), 2 PN16 flanges Ø'+D+' × '+T+' with '+n+' × Ø'+hd+' on Ø'+K+'.'])}
+ const L=lengthIn(t)??500;if(L<3*T||L>12000)return ask('A flanged pipe here is '+3*T+'–12000 mm long.');
+ const pipe=b.revolve([[ri,0],[OD/2,0],[OD/2,L],[ri,L]]);
+ return ok(b.done(named(b,b.union(b.union(pipe,flangeZ),b.move(flangeZ,0,0,L-T)),'Pipe spool with 2 flanges')),'Flanged pipe spool DN'+dn+' × '+fmt(L),['Pipe Ø'+OD+' × '+fmt(wt)+' × '+fmt(L)+' mm along Z with 2 PN16 flanges Ø'+D+' × '+T+', '+n+' × Ø'+hd+' on Ø'+K+'.']);
+}
+
+// structures
+function zProfile(t){
+ const x=dims3(t),h=x?x[0]:60,bf=x?x[1]:40,s=x?x[2]:3,L=lengthIn(t)??500,b=builderFor(t);
+ if(s*3>=Math.min(h,bf)||L<10||L>12000)return ask('A Z profile needs h × b × t with t well below b, e.g. “profil Z 60x40x3 lungime 500”.');
+ const pts=[[0,0],[bf,0],[bf,s],[s,s],[s,h],[s-bf,h],[s-bf,h-s],[0,h-s]];
+ return ok(b.done(named(b,b.extrude(L,shiftPts(pts,-s/2,-h/2)),'Z section')),'Z profile '+fmt(h)+' × '+fmt(bf)+' × '+fmt(s),['Web '+fmt(h)+', flanges '+fmt(bf)+', thickness '+fmt(s)+' mm, '+fmt(L)+' mm long along Z (sharp corners).']);
+}
+function omegaProfile(t){
+ const x=dims3(t),a=x?x[0]:sizeAfter(t,'profil\\w* omega|omega profile|hat (?:profile|section)')??30,h=x?x[1]:r3(a*.6),s=x?x[2]:thickIn(t)??r3(Math.max(1,a*.05)),f=r3(a*.5),W=a+2*f,L=lengthIn(t)??500,b=builderFor(t);
+ if(s*3>=Math.min(a,h)||L<10||L>12000)return ask('An omega (hat) profile needs top width × height × thickness, e.g. “profil omega 30x20x1.5 lungime 500”.');
+ const pts=[[-W/2,0],[-a/2+s,0],[-a/2+s,h-s],[a/2-s,h-s],[a/2-s,0],[W/2,0],[W/2,s],[a/2,s],[a/2,h],[-a/2,h],[-a/2,s],[-W/2,s]];
+ return ok(b.done(named(b,b.extrude(L,pts),'Hat section')),'Omega (hat) profile '+fmt(a)+' × '+fmt(h)+' × '+fmt(s),['Top '+fmt(a)+', height '+fmt(h)+', flanges '+fmt(f)+', thickness '+fmt(s)+' mm, '+fmt(L)+' mm long along Z.']);
+}
+function basePlate(t){
+ const x=dims3(t),L=x?x[0]:300,W=x?x[1]:L,T=x?x[2]:thickIn(t)??20,hd=get(t,/gaur\w*\s*(?:de\s*)?(\d+(?:\.\d+)?)/)??22;
+ if(L<80||W<80||L>2000||W>2000||T<5||T>100)return ask('A column base plate here is 80–2000 mm per side and 5–100 mm thick.');
+ const C=r3(Math.min(L,W)*.45),cw=r3(Math.max(4,C*.06)),Hc=r3(Math.max(150,C*1.5)),e=r3(Math.max(hd*1.6,30)),gt=r3(Math.max(8,T*.6)),gl=r3(Math.min(L,W)/2-C/2-4),gh=r3(Math.min(Hc*.7,gl*1.4)),sn=r3(Math.min(12,gl*.3,gh*.3)),b=builderFor(t);
+ if(gl<10||Math.min(L,W)/2-e-hd/2<C/2+gt)return ask('The plate is too small for a column, gussets and 4 holes; make it larger.');
+ let body=b.box(L,W,T);
+ body=b.union(body,b.cut(b.box(C,C,Hc,0,0,T-.01),b.box(C-2*cw,C-2*cw,Hc+2,0,0,T)));
+ const gus=b.move(b.turn(b.extrude(gt,[[0,0],[gl,0],[gl,sn],[sn,gh],[0,gh]]),90,1,0,0),C/2-.01,gt/2,T-.01);
+ body=named(b,b.union(body,ringOf(b,gus,4)),'Plate, column stub '+fmt(C)+' × '+fmt(cw)+' and 4 gussets');
+ const hole=b.cyl(hd,T+2,-L/2+e,-W/2+e,-1);
+ body=named(b,b.cut(body,b.add('linearPattern',[2,0,W-2*e,0],[b.add('linearPattern',[2,L-2*e,0,0],[hole])])),'4 anchor holes Ø'+fmt(hd));
+ return ok(b.done(body),'Column base plate '+fmt(L)+' × '+fmt(W)+' × '+fmt(T),['Plate '+fmt(L)+' × '+fmt(W)+' × '+fmt(T)+' with 4 anchor holes Ø'+fmt(hd)+' at '+fmt(e)+' mm from the edges, square hollow column stub '+fmt(C)+' × '+fmt(cw)+' × '+fmt(Hc)+', 4 gussets '+fmt(gt)+' mm.','Welds are not modelled.']);
+}
+function gusset(t){
+ const x=dims3(t),A=x?x[0]:100,B=x?x[1]:A,T=x?x[2]:thickIn(t)??8,b=builderFor(t);
+ if(A<20||B<20||A>1000||B>1000||T<2||T>60)return ask('A gusset here is 20–1000 mm per leg and 2–60 mm thick.');
+ const sn=r3(Math.min(A,B)*.12),c=r3(Math.min(A,B)*.1);
+ const body=b.turn(b.extrude(T,[[sn,0],[A,0],[A,c],[c,B],[0,B],[0,sn]],-T/2),90,1,0,0);
+ return ok(b.done(named(b,body,'Triangular gusset')),'Triangular gusset '+fmt(A)+' × '+fmt(B)+' × '+fmt(T),['Legs '+fmt(A)+' and '+fmt(B)+', thickness '+fmt(T)+' mm, weld snipe '+fmt(sn)+' mm in the corner, flat end '+fmt(c)+' mm; stands in the XZ plane.']);
+}
+function truss(t){
+ const x=dims2(t),L=x?x[0]:lengthIn(t)??1200,H=x?x[1]:heightIn(t)??r3(L*.25),N=clamp(2*Math.round((get(t,/(\d+)\s*(?:panouri|campuri|panels|ochiuri)\b/)??6)/2),2,10),w=r3(Math.max(10,Math.min(L,H)*.05)),T=thickIn(t)??w,b=builderFor(t);
+ if(L<200||L>30000||H<50||H>L)return ask('A truss here is 200–30000 mm long with a height below its span.');
+ const pan=L/N,y=xx=>xx<=L/2?H*xx/(L/2):H*(L-xx)/(L/2),holes=[];
+ const inset=tri=>{const [A,B,C]=tri,la=Math.hypot(B[0]-C[0],B[1]-C[1]),lb=Math.hypot(A[0]-C[0],A[1]-C[1]),lc=Math.hypot(A[0]-B[0],A[1]-B[1]),p=la+lb+lc,I=[(la*A[0]+lb*B[0]+lc*C[0])/p,(la*A[1]+lb*B[1]+lc*C[1])/p],area=Math.abs((B[0]-A[0])*(C[1]-A[1])-(C[0]-A[0])*(B[1]-A[1]))/2,r=2*area/p,k=(r-w/2)/r;return k>.15?tri.map(([px,py])=>[r3(I[0]+(px-I[0])*k),r3(I[1]+(py-I[1])*k)]):null};
+ for(let i=0;i<N/2;i++){const x0=i*pan,x1=(i+1)*pan;
+  for(const tri of [[[x0,0],[x1,0],[x1,y(x1)]],i?[[x0,0],[x1,y(x1)],[x0,y(x0)]]:null]){const h=tri&&inset(tri);if(h)holes.push(b.extrude(T+2,h))}}
+ if(!holes.length)return ask('The members are too wide for this truss; give a larger height or fewer panels.');
+ const left=b.group(holes),right=b.move(b.turn(left,180,0,1,0),L,0,T+2);
+ let body=b.cut(b.extrude(T,[[0,0],[L,0],[L/2,H]],1),b.group([left,right]));
+ body=named(b,b.move(b.turn(body,90,1,0,0),-L/2,r3(T/2+1),0),'Truss with '+2*holes.length+' openings');
+ return ok(b.done(body),'Triangular truss '+fmt(L)+' × '+fmt(H),['Span '+fmt(L)+', height '+fmt(H)+', '+N+' panels with verticals and diagonals, members '+fmt(w)+' mm wide, '+fmt(T)+' mm thick; one plate in the XZ plane.','Members are flat bars cut from one plate, not separate sections.']);
+}
+function splicePlate(t){
+ const x=dims3(t),L=x?x[0]:200,W=x?x[1]:80,T=x?x[2]:thickIn(t)??10,n=clamp(2*Math.round((get(t,/(\d+)\s*(?:gauri|holes|suruburi|bolts)\b/)??4)/2),2,12),given=get(t,/gaur\w* de\s*(\d+(?:\.\d+)?)/),b=builderFor(t);
+ if(L<40||W<20||L>2000||W>500||T<2||T>60)return ask('A splice plate here is 40–2000 × 20–500 × 2–60 mm.');
+ // largest standard clearance hole that fits (13/17 mm for M12/M16 down to 5.5 for M5) unless a size was given
+ const fit=hd=>{const rows=W>=hd*5&&n%4===0?2:1,cols=n/rows/2,e=r3(Math.max(hd*1.5,Math.min(20,hd*2))),gap=e,px=cols>1?(L/2-gap-e)/(cols-1):0,py=rows>1?W-2*e:0;return (cols>1&&px<hd*2.4||rows>1&&py<hd*2.4||L/2-gap-e<0||W<hd*2.4)?null:{hd,rows,cols,e,gap,px,py}};
+ const g=given?fit(given):[...(T<=8?[13]:[17,13]),11,9,6.6,5.5].map(fit).find(Boolean);
+ if(!g)return ask('The holes do not fit; use a longer plate or fewer holes.');
+ const {hd,rows,cols,e,gap,px,py}=g;
+ const pos=[];for(const s of [-1,1])for(let c=0;c<cols;c++)for(let r=0;r<rows;r++)pos.push([s*(gap+c*px),rows>1?-py/2+r*py:0,0]);
+ const body=b.cutAt(b.box(L,W,T),b.cyl(hd,T+2,0,0,-1),pos);
+ return ok(b.done(named(b,body,'Splice plate')),'Splice plate '+fmt(L)+' × '+fmt(W)+' × '+fmt(T),[n+' holes Ø'+fmt(hd)+' in '+rows+' row(s), '+n/2+' each side of the joint line, edge distance '+fmt(e)+' mm.']);
+}
+function cantilever(t){
+ const L=sizeAfter(t,'consol\\w*|cantilever bracket|bracket')??lengthIn(t)??200,n=clamp(get(t,/(\d+)\s*(?:gauri|holes)\b/)??2,1,6),T=thickIn(t)??r3(Math.max(5,L*.04)),W=widthIn(t)??r3(Math.max(30,L*.35)),b=builderFor(t);
+ if(L<40||L>2000)return ask('A cantilever bracket here is 40–2000 mm long.');
+ const Hp=r3(L*.8),hd=r3(Math.max(6,T*1.3)),e=r3(Math.max(hd*1.6,15));
+ let body=b.union(b.box(T,W,Hp,T/2,0,0),b.box(L,W,T,L/2,0,Hp-T));
+ body=b.union(body,b.turn(b.extrude(T,[[T-.01,0],[T-.01,Hp-T+.01],[L*.85,Hp-T+.01],[L*.85,Hp-T-Math.max(10,T*2)],[T+Math.max(10,T*2),0]],-T/2),90,1,0,0));
+ const zs=n===1?[Hp*.4]:[...Array(n)].map((_,i)=>e+i*(Hp-T-2*e)/(n-1));
+ body=named(b,b.cutAt(body,alongX(b,b.cyl(hd,T+2)),zs.map(z=>[-1,0,z])),'Wall plate, arm and brace with '+n+' holes');
+ body=b.cut(body,b.cyl(hd,T+2,L-e,0,Hp-T-1));
+ return ok(b.done(body),'Cantilever bracket '+fmt(L),['Arm '+fmt(L)+' × '+fmt(W)+' × '+fmt(T)+', wall plate '+fmt(Hp)+' high with '+n+' holes Ø'+fmt(hd)+', triangular brace, 1 load hole at the arm end.']);
+}
+function weldedFrame(t){
+ const x=dims2(t),A=x?x[0]:600,B=x?x[1]:400,tube=t.match(/\bteav\w*\s*(\d+(?:\.\d+)?)(?:\s*x\s*(\d+(?:\.\d+)?))?(?:\s*x\s*(\d+(?:\.\d+)?))?/),s=tube?+tube[1]:30,wt=tube&&tube[3]?+tube[3]:r3(Math.max(1.5,s*.07)),H=numAfter(t,'cu picioare(?: de)?|picioare(?: de)?|inaltime|legs?')??null,b=builderFor(t);
+ if(A<s*4||B<s*4||A>6000||B>6000||s<10||s>200||wt*3>=s)return ask('A frame here is at least 4 tube sizes per side, tube 10–200 mm.');
+ const tubeAlongX=len=>b.cut(b.box(len,s,s),b.box(len+2,s-2*wt,s-2*wt,0,0,wt));
+ const tubeAlongY=len=>b.cut(b.box(s,len,s),b.box(s-2*wt,len+2,s-2*wt,0,0,wt));
+ const lx=tubeAlongX(A),ly=tubeAlongY(B-2*s);
+ const parts=[b.move(lx,0,B/2-s/2,0),b.move(lx,0,-B/2+s/2,0),b.move(ly,A/2-s/2,0,0),b.move(ly,-A/2+s/2,0,0)];
+ let frame=named(b,b.group(parts),'Rectangular frame of 4 tubes');
+ if(H){const leg=b.cut(b.box(s,s,H),b.box(s-2*wt,s-2*wt,H+2,0,0,-1));frame=b.group([b.move(frame,0,0,H),named(b,b.group([[1,1],[1,-1],[-1,1],[-1,-1]].map(([i,j])=>b.move(leg,i*(A/2-s/2),j*(B/2-s/2),0))),'4 legs '+fmt(H))])}
+ return ok(b.done(frame),'Welded frame '+fmt(A)+' × '+fmt(B),['Square tube '+fmt(s)+' × '+fmt(s)+' × '+fmt(wt)+', outer size '+fmt(A)+' × '+fmt(B)+(H?', 4 legs '+fmt(H)+' mm':'')+'; butt joints, welds not modelled. Say “cu picioare 400” for legs.']);
+}
+
+// transmission extras
+function tensioner(t){
+ const Dp=diameterIn(t)??sizeAfter(t,'tensionar\\w*|intinzator\\w*|rola de intindere|tensioner|idler')??40,chain=/\blant\w*|chain\b/.test(t);
+ if(Dp<15||Dp>200)return ask('Tensioner idlers here are Ø15–200 mm.');
+ const W=r3(Dp*.3+4),La=r3(Dp*1.6),Wa=r3(Dp*.55),ta=r3(Math.max(5,Dp*.12)),bore=r3(Dp*.25),b=builderFor(t);
+ let arm=b.extrude(ta,shiftPts(stadium(La+Wa,Wa),La/2,0));
+ arm=named(b,b.cut(b.union(arm,b.cyl(r3(Wa*.8),ta+8,0,0,-8)),b.cyl(bore,ta+10,0,0,-9)),'Pivot arm with bush');
+ const fl=chain?0:r3(Dp*.06);
+ const idler=b.move(b.revolve(fl>0?[[bore/2,0],[Dp/2+fl,0],[Dp/2+fl,1.5],[Dp/2,1.5],[Dp/2,W-1.5],[Dp/2+fl,W-1.5],[Dp/2+fl,W],[bore/2,W]]:[[bore/2,0],[Dp/2,0],[Dp/2,W],[bore/2,W]]),La,0,ta+1);
+ const axle=b.cyl(bore,W+ta+2,La,0,0);
+ return ok(b.done(b.group([arm,named(b,idler,chain?'Idler roller':'Flanged idler pulley'),named(b,axle,'Axle')])),(chain?'Chain':'Belt')+' tensioner',['Arm '+fmt(La)+' mm between pivot and idler, '+(chain?'plain idler roller':'flanged idler')+' Ø'+fmt(Dp)+' × '+fmt(W)+', bore Ø'+fmt(bore)+'. The spring is not modelled.']);
+}
+function spurGearInto(b,z,m,W,z0=0,hubD=0,hubL=0){
+ const d=m*z,ra=d/2+m,c=Math.min(m*.5,W/8),pts=[[0,z0],[ra-c,z0],[ra,z0+c],[ra,z0+W-c],[ra-c,z0+W]];
+ if(hubL>0)pts.push([hubD/2,z0+W],[hubD/2,z0+W+hubL],[0,z0+W+hubL]);else pts.push([0,z0+W]);
+ const blank=b.revolve(pts);
+ return b.cut(blank,ringOf(b,b.extrude(W+2,gapPts(d,m,ra+1),z0-1),z));
+}
+function hubGear(t){
+ const z=teethIn(t)??20,m=moduleIn(t)??2,W=widthIn(t)??thickIn(t)??r3(Math.max(8,m*8));
+ if(!Number.isInteger(z)||z<10||z>80||m<.5||m>8)return ask('A spur gear with hub here has 10–80 teeth and module 0.5–8.');
+ const d=m*z,rf=d/2-1.25*m,hubD=r3(Math.min(2*rf-4,Math.max(m*8,d*.55))),hubL=r3(Math.max(8,W*.9)),bore=boreIn(t)??r3(Math.max(5,Math.round(hubD*.45))),b=builderFor(t);
+ if(bore>=hubD-6)return ask('The bore is too large for this gear hub.');
+ let body=named(b,spurGearInto(b,z,m,W,0,hubD,hubL),z+' teeth and hub Ø'+fmt(hubD));
+ body=boreKey(b,body,bore,W+hubL);
+ const Ms=METRIC[bore<=10?4:bore<=20?5:6];
+ body=named(b,b.cut(body,b.move(alongX(b,b.cyl(Ms.tap,hubD/2+1)),0,0,W+hubL/2)),'Radial set-screw hole');
+ return ok(b.done(body),'Spur gear with hub, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', tip Ø'+fmt(d+2*m)+', face '+fmt(W)+', hub Ø'+fmt(hubD)+' × '+fmt(hubL)+', bore Ø'+fmt(bore)+' with keyway and set-screw hole.','Teeth with straight 20° flanks (not involute).']);
+}
+function doubleGear(t){
+ const zs=t.match(/(\d+)\s*(?:si|\/|,|-|\+)\s*(\d+)\s*(?:dinti|teeth|z)\b/),z1=zs?+zs[1]:20,z2=zs?+zs[2]:40,m=moduleIn(t)??2,W=widthIn(t)??r3(Math.max(8,m*7));
+ if(z1<10||z2<10||z1>100||z2>100||m<.5||m>6)return ask('A double (cluster) gear here has 10–100 teeth on each gear and module 0.5–6.');
+ const b=builderFor(t),d1=m*z1,d2=m*z2,ra1=d1/2+m,ra2=d2/2+m,bore=boreIn(t)??r3(Math.max(6,Math.round(Math.min(d1,d2)*.25)));
+ let blank=b.revolve([[0,0],[ra1,0],[ra1,W],[ra2,W],[ra2,2*W],[0,2*W]]);
+ blank=b.cut(blank,ringOf(b,b.extrude(W+1,gapPts(d1,m,ra1+1),-1),z1));
+ blank=named(b,b.cut(blank,ringOf(b,b.extrude(W+1,gapPts(d2,m,ra2+1),W+.01),z2)),z1+' + '+z2+' teeth');
+ const body=boreKey(b,blank,bore,2*W);
+ return ok(b.done(body),'Double (cluster) gear '+z1+' / '+z2+' teeth, module '+fmt(m),['Gears Ø'+fmt(d1)+' and Ø'+fmt(d2)+' (pitch), each '+fmt(W)+' mm wide, ratio '+fmt(z2/z1)+', bore Ø'+fmt(bore)+' with keyway.','Teeth with straight 20° flanks (not involute).']);
+}
+function herringbone(t){
+ const z=teethIn(t)??30,m=moduleIn(t)??2,beta=numAfter(t,'unghi\\w*|beta|helix angle')??25,W=widthIn(t)??thickIn(t)??r3(Math.max(16,m*12));
+ if(!Number.isInteger(z)||z<10||z>55||m<.5||m>8)return ask('A herringbone gear here has 10–55 teeth and module 0.5–8.');
+ const d=r3(m*z/Math.cos(beta*Math.PI/180)),ra=d/2+m,b=builderFor(t),Lh=r3((W/2+1)/Math.cos(beta*Math.PI/180)+m),bore=boreIn(t)??r3(Math.max(6,Math.round(d*.25)));
+ let blank=b.revolve([[0,0],[ra-m*.5,0],[ra,m*.5],[ra,W-m*.5],[ra-m*.5,W],[0,W]]);
+ const g=b.extrude(Lh,gapPts(d,m,ra+1),-Lh/2),gA=b.move(b.turn(g,beta,1,0,0),0,0,W/4),gB=b.move(b.turn(g,-beta,1,0,0),0,0,3*W/4);
+ blank=b.cut(blank,ringOf(b,b.union(gA,gB),z));
+ blank=named(b,b.cut(blank,b.revolve([[d/2-1.4*m,W/2-m*.6],[ra+1,W/2-m*.6],[ra+1,W/2+m*.6],[d/2-1.4*m,W/2+m*.6]])),z+' V-teeth with centre groove');
+ return ok(b.done(boreKey(b,blank,bore,W)),'Herringbone gear, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', helix ±'+fmt(beta)+'°, face '+fmt(W)+' mm with a centre relief groove, bore Ø'+fmt(bore)+' with keyway.','Each half uses straight inclined gaps (no true helix or involute).']);
+}
+function gearPump(t){
+ const z=clamp(teethIn(t)??12,8,20),m=moduleIn(t)??2.5,W=widthIn(t)??r3(m*8),b=builderFor(t);
+ if(m<1||m>6)return ask('Gear pumps here use module 1–6.');
+ const d=m*z,ra=d/2+m,a=d,cl=.3,L=r3(a+2*ra+24),Wb=r3(2*ra+24),Hb=r3(W+16);
+ let hous=b.box(L,Wb,Hb,a/2,0,-8);
+ hous=b.cut(hous,b.add('linearPattern',[2,a,0,0],[b.cyl(2*ra+2*cl,W+.5)]));
+ const port=r=>b.move(b.turn(b.cyl(r3(m*5),Wb/2+1),r,1,0,0),a/2,0,W/2);
+ hous=named(b,b.cut(hous,b.group([port(-90),port(90)])),'Housing with figure-8 chamber and 2 ports');
+ const g1=named(b,b.cut(spurGearInto(b,z,m,W),b.cyl(r3(m*4),W+2,0,0,-1)),'Drive gear');
+ const g2=named(b,b.move(b.turn(g1,180/z,0,0,1),a,0,0),'Idler gear');
+ return ok(b.done(b.group([hous,g1,g2])),'External gear pump, '+z+' teeth, module '+fmt(m),['Two '+z+'-tooth gears (Ø'+fmt(2*ra)+' tip, '+fmt(W)+' wide) at '+fmt(a)+' mm centres in a housing '+fmt(L)+' × '+fmt(Wb)+' × '+fmt(Hb)+' with inlet and outlet ports.','The housing is shown without its cover plate and seals; straight-flank teeth.']);
+}
+function gearboxHousing(t){
+ const x=dims3(t),L=x?x[0]:240,W=x?x[1]:150,H=x?x[2]:160,tw=thickIn(t)??r3(Math.max(6,Math.min(L,W,H)*.05)),b=builderFor(t);
+ if(L<80||W<60||H<60||L>2000||W>1500||H>1500)return ask('A gearbox housing here is at least 80 × 60 × 60 mm.');
+ const zs=r3(H*.55),Db=r3(Math.min(W,H)*.42),fl=r3(Math.max(12,tw*2)),ft=r3(Math.max(8,tw*1.4)),dx=r3(L*.48);
+ let body=b.cut(b.box(L,W,H),b.box(L-2*tw,W-2*tw,H-2*tw,0,0,tw));
+ body=b.union(body,b.box(L+2*fl,W+2*fl,ft,0,0,zs-ft/2));
+ const along=dia=>b.add('linearPattern',[2,dx,0,0],[b.move(b.turn(b.cyl(dia,W+20),-90,1,0,0),-dx/2,-W/2-10,zs)]);
+ body=b.union(body,along(r3(Db+2*tw)));
+ body=named(b,b.cut(body,along(r3(Db*.62))),'Split housing with 2 bearing bosses');
+ const hx=L/2+fl/2,hy=W/2+fl/2;
+ body=named(b,b.cut(body,b.add('linearPattern',[2,0,2*hy,0],[b.add('linearPattern',[3,hx,0,0],[b.cyl(r3(Math.max(9,fl*.55)),ft+2,-hx,-hy,zs-ft/2-1)])])),'6 split-flange bolt holes');
+ body=b.union(body,b.add('linearPattern',[2,0,W+fl*.6,0],[b.box(L+2*fl,r3(fl*1.6),ft,0,-W/2-fl*.3,0)]));
+ body=named(b,b.cut(body,b.add('linearPattern',[2,0,W+fl*1.2,0],[b.add('linearPattern',[2,L,0,0],[b.cyl(r3(fl*.6),ft+2,-L/2,-W/2-fl*.6,-1)])])),'2 feet with 4 holes');
+ return ok(b.done(body),'Gearbox housing '+fmt(L)+' × '+fmt(W)+' × '+fmt(H),['Closed shell, wall '+fmt(tw)+', split flange at '+fmt(zs)+' mm with 6 bolts, 2 shaft bores Ø'+fmt(Db*.62)+' on bosses '+fmt(dx)+' mm apart (along Y), 2 feet.','One body: the cover is not separated.']);
+}
+function craneWheel(t){
+ const D=diameterIn(t)??sizeAfter(t,'roat\\w* (?:de )?(?:pod rulant|macara|rulare)|crane wheel|rail wheel')??250,W=widthIn(t)??r3(D*.28);
+ if(D<80||D>1000)return ask('Crane wheels here are Ø80–1000 mm.');
+ const f=r3(D*.06),tf=r3(Math.max(8,D*.05)),bore=boreIn(t)??r3(D*.3),hubL=r3(W+2*tf+10),b=builderFor(t);
+ const ri=r3(bore*.3),body=b.revolve([[ri,-5],[D*.28,-5],[D*.28,0],[D/2+f,0],[D/2+f,tf],[D/2,tf+3],[D/2,tf+W-3],[D/2+f,tf+W],[D/2+f,2*tf+W],[D*.28,2*tf+W],[D*.28,hubL-5],[ri,hubL-5]]);
+ return ok(b.done(boreKey(b,named(b,b.move(body,0,0,5),'Double-flanged wheel'),bore,hubL)),'Crane wheel Ø'+fmt(D),['Tread Ø'+fmt(D)+' × '+fmt(W)+', 2 flanges '+fmt(f)+' high, hub '+fmt(hubL)+' mm, bore Ø'+fmt(bore)+' with keyway.']);
+}
+
+// seals, washers, nuts, small fasteners
+function shaftSeal(t){
+ const x=dims3(t),d=x?x[0]:boreIn(t)??20,D=x?x[1]:outerIn(t)??d+15,B=x?x[2]:widthIn(t)??7;
+ if(D-d<4||B<3||D>400)return ask('Radial shaft seals here: d × D × b, e.g. “simering 20x35x7”.');
+ const w=(D-d)/2,b=builderFor(t);
+ const body=b.revolve([[D/2,0],[D/2,B],[d/2+w*.55,B],[d/2+w*.55,B*.45],[d/2+w*.2,B*.3],[d/2,B*.12],[d/2+w*.06,0]]);
+ const spr=b.revolve(circlePts(r3(Math.max(.4,w*.1)),12,d/2+w*.32,r3(B*.42)));
+ return ok(b.done(b.group([named(b,body,'Seal body with lip'),named(b,spr,'Garter spring')])),'Radial shaft seal '+fmt(d)+' × '+fmt(D)+' × '+fmt(B),['Lip seal for a Ø'+fmt(d)+' shaft in a Ø'+fmt(D)+' bore, '+fmt(B)+' mm wide, with garter spring (DIN 3760 type A, simplified section).']);
+}
+function lockWasher(t){
+ const M=metricOr(t,8),d=M.d,d1=r3(d+.2),d2=r3(d*1.8+.6),s=r3(Math.max(.6,d*.25)),g=r3(Math.max(.5,d*.12)),b=builderFor(t);
+ const body=b.cut(b.revolve([[d1/2,0],[d2/2,0],[d2/2,s],[d1/2,s]]),b.move(b.turn(b.box(d2,g,s+2,d2/2,0,-1),20,0,0,1),0,0,0));
+ return ok(b.done(named(b,body,'Split ring')),'M'+d+' spring lock washer (DIN 127 style)',['Ø'+fmt(d1)+' / Ø'+fmt(d2)+' × '+fmt(s)+' mm with a '+fmt(g)+' mm split; the helical twist is not modelled.']);
+}
+function toothedWasher(t){
+ const M=metricOr(t,8),d=M.d,d1=r3(d+.4),d2=r3(d*1.8+.6),s=r3(Math.max(.4,d*.1)),n=d<=5?8:d<=10?9:11,b=builderFor(t),gw=r3(Math.PI*d2/(2*n));
+ const body=b.cut(b.revolve([[d1/2,0],[d2/2,0],[d2/2,s],[d1/2,s]]),ringOf(b,b.box(r3(d2*.2),gw,s+2,d2/2,0,-1),n));
+ return ok(b.done(named(b,body,n+' external teeth')),'M'+d+' external tooth lock washer (DIN 6798 A style)',['Ø'+fmt(d1)+' / Ø'+fmt(d2)+' × '+fmt(s)+' mm with '+n+' teeth (flat, not twisted).']);
+}
+function sealingWasher(t){
+ const M=metricOr(t,10),d=M.d,d2=r3(d+(d<=10?4:6)),s=d<=10?1:1.5,b=builderFor(t);
+ return ok(b.done(named(b,ringBody(b,d,d2,s),'Sealing ring')),'M'+d+' sealing washer (DIN 7603 A style)',['Ø'+fmt(d)+' / Ø'+fmt(d2)+' × '+s+' mm (copper or aluminium).']);
+}
+function nutVariant(t,kind){
+ const M=metricOf(t);if(!M)return ask('Give the nut size, e.g. “contrapiuliță M10” (M3–M24).');
+ const b=builderFor(t),d=M.d;let body,title,note,h;
+ if(kind==='jam'){h=r3(d*.5);body=tapped(b,hexNut(b,M,h),M,h);title='M'+d+' thin (jam) nut (ISO 4035)';note='Height '+fmt(h)+' mm, across flats '+M.s+'.'}
+ else if(kind==='nylock'){h=r3(M.m);const dh=r3(d*.42);body=b.union(hexNut(b,M,h),b.revolve([[0,h-.01],[M.s*.47,h-.01],[M.s*.47,h+dh*.6],[M.s*.4,h+dh],[0,h+dh]]));body=b.cut(body,b.cyl(r3(d*.86),dh+2,0,0,h));body=tapped(b,body,M,h);title='M'+d+' nylon-insert lock nut (ISO 7040 style)';note='Hex '+M.s+' × '+fmt(h)+' with a '+fmt(dh)+' mm insert dome (insert bore Ø'+fmt(d*.86)+').'}
+ else if(kind==='flange'){h=r3(M.m*1.1);const fd=r3(M.s*1.4),ft=r3(Math.max(1,d*.18));body=b.union(b.revolve([[0,0],[fd/2,0],[fd/2,ft*.4],[M.s*.47,ft],[0,ft]]),b.move(hexNut(b,M,h-ft),0,0,ft-.01));body=tapped(b,body,M,h);title='M'+d+' hex flange nut (ISO 4161 style)';note='Flange Ø'+fmt(fd)+', overall height '+fmt(h)+'.'}
+ else if(kind==='castle'){h=r3(d*.8);const ch=r3(d*.45),sw=r3(Math.max(1.2,d*.25));body=b.union(hexNut(b,M,h),b.cyl(r3(M.s*.85),ch,0,0,h-.01));body=b.cut(body,b.cyl(r3(d+.4),ch+2,0,0,h));body=b.cut(body,ringOf(b,b.box(M.s+2,sw,ch+1,0,0,h+ch*.3),3));body=tapped(b,body,M,h);title='M'+d+' castle nut (DIN 935 style)';note='Hex '+M.s+' × '+fmt(h)+' with a crown '+fmt(ch)+' mm and 6 slots '+fmt(sw)+' mm for a cotter pin.'}
+ else{h=r3(d*.8);const pd=r3(d*1.25),ph=r3(Math.max(.8,d*.15));body=b.union(b.move(hexNut(b,M,h),0,0,ph-.01),b.cyl(pd,ph,0,0,0));body=b.union(body,ringOf(b,b.move(b.add('sphere',[r3(Math.max(1,d*.22))]),r3(M.s*.4),0,ph),3));body=tapped(b,body,M,h+ph);title='M'+d+' hex weld nut (DIN 929 style)';note='Hex '+M.s+' × '+fmt(h)+', pilot Ø'+fmt(pd)+' and 3 weld projections.'}
+ return ok(b.done(named(b,body,'Finished nut')),title,[note,wantsThread(t)?'Real internal thread.':'Plain tap-drill bore.']);
+}
+const SHOULDER={6:[10,4.5,5,9.5,3],8:[13,5.5,6,11,4],10:[16,7,8,13,5],12:[18,8,10,16,6],16:[24,10,12,18,8],20:[30,14,16,22,10]};
+function shoulderBolt(t){
+ const m=t.match(/(?<![\d.])(\d+)\s*x\s*(\d+(?:\.\d+)?)/),d=m?+m[1]:sizeAfter(t,'surub\\w* cu umar|shoulder (?:bolt|screw)')??8,L=m?+m[2]:lengthIn(t)??20,row=SHOULDER[d];
+ if(!row)return ask('Shoulder bolts here (ISO 7379): shoulder Ø'+Object.keys(SHOULDER).join(', ')+' mm.');
+ if(L<d*.5||L>d*15)return ask('The shoulder length must be '+fmt(d*.5)+'–'+fmt(d*15)+' mm.');
+ const [dk,k,Md,lt,sk]=row,M={d:Md,...METRIC[Md]},b=builderFor(t),c=.4;
+ let body=b.revolve([[0,0],[d/2-.5,0],[d/2,.5],[d/2,L],[dk/2-c,L],[dk/2,L+c],[dk/2,L+k],[0,L+k]]);
+ body=b.cut(body,b.extrude(k*.7,hexagon(sk),L+k*.3+.01));
+ body=b.union(b.move(body,0,0,0),studZ(b,M,lt,-lt+.01));
+ return ok(b.done(named(b,body,'Head, shoulder and thread')),'Shoulder bolt Ø'+d+' × '+fmt(L)+' (ISO 7379)',['Shoulder Ø'+d+' × '+fmt(L)+', head Ø'+dk+' × '+k+' with hex socket '+sk+', thread M'+Md+' × '+lt+'.']);
+}
+const ST={2.9:1.1,3.5:1.3,3.9:1.3,4.2:1.4,4.8:1.6,5.5:1.8,6.3:1.8};
+function selfTapping(t){
+ const m=t.match(/(?<![\d.])(\d(?:\.\d)?)\s*x\s*(\d+(?:\.\d+)?)/),d0=m?+m[1]:4.2,L=m?+m[2]:lengthIn(t)??20,d=+Object.keys(ST).reduce((a,c)=>Math.abs(c-d0)<Math.abs(a-d0)?c:a);
+ if(L<d*2||L>d*25)return ask('A self-tapping screw here is '+fmt(d*2)+'–'+fmt(d*25)+' mm long.');
+ const p=r3(Math.min(ST[d],d/3.1)),dk=r3(d*2),k=r3(d*.7),core=r3(d-1.2*p),tip=r3(d*.9),lt=r3(Math.min(L-tip-p,MAX_THREAD_TURNS*p)),b=builderFor(t);
+ let body=b.revolve([[0,0],[core/2*.3,0],[core/2,tip],[core/2,L],[dk/2,L],[dk/2,L+k*.6],[dk*.38,L+k],[0,L+k]]);
+ body=b.union(body,b.thread(d,p,lt,tip));
+ const sw=r3(d*.22),sl=r3(dk*.62);
+ body=named(b,b.cut(body,b.group([b.box(sl,sw,k,0,0,L+k*.45),b.box(sw,sl,k,0,0,L+k*.45)])),'Pan head with cross recess');
+ return ok(b.done(body),'Self-tapping screw ST'+d+' × '+fmt(L),['Pan head Ø'+fmt(dk)+' × '+fmt(k)+' with cross recess, tapping thread ST'+d+' (pitch '+fmt(p)+') over '+fmt(lt)+' mm, pointed tip; ISO 7049 style.']);
+}
+function rivet(t){
+ const m=t.match(/(?<![\d.])(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/),d=m?+m[1]:4,L=m?+m[2]:lengthIn(t)??12,pop=/\bpop\b|\borb\w*|blind\b|\btubular\w*/.test(t),b=builderFor(t);
+ if(d<1.5||d>20||L<d||L>d*12)return ask('Rivets here are Ø1.5–20 mm and 1–12 × Ø long.');
+ if(pop){const df=r3(d*2),tf=r3(Math.max(.6,d*.3)),dm=r3(d*.55);
+  const bodyR=b.revolve([[dm/2,-L],[d/2,-L],[d/2,0],[df/2,0],[df/2,tf],[dm/2,tf]]);
+  const mand=b.revolve([[0,-L-1.2],[dm*.85,-L-1.2],[dm*.85,-L],[dm/2-.05,-L+.5],[dm/2-.05,tf+25],[0,tf+25]]);
+  return ok(b.done(b.group([named(b,bodyR,'Rivet body'),named(b,mand,'Mandrel')])),'Blind (pop) rivet Ø'+fmt(d)+' × '+fmt(L),['Body Ø'+fmt(d)+' × '+fmt(L)+', flange Ø'+fmt(df)+' × '+fmt(tf)+', mandrel Ø'+fmt(dm)+' with its head below the body (before setting).'])}
+ const dk=r3(d*1.75),k=r3(d*.6),pts=[[0,0],[d/2,0],[d/2,L]];for(let i=0;i<=8;i++){const a=i/8*Math.PI/2;pts.push([r3(dk/2*Math.cos(a)),r3(L+k*Math.sin(a))])}
+ return ok(b.done(named(b,b.revolve(pts.filter((p,i,arr)=>i===0||p[0]!==arr[i-1][0]||p[1]!==arr[i-1][1])),'Round-head rivet')),'Solid rivet Ø'+fmt(d)+' × '+fmt(L),['Round head Ø'+fmt(dk)+' × '+fmt(k)+', shank Ø'+fmt(d)+' × '+fmt(L)+' (DIN 660 style). Say “nit pop” for a blind rivet.']);
+}
+function clevisPin(t){
+ const m=t.match(/(?<![\d.])(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/),d=m?+m[1]:10,L=m?+m[2]:lengthIn(t)??r3(d*4);
+ if(d<3||d>50||L<d*1.5||L>d*15)return ask('Clevis pins here are Ø3–50 mm and 1.5–15 × Ø long.');
+ const dk=r3(d*1.6+2),k=r3(Math.max(1,d*.35)),dh=r3(Math.max(.8,Math.round(d*.32*2)/2)),le=r3(Math.max(dh*1.6,d*.4)),c=Math.min(1,d*.1),b=builderFor(t);
+ let body=b.revolve([[0,0],[d/2-c,0],[d/2,c],[d/2,L],[dk/2-c,L],[dk/2,L+c],[dk/2,L+k-c],[dk/2-c,L+k],[0,L+k]]);
+ body=b.cut(body,b.move(alongX(b,b.cyl(dh,d+2)),-d/2-1,0,le));
+ return ok(b.done(named(b,body,'Pin with head and cross hole')),'Clevis pin Ø'+fmt(d)+' × '+fmt(L)+' (ISO 2341 B)',['Head Ø'+fmt(dk)+' × '+fmt(k)+', cotter-pin hole Ø'+fmt(dh)+' at '+fmt(le)+' mm from the end.']);
+}
+function cotterPin(t){
+ const m=t.match(/(?<![\d.])(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)/),d=m?+m[1]:3,L=m?+m[2]:lengthIn(t)??20;
+ if(d<1||d>13||L<d*3||L>d*30)return ask('Cotter pins here are 1–13 mm (hole size) and 3–30 × that long.');
+ const w=r3(d*.45),R=r3(d*.9),b=builderFor(t);
+ const legA=b.cyl(w,L,w/2,0,-L),legB=b.cyl(w,r3(L*.85),-w/2,0,-L*.85);
+ const eye=b.move(b.turn(b.revolve(circlePts(w/2,14,R-w/2,0)),90,1,0,0),0,0,R-w*.3);
+ return ok(b.done(named(b,b.group([legA,legB,eye]),'Two legs and eye')),'Cotter pin '+fmt(d)+' × '+fmt(L)+' (ISO 1234 style)',['For a Ø'+fmt(d)+' hole, legs '+fmt(L)+' and '+fmt(L*.85)+' mm, eye Ø'+fmt(2*R)+'; round wire Ø'+fmt(w)+' (real cotter pins are half-round).']);
+}
+function wingScrew(t){
+ const M=metricOr(t,6),L=M.len??lengthIn(t)??r3(M.d*4),d=M.d,b=builderFor(t);
+ const hub=r3(d*1.8),span=r3(d*4.6),hh=r3(d*2.2);
+ let head=b.union(b.cyl(hub,r3(d*1.1)),b.turn(b.extrude(r3(Math.max(1.5,d*.4)),[[-span/2,0],[span/2,0],[span/2,hh*.8],[span/2-d*.6,hh],[-span/2+d*.6,hh],[-span/2,hh*.8]],-d*.2),90,1,0,0));
+ const body=b.union(b.move(head,0,0,L-.01),studZ(b,M,L,0));
+ return ok(b.done(named(b,body,'Wing head and threaded shank')),'M'+d+' × '+fmt(L)+' wing screw (DIN 316 style)',['Wings '+fmt(span)+' wide, shank M'+d+' × '+fmt(L)+'.']);
+}
+function ballKnob(t){
+ const M=metricOr(t,8),d=M.d,D=r3(Math.max(16,d*4)),b=builderFor(t),neck=r3(D*.5);
+ let body=b.union(b.move(b.add('sphere',[D]),0,0,D*.45+neck*.6),b.frustum(r3(D*.55),r3(D*.42),neck,0,0,0));
+ body=tapped(b,body,M,r3(d*1.6),0,false);
+ return ok(b.done(named(b,body,'Ball knob')),'Ball knob Ø'+fmt(D)+' M'+d+' (DIN 319 style)',['Ball Ø'+fmt(D)+' on a tapered neck, blind M'+d+' thread '+fmt(d*1.6)+' mm deep.']);
+}
+function spacerRing(t){
+ const x=dims3(t),d=x?x[0]:boreIn(t)??20,D=x?x[1]:outerIn(t)??r3(d*1.5),L=x?x[2]:lengthIn(t)??5,b=builderFor(t);
+ if(D<=d||L<=0||D>500)return ask('A spacer ring needs d × D × L with D > d.');
+ return ok(b.done(named(b,ringBody(b,d,D,L),'Spacer ring')),'Spacer ring '+fmt(d)+' × '+fmt(D)+' × '+fmt(L),['Bore Ø'+fmt(d)+', outer Ø'+fmt(D)+', length '+fmt(L)+' mm.']);
+}
+function studBolt(t){const r=rod(t);if(r?.notes)r.notes=r.notes.replace('threaded rod','stud bolt');return r}
+
+// lifting and rigging
+function carabiner(t){
+ const L=lengthIn(t)??sizeAfter(t,'carabin\\w*|carabiner|snap hook')??80,s=r3(Math.max(4,L*.11)),W=r3(L*.55),b=builderFor(t);
+ if(L<30||L>300)return ask('Carabiners here are 30–300 mm long.');
+ let body=b.cut(b.extrude(s,stadium(L,W)),b.extrude(s+2,stadium(L-2*s,W-2*s),-1));
+ body=b.fillet(body,r3(s*.42));
+ body=named(b,b.cut(body,b.box(L*.45,s+2,s+2,0,W/2-s/2,-1)),'Body with gate opening');
+ const gate=named(b,b.box(L*.47,s*.7,s*.7,0,W/2-s/2,s*.15),'Gate');
+ return ok(b.done(b.group([body,gate])),'Carabiner '+fmt(L)+' mm',['Oval '+fmt(L)+' × '+fmt(W)+', rod about Ø'+fmt(s)+', straight gate (no spring or lock). Not a rated climbing or lifting product.']);
+}
+function shackle(t){
+ const M=metricOr(t,12),d=M.d,s=r3(d*1.1),Wi=r3(d*1.7),Hi=r3(d*3.8),R=(Wi+s)/2,b=builderFor(t);
+ let bow=b.revolve(circlePts(s/2,20,R,0));
+ bow=b.cut(bow,b.box(4*R,4*R,s+2,0,-2*R,-s/2-1));
+ const leg=b.move(b.turn(b.cyl(s,Hi-R),90,1,0,0),0,0,0);
+ bow=b.union(b.union(bow,b.move(leg,R,0,0)),b.move(leg,-R,0,0));
+ const boss=alongX(b,b.cyl(r3(s*1.9),s));
+ bow=b.union(bow,b.group([b.move(boss,R-s/2,-(Hi-R),0),b.move(boss,-R-s/2,-(Hi-R),0)]));
+ bow=named(b,b.cut(bow,b.move(alongX(b,b.cyl(r3(d*1.05),2*R+2*s)),-R-s,-(Hi-R),0)),'Bow with 2 eyes');
+ const pin=named(b,b.union(b.move(alongX(b,b.cyl(d,2*R+s*1.6)),-R-s*.8,-(Hi-R),0),b.move(alongX(b,b.cyl(r3(d*1.7),r3(d*.5))),R+s*.8-.01,-(Hi-R),0)),'Pin with head');
+ return ok(b.done(b.turn(b.group([bow,pin]),90,1,0,0)),'D shackle with M'+d+' pin',['Bow Ø'+fmt(s)+', inside width '+fmt(Wi)+', inside length '+fmt(Hi)+', pin Ø'+fmt(d)+'; stands in the XZ plane. Illustrative, not a rated shackle.']);
+}
+function linkChain(t){
+ const n=clamp(get(t,/(\d+)\s*(?:zale|za|verigi|links?)\b/)??10,2,24),d=thickIn(t)??numAfter(t,'sarma|fir|wire|diam\\w*')??6,p=r3(3*d),Wi=r3(1.4*d),b=builderFor(t);
+ if(d<2||d>40)return ask('Link chains here use wire Ø2–40 mm.');
+ let link=b.cut(b.extrude(d,stadium(p+2*d,Wi+2*d),-d/2),b.extrude(d+2,stadium(p,Wi),-d/2-1));
+ link=named(b,b.fillet(link,r3(d*.42)),'Link');
+ const nA=Math.ceil(n/2),nB=Math.floor(n/2),A=nA>1?b.add('linearPattern',[nA,2*p,0,0],[link]):link,lB=b.move(b.turn(link,90,1,0,0),p,0,0),B=nB>1?b.add('linearPattern',[nB,2*p,0,0],[lB]):lB;
+ return ok(b.done(b.group([A,B])),'Link chain, '+n+' links, wire Ø'+fmt(d),['Short links: pitch '+fmt(p)+', inside width '+fmt(Wi)+', wire Ø'+fmt(d)+' mm, alternate links at 90°. Not a rated lifting chain.']);
+}
+function rollerChain(t){
+ const code=(t.match(/\b(0[4-6]b|08b|1[026]b)\b/)||[])[1]??'08b',[p,d1,b1]=CHAINS[code],n=clamp(get(t,/(\d+)\s*(?:zale|za|verigi|links?|pasi)\b/)??8,2,24),tp=r3(Math.max(.8,p*.13)),hp=r3(p*.92),dpin=r3(d1*.56),b=builderFor(t);
+ const plate=(h)=>b.turn(b.extrude(tp,shiftPts(stadium(p+h,h),p/2,0),0),90,1,0,0);
+ const pi=plate(hp),po=plate(hp*.95);
+ const inner=b.group([b.move(pi,0,b1/2+tp,0),b.move(pi,0,-b1/2,0),b.move(alongY(b,b.cyl(d1,b1)),0,-b1/2,0),b.move(alongY(b,b.cyl(d1,b1)),p,-b1/2,0)]);
+ const W=b1+4*tp+2,outer=b.group([b.move(po,p,b1/2+2*tp+.01,0),b.move(po,p,-b1/2-tp-.01,0),b.move(alongY(b,b.cyl(dpin,W)),p,-W/2,0),b.move(alongY(b,b.cyl(dpin,W)),2*p,-W/2,0)]);
+ const nA=Math.ceil(n/2),nB=Math.floor(n/2);
+ const A=nA>1?b.add('linearPattern',[nA,2*p,0,0],[inner]):inner,B=nB>1?b.add('linearPattern',[nB,2*p,0,0],[outer]):outer;
+ return ok(b.done(b.group([named(b,A,'Inner links'),named(b,B,'Outer links')])),'Roller chain '+code.toUpperCase()+', '+n+' links',['Pitch '+p+', roller Ø'+d1+', inner width '+b1+', plates '+fmt(tp)+' mm, pins Ø'+fmt(dpin)+' (ISO 606 sizes, simplified plates).']);
+}
+function craneHook(t){
+ const cap=get(t,/(\d+(?:\.\d+)?)\s*(?:t|tone|tona|to)\b/)??1,Di=r3(Math.max(20,40*Math.pow(cap,.4)));
+ const r=hook('carlig deschidere '+Di);if(r?.notes)r.notes=r.notes.replace('Hook, opening','Crane hook for about '+fmt(cap)+' t, opening')+' Opening estimated from the capacity.';return r;
+}
+function sheave(t){
+ const D=diameterIn(t)??sizeAfter(t,'scripet\\w*|rola de cablu|sheave|pulley block|macara\\w*(?: simpla)?|palan\\w*')??100;
+ if(D<30||D>800)return ask('Sheaves here are Ø30–800 mm.');
+ const dr=r3(D*.1),W=r3(dr*2.2+2),rr=r3(dr*.55),Rg=D/2-dr*1.3,rc=Rg+rr,bore=r3(Math.max(6,D*.2)),b=builderFor(t);
+ const arc=[];for(let i=0;i<=10;i++){const a=(240-12*i)*Math.PI/180;arc.push([r3(rc+rr*Math.cos(a)),r3(W/2+rr*Math.sin(a))])}
+ const wheel=named(b,b.revolve([[bore/2,0],[D/2-1,0],[D/2,1],[D/2,W/2-dr],...arc,[D/2,W/2+dr],[D/2,W-1],[D/2-1,W],[bore/2,W]]),'Sheave with rope groove for Ø'+fmt(dr));
+ if(!/\bmacara\w*|palan\w*|pulley block|block|cu (?:carcasa|cadru|carlig)|cu ochi\b/.test(t))return ok(b.done(wheel),'Rope sheave Ø'+fmt(D),['Outer Ø'+fmt(D)+', rope Ø'+fmt(dr)+', groove root Ø'+fmt(2*Rg)+', width '+fmt(W)+', bore Ø'+fmt(bore)+'.']);
+ const pt=r3(Math.max(4,D*.05)),g=1,Hp=r3(D*1.6),xe=r3(Hp-D*.55);
+ const plates=b.add('linearPattern',[2,0,0,W+2*g+pt],[b.extrude(pt,shiftPts(stadium(Hp,D*1.1),Hp/2-D*.55,0),-g-pt)]);
+ const axle=b.cyl(bore,W+2*g+2*pt+6,0,0,-g-pt-3);
+ const eye=b.move(b.turn(b.revolve(circlePts(r3(D*.07),16,r3(D*.2),0)),90,1,0,0),xe,0,W/2);
+ const block=b.turn(b.group([wheel,named(b,plates,'2 side plates'),named(b,axle,'Axle'),named(b,eye,'Suspension eye')]),-90,0,1,0);
+ return ok(b.done(block),'Single-sheave pulley block Ø'+fmt(D),['Sheave Ø'+fmt(D)+' for Ø'+fmt(dr)+' rope between 2 side plates '+fmt(pt)+' mm, axle Ø'+fmt(bore)+', suspension eye on top. Not a rated lifting product.']);
+}
+function winch(t){
+ const D=diameterIn(t)??sizeAfter(t,'troliu\\w*|winch\\w*|vinci\\w*')??80,Ld=lengthIn(t)??r3(D*1.4),b=builderFor(t);
+ if(D<30||D>600)return ask('Winch drums here are Ø30–600 mm.');
+ const Df=r3(D*1.7),tf=r3(Math.max(4,D*.06)),ax=r3(Math.max(12,D*.25)),Hc=r3(Df/2+20),pt=r3(Math.max(6,D*.08)),Wb=r3(Ld+2*tf+2*pt+10);
+ const drum=named(b,b.move(alongY(b,b.revolve([[ax/2,0],[Df/2,0],[Df/2,tf],[D/2,tf],[D/2,tf+Ld],[Df/2,tf+Ld],[Df/2,2*tf+Ld],[ax/2,2*tf+Ld]])),0,-(Ld/2+tf),Hc),'Flanged drum Ø'+fmt(D)+' × '+fmt(Ld));
+ const side=b.cut(b.box(Df*.9,pt,Hc+Df*.25),b.move(alongY(b,b.cyl(ax+1,pt+2)),0,-1-pt/2,Hc));
+ let frame=b.union(b.box(Df*1.4,Wb,pt),b.group([b.move(side,0,Ld/2+tf+2+pt/2,pt-.01),b.move(side,0,-Ld/2-tf-2-pt/2,pt-.01)]));
+ frame=named(b,b.cutAt(frame,b.cyl(10,pt+2,0,0,-1),[[Df*.6,Wb/2-12,0],[-Df*.6,Wb/2-12,0],[Df*.6,-Wb/2+12,0],[-Df*.6,-Wb/2+12,0]]),'Base frame with 2 side plates');
+ const ya=Wb/2+15,axle=b.move(alongY(b,b.cyl(ax,2*ya)),0,-ya,Hc+pt);
+ const crank=b.union(b.box(r3(D*1.3),12,8,D*.6,ya,Hc+pt),b.move(alongY(b,b.cyl(20,60)),D*1.2,ya,Hc+pt));
+ return ok(b.done(b.group([b.move(drum,0,0,pt),frame,named(b,axle,'Axle'),named(b,crank,'Crank handle')])),'Hand winch, drum Ø'+fmt(D),['Drum Ø'+fmt(D)+' × '+fmt(Ld)+' with flanges Ø'+fmt(Df)+' on a Ø'+fmt(ax)+' axle in a welded frame, crank handle. Brake and ratchet are not modelled.']);
+}
+function cableGland(t){
+ const d=get(t,/\bm\s?(\d{1,2})\b/)??20,p=d<12?1:1.5,s=r3(d+4),hb=r3(Math.max(5,d*.35)),hc=r3(Math.max(8,d*.55)),cable=r3(d*.5),b=builderFor(t);
+ if(d<8||d>32)return ask('Cable glands here are M8–M32.');
+ const Mf={d,p,tap:r3(d-1.1*p)};
+ let body=b.union(hexNut(b,{s},hb),studZ(b,Mf,8,-8+.01));
+ body=named(b,b.cut(b.union(body,b.cyl(r3(d*.95),r3(hc*.6),0,0,hb-.01)),b.cyl(cable+1,hb+hc+12,0,0,-9)),'Body with M'+d+' × '+p+' thread');
+ const z1=hb+1,hn=r3(hc*.7);
+ const cap=named(b,b.cut(b.union(b.move(hexNut(b,{s:r3(s*1.04)},hn),0,0,z1),b.revolve([[0,z1+hn-.01],[s*.5,z1+hn-.01],[s*.42,z1+hc],[0,z1+hc]])),b.cyl(cable,hc+4,0,0,hb)),'Dome cap nut');
+ return ok(b.done(b.group([body,cap])),'Cable gland M'+d,['Hex '+fmt(s)+', thread M'+d+' × '+p+' × 8, dome cap, cable range up to Ø'+fmt(cable)+' mm. The seal insert is not modelled.']);
+}
+function wireRopeClip(t){
+ const r=sizeAfter(t,'clem\\w* (?:de |pentru )?cablu|wire rope clip|bride (?:de )?cablu')??diameterIn(t)??8,Md=[5,6,8,10,12,14,16,20].find(m=>m>=r*.8)??20;
+ if(r<3||r>30)return ask('Wire rope clips here are for Ø3–30 mm rope.');
+ const M={d:Md,...METRIC[Md]},Wi=r3(r*1.15+Md*.2),R=(Wi+Md)/2,ys=-r3(r*.55),Lu=r3(r*.55+1.4*Md+M.m+1.5*Md),sad=r3(Wi+2*Md+6),b=builderFor(t);
+ let u=b.cut(b.revolve(circlePts(Md/2,16,R,0)),b.box(4*R,4*R,Md+2,0,-2*R,-Md/2-1));
+ const leg=b.turn(b.cyl(Md,Lu),90,1,0,0);
+ u=named(b,b.union(u,b.add('linearPattern',[2,2*R,0,0],[b.move(leg,-R,0,0)])),'U-bolt M'+Md);
+ let saddle=b.box(sad,r3(Md*1.4),r3(Md*1.4),0,r3(ys-Md*.7),-r3(Md*.7));
+ saddle=named(b,b.cut(saddle,b.add('linearPattern',[2,2*R,0,0],[b.move(b.turn(b.cyl(Md+1,3*Md),-90,1,0,0),-R,ys-2*Md,0)])),'Saddle');
+ const nuts=named(b,b.add('linearPattern',[2,2*R,0,0],[b.move(b.turn(hexNut(b,M,M.m),90,1,0,0),-R,r3(ys-1.4*Md),0)]),'2 hex nuts');
+ return ok(b.done(b.turn(b.group([u,saddle,nuts]),90,1,0,0)),'Wire rope clip for Ø'+fmt(r)+' rope (DIN 741 style)',['U-bolt M'+Md+', inside width '+fmt(Wi)+', saddle and 2 nuts (threads not modelled).']);
+}
+function busbar(t){
+ const x=dims2(t),W=x?Math.max(x[0],x[1]):30,T=x?Math.min(x[0],x[1]):5,L=lengthIn(t)??200,n=clamp(get(t,/(\d+)\s*(?:gauri|holes)\b/)??2,0,12),hd=numAfter(t,'gaur\\w* de|holes? of')??(W>=25?11:9),b=builderFor(t),mat=/\balumin\w*/.test(t)?'aluminium':'copper';
+ if(W<5||W>200||T<1||T>30||L<20||L>4000)return ask('A busbar here is 5–200 × 1–30 mm and 20–4000 mm long.');
+ let body=b.box(L,W,T);const e=r3(Math.max(hd,W*.6));
+ if(n)body=b.cutAt(body,b.cyl(hd,T+2,0,0,-1),n===1?[[0,0,0]]:[...Array(n)].map((_,i)=>[-L/2+e+i*(L-2*e)/(n-1),0,0]));
+ return ok(b.done(named(b,body,'Flat bar')),(mat==='copper'?'Copper':'Aluminium')+' busbar '+fmt(W)+' × '+fmt(T)+' × '+fmt(L),[n+' holes Ø'+fmt(hd)+(n>1?' from '+fmt(e)+' mm off each end':'')+'.']);
+}
+function shockAbsorber(t){
+ const D=diameterIn(t)??sizeAfter(t,'amortizor\\w*|shock absorber|damper|amortizare')??30,S=numAfter(t,'cursa|stroke')??r3(D*2.6),coil=/\bcu arc|coilover|with spring\b/.test(t);
+ if(D<15||D>120||S<10||S>600)return ask('Shock absorbers here: body Ø15–120, stroke 10–600 mm.');
+ const Lb=r3(S*1.25+D),rod=r3(D*.4),eye=r3(Math.max(D*.9,20)),ew=r3(D*.6),pin=r3(Math.max(6,eye*.45)),b=builderFor(t);
+ const eyeAt=z=>b.cut(b.move(alongY(b,b.cyl(eye,ew)),0,-ew/2,z),b.move(alongY(b,b.cyl(pin,ew+2)),0,-ew/2-1,z));
+ const body=named(b,b.union(b.cyl(D,Lb,0,0,eye/2-1),eyeAt(0)),'Body tube with lower eye');
+ const zr=eye/2-1+Lb,Lr=r3(S*1.05);
+ const rodB=named(b,b.union(b.cyl(rod,Lr,0,0,zr-.01),eyeAt(zr+Lr+eye/2-1)),'Rod Ø'+fmt(rod)+' with upper eye');
+ const parts=[body,rodB];
+ if(coil){const sd=r3(D*1.6),w=r3(Math.max(2,D*.15)),len=r3(Lb*.7+Lr*.6),pitch=r3(Math.max(w*1.1,len/9));parts.push(named(b,b.move(b.spring(sd,w,pitch,len),0,0,zr-Lb*.6),'Coil spring'))}
+ return ok(b.done(b.group(parts)),(coil?'Coilover ':'')+'Shock absorber Ø'+fmt(D)+', stroke '+fmt(S),['Body Ø'+fmt(D)+' × '+fmt(Lb)+', rod Ø'+fmt(rod)+' extended '+fmt(Lr)+' mm, eyes Ø'+fmt(eye)+' × '+fmt(ew)+' with Ø'+fmt(pin)+' holes.'+(coil?' Coil spring around the body.':' Say “cu arc” for a coilover.')]);
+}
+function rubberMount(t){
+ const x=dims2(t),D=x?x[0]:30,H=x?x[1]:20,M=metricOr(t,8),b=builderFor(t);
+ if(D<10||D>200||H<5||H>150||M.d*1.6>D)return ask('Rubber mounts here: D × H with an M thread under 0.6 × D, e.g. “tampon de cauciuc 30x20 M8”.');
+ const ls=r3(M.d*2.2),plate=r3(Math.max(1.5,H*.08));
+ const rubber=named(b,b.cyl(D,H-2*plate,0,0,plate),'Rubber cylinder');
+ const steel=named(b,b.group([b.cyl(D*.92,plate),b.cyl(D*.92,plate,0,0,H-plate),studZ(b,M,ls,H-.01),b.turn(studZ(b,M,ls,-.01),180,1,0,0)]),'Steel plates with 2 M'+M.d+' studs');
+ return ok(b.done(b.group([rubber,steel])),'Rubber mount Ø'+fmt(D)+' × '+fmt(H)+' M'+M.d,['Rubber Ø'+fmt(D)+' × '+fmt(H)+' between 2 steel plates, studs M'+M.d+' × '+fmt(ls)+' both ends (male/male).']);
+}
+
+// basic solids
+function basicSolid(t){
+ const b=builderFor(t);let m;
+ if((m=t.match(/\b(?:bila|sfera|sphere|ball)\s*(?:de\s*|diam\w*\s*)?(\d+(?:\.\d+)?)/))){const D=+m[1];if(D<.5||D>2000)return ask('Spheres here are Ø0.5–2000 mm.');return ok(b.done(b.move(b.add('sphere',[D]),0,0,D/2)),'Sphere Ø'+fmt(D),['Ø'+fmt(D)+' mm, resting on Z = 0.'])}
+ if((m=t.match(/\b(?:con|cone)\s*(?:de\s*)?(\d+(?:\.\d+)?)(?:\s*x\s*(\d+(?:\.\d+)?))?/))){const D=+m[1],H=m[2]?+m[2]:heightIn(t)??D;if(D>2000||H>2000)return ask('Cones here are up to 2000 mm.');return ok(b.done(b.add('cone',[D,H])),'Cone Ø'+fmt(D)+' × '+fmt(H),['Base Ø'+fmt(D)+', height '+fmt(H)+' mm.'])}
+ if((m=t.match(/\b(?:tor|torus|inel toroidal)\s*(?:de\s*)?(\d+(?:\.\d+)?)(?:\s*x\s*(\d+(?:\.\d+)?))?/))){const D=+m[1],d=m[2]?+m[2]:r3(D*.2);if(d*2>=D)return ask('A torus needs a tube Ø below half its outer Ø.');return ok(b.done(b.move(b.revolve(circlePts(d/2,32,(D-d)/2,0)),0,0,d/2)),'Torus Ø'+fmt(D)+' × '+fmt(d),['Outer Ø'+fmt(D)+', tube Ø'+fmt(d)+' mm.'])}
+ if((m=t.match(/\b(?:piramid\w*|pyramid)\s*(?:de\s*)?(\d+(?:\.\d+)?)(?:\s*x\s*(\d+(?:\.\d+)?))?(?:\s*x\s*(\d+(?:\.\d+)?))?/))){
+  const A=+m[1],B=m[3]?+m[2]:A,H=m[3]?+m[3]:m[2]?+m[2]:A,S=r3(3*Math.max(A,B,H));
+  if(Math.max(A,B,H)>2000)return ask('Pyramids here are up to 2000 mm.');
+  // half-space whose inner face passes through one base edge and the apex
+  const cutter=(half,run)=>b.move(b.turn(b.box(S,S,S,S/2,0,-S/2),-Math.atan(run/H)*180/Math.PI,0,1,0),half,0,0);
+  const cx=cutter(A/2,A/2),cy=b.turn(cutter(B/2,B/2),90,0,0,1);
+  const body=[b.turn(cx,180,0,0,1),cy,b.turn(cy,180,0,0,1)].reduce((acc,c)=>b.cut(acc,c),b.cut(b.box(A,B,H),cx));
+  return ok(b.done(named(b,body,'Pyramid')),'Pyramid '+fmt(A)+' × '+fmt(B)+' × '+fmt(H),['Rectangular base '+fmt(A)+' × '+fmt(B)+', apex '+fmt(H)+' mm above the base centre.'])}
+ if((m=t.match(/\bprism\w*\s*(hexagonal\w*|triunghiular\w*|octogonal\w*|triangular)?\s*(?:de\s*)?(\d+(?:\.\d+)?)(?:\s*x\s*(\d+(?:\.\d+)?))?/))){
+  const kind=m[1]??'hexagonal',s=+m[2],H=m[3]?+m[3]:heightIn(t)??s,n=/tri/.test(kind)?3:/oct/.test(kind)?8:6,R=n===8?s/2/Math.cos(Math.PI/8):s/Math.sqrt(3);
+  const pts=[...Array(n)].map((_,i)=>{const a=2*Math.PI*i/n+(n===3?Math.PI/2:0);return [r3(R*Math.cos(a)),r3(R*Math.sin(a))]});
+  return ok(b.done(b.extrude(H,pts)),(n===3?'Triangular':n===8?'Octagonal':'Hexagonal')+' prism '+fmt(s)+' × '+fmt(H),[(n===3?'Side ':'Across flats ')+fmt(s)+', height '+fmt(H)+' mm.'])}
+ return null;
+}
+
+// tools and workshop
+function drillBit(t){
+ const d=diameterIn(t)??sizeAfter(t,'burghi\\w*|drill(?: bit)?|spiral\\w*')??8,L=lengthIn(t)??r3(Math.round(d*9+45));
+ if(d<1||d>40||L<d*4)return ask('Drill bits here are Ø1–40 mm.');
+ const l2=r3(L*.62),tip=r3(d/2/Math.tan(59*Math.PI/180)),b=builderFor(t);
+ let body=b.revolve([[0,0],[d/2-.1,0],[d/2,.1],[d/2,L-tip],[0,L]]);
+ const fl=b.cyl(r3(d*.52),l2+tip+1,d*.36,0,L-l2-tip);
+ body=named(b,b.cut(body,b.group([fl,b.turn(fl,180,0,0,1)])),'Fluted body with 118° point');
+ return ok(b.done(body),'Twist drill Ø'+fmt(d),['Ø'+fmt(d)+' × '+fmt(L)+', flute length '+fmt(l2)+', 118° point (DIN 338 proportions).','Flutes are straight: the helix is not modelled.']);
+}
+function endMill(t){
+ const d=diameterIn(t)??sizeAfter(t,'frez\\w*(?: deget| cilindro[- ]?frontala| cu coada)?|end ?mill')??10,n=clamp(get(t,/(\d+)\s*(?:taisuri|dinti|flutes?)\b/)??4,2,6),L=lengthIn(t)??r3(d*3.5+40),b=builderFor(t);
+ if(d<1||d>50)return ask('End mills here are Ø1–50 mm.');
+ const lc=r3(Math.max(d*2,L*.32));
+ let body=b.revolve([[0,0],[d/2-.2,0],[d/2,.2],[d/2,L-.5],[d/2-.5,L],[0,L]]);
+ body=named(b,b.cut(body,ringOf(b,b.cyl(r3(d*.42),lc+1,d*.44,0,-1),n)),n+' flutes over '+fmt(lc)+' mm');
+ return ok(b.done(body),'End mill Ø'+fmt(d)+', '+n+' flutes',['Ø'+fmt(d)+' × '+fmt(L)+', cutting length '+fmt(lc)+', '+n+' straight flutes, flat end.','The helix is not modelled.']);
+}
+function tapTool(t){
+ const M=metricOr(t,8),d=M.d,L=r3(d*6+30),lt=r3(Math.min(d*2.2,M.p*55)),sq=r3(d*.6),b=builderFor(t);
+ const rm=d/2-.6134*M.p,lead=r3(M.p*3);
+ let body=b.revolve([[0,0],[rm-M.p*.6,0],[rm,lead],[rm,lt],[d*.4,lt+2],[d*.4,L],[0,L]]);
+ body=b.union(body,b.thread(d,M.p,r3(lt-lead),lead));
+ body=b.cut(body,ringOf(b,b.cyl(r3(d*.32),lt+2,d*.42,0,-1),3));
+ const flat=b.box(d,d,r3(sq*1.4+1),r3(sq/2+d/2),0,r3(L-sq*1.4));
+ body=named(b,b.cut(body,b.circ(flat,4)),'Threaded flutes, shank and square drive');
+ return ok(b.done(body),'Hand tap M'+d,['M'+d+' × '+M.p+', thread length '+fmt(lt)+' with '+fmt(lead)+' mm lead chamfer, 3 straight flutes, square drive '+fmt(sq)+' mm.']);
+}
+function dieTool(t){
+ const M=metricOr(t,8),d=M.d,D=r3(d<=6?20:d<=12?25:d<=16?38:45),T=r3(d<=6?7:d<=12?9:d<=16?14:18),b=builderFor(t);
+ let body=b.cyl(D,T);
+ body=tapped(b,body,M,T);
+ body=b.cut(body,ringOf(b,b.cyl(r3(d*.55),T+2,d*.72,0,-1),4));
+ body=named(b,b.cut(body,b.box(D/2,1,T+2,D/4+d/2,0,-1)),'Round die with 4 chip holes and slit');
+ return ok(b.done(body),'Round die M'+d,['Ø'+fmt(D)+' × '+fmt(T)+' mm with an M'+d+' thread, 4 chip holes and an adjusting slit (DIN EN 22568 sizes).']);
+}
+function latheTool(t){
+ const s=sizeAfter(t,'cutit\\w*(?: de strung)?|lathe tool|tool bit')??firstNum(t)??16,L=lengthIn(t)??r3(s*7),b=builderFor(t);
+ if(s<6||s>40)return ask('Lathe tool shanks here are 6–40 mm square.');
+ const top=[[0,-s/2],[L-s*1.4,-s/2],[L,-s/2+s*.15],[L,-s/2+s*.45],[L-s*.9,s/2],[0,s/2]].map(p=>p.map(r3));
+ return ok(b.done(named(b,b.extrude(s,top),'Shank with ground tip')),'Lathe tool '+fmt(s)+' × '+fmt(s),['Square shank '+fmt(s)+' × '+fmt(L)+' with a 45° right-hand turning tip (clearance angles not modelled).']);
+}
+function turningInsert(t){
+ const m=t.match(/\b([cdstvw])([nbcp])?[a-z]{0,2}\s?(\d{2})(\d{2})(\d{2})?\b/),shape=m?m[1]:'c',size=m?+m[3]:12,th=m?+m[4]:4,b=builderFor(t);
+ const IC=shape==='t'?r3(size/Math.sqrt(3)):({6:6.35,9:9.525,11:11,12:12.7,15:15.875,16:15.875,19:19.05,25:25.4})[size]??12.7,T=r3(({2:2.38,3:3.18,4:4.76,6:6.35})[th]??4.76);
+ const ang={c:80,d:55,v:35,s:90,t:60,w:80}[shape];let pts;
+ if(shape==='t'||shape==='w')pts=[0,120,240].map(a=>[r3(IC*Math.cos((a+90)*Math.PI/180)),r3(IC*Math.sin((a+90)*Math.PI/180))]);
+ else{const a=IC/Math.sin(ang*Math.PI/180),hx=a*Math.cos(ang/2*Math.PI/180),hy=a*Math.sin(ang/2*Math.PI/180);pts=[[r3(hx),0],[0,r3(hy)],[r3(-hx),0],[0,r3(-hy)]]}
+ const hole=r3(IC*.41);
+ const body=b.cut(b.extrude(T,pts),b.cyl(hole,T+2,0,0,-1));
+ return ok(b.done(named(b,body,'Insert')),'Turning insert '+shape.toUpperCase()+'NMG '+String(size).padStart(2,'0')+String(th).padStart(2,'0'),['Shape '+shape.toUpperCase()+' ('+ang+'°), inscribed circle Ø'+fmt(IC)+', thickness '+fmt(T)+', centre hole Ø'+fmt(hole)+'; sharp corners, no chip breaker.']);
+}
+function chuck(t){
+ const D=diameterIn(t)??sizeAfter(t,'mandrin\\w*(?: de strung| cu 3 bacuri| strung)?|universal\\w*|chuck')??160,n=/\b4 bacuri|four jaw|4-jaw\b/.test(t)?4:3,b=builderFor(t);
+ if(D<50||D>500)return ask('Lathe chucks here are Ø50–500 mm.');
+ const H=r3(D*.42),bore=r3(D*.25),jw=r3(D*.12),jl=r3(D*.33);
+ let body=b.revolve([[bore/2,0],[D/2-1,0],[D/2,1],[D/2,H-1],[D/2-1,H],[bore/2,H]]);
+ body=b.cut(body,ringOf(b,b.box(D/2-bore/2,jw+1,6,D/4+bore/4,0,H-5),n));
+ body=named(b,b.cut(body,ringOf(b,b.move(alongX(b,b.cyl(r3(D*.06),D*.2)),D/2-D*.18,0,H*.45),n)),'Body with '+n+' jaw guides and key holes');
+ const jaw=b.union(b.union(b.box(jl,jw,10,D/4+jl*.1,0,H-5),b.box(jl*.66,jw,12,D/4+jl*.27,0,H+5-.01)),b.box(jl*.33,jw,12,D/4+jl*.44,0,H+17-.02));
+ return ok(b.done(b.group([body,named(b,ringOf(b,jaw,n),n+' stepped jaws')])),n+'-jaw lathe chuck Ø'+fmt(D),['Body Ø'+fmt(D)+' × '+fmt(H)+', through bore Ø'+fmt(bore)+', '+n+' stepped jaws; scroll and pinions are not modelled.']);
+}
+const MORSE={1:[12.065,65],2:[17.78,80],3:[23.825,99],4:[31.267,124],5:[44.399,156]};
+function lathecentre(t){
+ const mt=get(t,/\b(?:mt|con morse|morse)\s?(\d)\b/)??2,[D1,Lm]=MORSE[mt]??MORSE[2],taper=1/20,d2=r3(D1-Lm*taper),rot=/\brotativ\w*|live\b/.test(t),b=builderFor(t);
+ const tipL=r3(D1*.9/2/Math.tan(30*Math.PI/180));
+ const pts=rot?[[0,0],[d2/2,0],[D1/2,Lm],[D1*.9,Lm],[D1*.9,Lm+D1*1.2],[D1*.35,Lm+D1*1.2],[D1*.35,Lm+D1*1.2+6],[0,Lm+D1*1.2+6+tipL*.778]]:[[0,0],[d2/2,0],[D1/2,Lm],[D1*.45,Lm+4],[0,Lm+4+tipL]];
+ return ok(b.done(named(b,b.revolve(pts),rot?'Morse taper, bearing housing and point':'Morse taper and 60° point')),(rot?'Live':'Dead')+' centre MT'+mt,['Morse taper MT'+mt+' (Ø'+fmt(D1)+' tapering 1:20 over '+fmt(Lm)+' mm) with a 60° point'+(rot?' in a bearing housing':'')+'.']);
+}
+function vise(t){
+ const W=widthIn(t)??sizeAfter(t,'menghin\\w*|vise|vice|menghina de banc')??100,b=builderFor(t);
+ if(W<40||W>300)return ask('Vises here have jaws 40–300 mm wide.');
+ const L=r3(W*2.4),Hb=r3(W*.28),jh=r3(W*.45),jt=r3(W*.28),open=r3(W*.6),sd=r3(W*.2);
+ let base=b.box(L,r3(W*.8),Hb,0,0,0);
+ base=b.union(base,b.box(jt,W,jh,-L/2+jt/2,0,Hb-.01));
+ base=named(b,b.cutAt(base,b.cyl(12,Hb+2,0,0,-1),[[L*.35,W*.3,0],[L*.35,-W*.3,0],[-L*.25,W*.3,0],[-L*.25,-W*.3,0]]),'Base with fixed jaw');
+ const mov=named(b,b.box(jt,W,jh,-L/2+jt+open+jt/2,0,Hb),'Moving jaw');
+ const screw=named(b,b.move(alongX(b,b.cyl(sd,L*.75)),-L/2+jt+open,0,Hb+jh*.45),'Lead screw');
+ const handle=named(b,b.move(alongY(b,b.cyl(r3(sd*.6),W*1.6)),-L/2+jt+open+L*.75-sd,-W*.8,Hb+jh*.45),'Handle bar');
+ const plates=named(b,b.group([b.box(4,W,jh*.55,-L/2+jt+2,0,Hb+jh*.45),b.box(4,W,jh*.55,-L/2+jt+open-2,0,Hb+jh*.45)]),'Jaw plates');
+ return ok(b.done(b.group([base,mov,screw,handle,plates])),'Bench vise, '+fmt(W)+' mm jaws',['Jaws '+fmt(W)+' wide × '+fmt(jh)+' high, opened '+fmt(open)+' mm, base '+fmt(L)+' mm with 4 bolt holes, Ø'+fmt(sd)+' screw and handle bar.']);
+}
+function hammer(t){
+ const g=get(t,/(\d+)\s*(?:g|grame|grams)\b/)??500,s=r3(Math.cbrt(g/7.85*1000/4.2)),Lh=r3(s*4.2),Lhandle=r3(Math.max(250,s*12)),b=builderFor(t);
+ if(g<50||g>3000)return ask('Hammers here are 50–3000 g.');
+ let head=b.chamfer(b.box(Lh,s,s),r3(s*.08));
+ head=named(b,b.cut(head,b.extrude(s+2,stadium(r3(s*.75),r3(s*.45)),-1)),'Head with eye');
+ const handle=named(b,b.extrude(Lhandle,stadium(r3(s*.7),r3(s*.42)),-4),'Handle');
+ return ok(b.done(b.group([head,handle])),'Hammer '+g+' g',['Steel head '+fmt(Lh)+' × '+fmt(s)+' × '+fmt(s)+' mm with chamfered faces and an oval eye, handle '+fmt(Lhandle)+' mm.']);
+}
+function screwdriver(t){
+ const ph=/\b(?:cruce|ph\s?\d?|phillips|pz\s?\d?)\b/.test(t),w=numAfter(t,'lat\\w*|plat\\w*|flat|ph|pz')??(ph?2:6),L=lengthIn(t)??r3(ph?100:w*16+30),b=builderFor(t);
+ if(w<0||w>16||L<20||L>400)return ask('Screwdrivers here: flat up to 16 mm or PH0–PH3, blade 20–400 mm.');
+ const ds=r3(ph?[3,4.5,6,8][clamp(Math.round(w),0,3)]:Math.max(3,w*.8)),Hl=r3(Math.max(70,ds*14)),Dh=r3(Math.max(22,ds*4.5));
+ let handle=b.revolve([[0,0],[Dh*.38,0],[Dh/2,Hl*.15],[Dh/2,Hl*.8],[Dh*.42,Hl],[0,Hl]]);
+ handle=named(b,b.cut(handle,ringOf(b,b.cyl(r3(Dh*.2),Hl*.6,Dh*.55,0,Hl*.18),6)),'Fluted handle');
+ let blade=b.cyl(ds,L+5,0,0,-L);
+ const tk=r3(Math.max(.6,w*.15));
+ if(ph){blade=b.inter(blade,b.revolve([[0,-L],[ds*.18,-L],[ds/2,-L+ds*1.1],[ds/2,6],[0,6]]));blade=b.cut(b.cut(blade,b.box(ds*2,r3(ds*.22),r3(ds*1.2),0,0,-L-.01)),b.box(r3(ds*.22),ds*2,r3(ds*1.2),0,0,-L-.01))}
+ else{const hl=r3(w*2.2);blade=b.cut(blade,b.group([b.box(ds+2,ds,hl+1,0,ds/2+tk/2,-L-1),b.box(ds+2,ds,hl+1,0,-ds/2-tk/2,-L-1)]))}
+ return ok(b.done(b.group([handle,named(b,blade,ph?'Shaft with PH tip':'Shaft with flat tip')])),ph?'Phillips screwdriver PH'+fmt(w):'Flat screwdriver '+fmt(w)+' mm',['Shaft Ø'+fmt(ds)+' × '+fmt(L)+', handle Ø'+fmt(Dh)+' × '+fmt(Hl)+' with 6 flutes'+(ph?', cross tip (simplified).':', flat tip '+fmt(tk)+' mm thick, as wide as the shaft.')]);
+}
+function socketTool(t){
+ const s=sizeAfter(t,'cheie\\w* tubular\\w*|tubulara|socket\\w*|cheie tub')??firstNum(t)??13,dr=/\b3\/8\b/.test(t)?9.525:/\b1\/4\b/.test(t)?6.35:12.7,b=builderFor(t);
+ if(s<4||s>60)return ask('Sockets here are 4–60 mm across flats.');
+ const D=r3(Math.max(s*1.45+4,dr*1.5)),L=r3(Math.max(38,s*1.3+20)),dh=r3(s*.85);
+ let body=b.revolve([[0,0],[D/2-.8,0],[D/2,.8],[D/2,L-.8],[D/2-.8,L],[0,L]]);
+ body=b.cut(body,b.extrude(dh+.01,hexagon(s),L-dh));
+ body=named(b,b.cut(body,b.box(dr,dr,r3(dr*1.1)+1,0,0,-1)),'Socket with hex and square drive');
+ return ok(b.done(body),'Socket '+fmt(s)+' mm, '+(dr===12.7?'1/2':dr===9.525?'3/8':'1/4')+'" drive',['Ø'+fmt(D)+' × '+fmt(L)+', hex '+fmt(s)+' × '+fmt(dh)+' deep, square drive '+fmt(dr)+' mm.']);
+}
+function engSquare(t){
+ const x=dims2(t),L=x?x[0]:sizeAfter(t,'echer\\w*(?: de tamplarie| 90 grade| de lacatus)?|try square|engineer\\w* square')??150,H=x?x[1]:r3(L*.65),b=builderFor(t);
+ if(L<50||L>1000||H<30||H>1000)return ask('Squares here are 50–1000 mm.');
+ const bt=r3(Math.max(1.5,L*.012)),sw=r3(Math.max(12,L*.13)),st=r3(Math.max(8,L*.06)),bw=r3(Math.max(10,L*.1));
+ const stock=b.box(st,H,sw),blade=b.box(r3(L+st/2),bw,bt,r3((L+st/2)/2),r3(H/2-bw/2),r3((sw-bt)/2));
+ return ok(b.done(named(b,b.union(stock,blade),'Stock and blade')),'Engineer\'s square '+fmt(L)+' × '+fmt(H),['Blade '+fmt(L)+' × '+fmt(bw)+' × '+fmt(bt)+' mm, stock '+fmt(H)+' × '+fmt(st)+' × '+fmt(sw)+' mm, 90°, lying flat.']);
+}
+function drift(t){
+ const d=diameterIn(t)??sizeAfter(t,'dorn\\w*|dorn de centrare|drift|punch|priboi\\w*|pin punch')??5,L=lengthIn(t)??r3(Math.max(100,d*14)),b=builderFor(t);
+ if(d<1||d>30)return ask('Drift punches here have a tip Ø1–30 mm.');
+ const Dh=r3(Math.max(8,d*2)),tipL=r3(Math.max(20,d*6));
+ return ok(b.done(named(b,b.revolve([[0,0],[d/2,0],[d/2,tipL],[Dh/2,tipL+Dh],[Dh/2,L-2],[Dh/2-1.5,L],[0,L]]),'Punch')),'Pin punch Ø'+fmt(d),['Tip Ø'+fmt(d)+' × '+fmt(tipL)+', body Ø'+fmt(Dh)+', overall '+fmt(L)+' mm.']);
+}
+
+// hydro
+function pelton(t){
+ const D=diameterIn(t)??sizeAfter(t,'rotor\\w* pelton|turbin\\w* pelton|pelton\\w*')??300,n=clamp(bladesIn(t,get(t,/(\d+)\s*(?:cupe|buckets?)\b/)??18),12,24),b=builderFor(t);
+ if(D<80||D>1500)return ask('Pelton runners here are Ø80–1500 mm.');
+ const T=r3(D*.06),dB=r3(D*.2),Rb=D/2+dB*.25,hub=r3(D*.3),bore=r3(D*.12);
+ let disc=b.revolve([[bore/2,-T],[hub/2,-T],[hub/2,-T/2],[D/2+1,-T/2],[D/2+1,T/2],[hub/2,T/2],[hub/2,T],[bore/2,T]]);
+ const cup=b.cut(b.inter(b.add('sphere',[dB]),b.box(dB,dB,dB/2,0,0,0)),b.add('sphere',[r3(dB*.82)]));
+ const placed=b.move(b.turn(cup,90,1,0,0),Rb,0,0);
+ return ok(b.done(b.group([named(b,disc,'Runner disc with hub'),named(b,ringOf(b,placed,n),n+' buckets')])),'Pelton runner Ø'+fmt(D),['Disc Ø'+fmt(D)+' with '+n+' cup buckets Ø'+fmt(dB)+' on Ø'+fmt(2*Rb)+', hub Ø'+fmt(hub)+', bore Ø'+fmt(bore)+'.','Single-cup buckets: the splitter ridge and notch are not modelled.']);
+}
+function waterWheel(t){
+ const D=diameterIn(t)??sizeAfter(t,'roat\\w* hidraulic\\w*|roat\\w* de apa|moar\\w* de apa|water ?wheel')??600,n=clamp(bladesIn(t,get(t,/(\d+)\s*(?:palete|paleti|cupe|scanduri)\b/)??16),6,24),W=widthIn(t)??r3(D*.3),b=builderFor(t);
+ if(D<100||D>6000)return ask('Water wheels here are Ø100–6000 mm.');
+ const rt=r3(Math.max(4,D*.015)),rw=r3(D*.07),ax=r3(Math.max(10,D*.06)),pd=r3(D*.17);
+ const ring=b.revolve([[D/2-rw,0],[D/2,0],[D/2,rt],[D/2-rw,rt]]);
+ const rings=b.group([ring,b.move(ring,0,0,W-rt)]);
+ const paddle=b.box(pd,r3(Math.max(3,D*.008)),W-2*rt+.02,D/2-pd/2,0,rt-.01);
+ const spoke=b.box(D-rw,r3(Math.max(6,D*.025)),rt,0,0,0);
+ const spokes=b.group([ringOf(b,spoke,3),b.move(ringOf(b,spoke,3),0,0,W-rt)]);
+ const shaft=b.cyl(ax,W+D*.2,0,0,-D*.1),hubs=b.group([b.cyl(ax*2.2,rt*2,0,0,-rt/2),b.cyl(ax*2.2,rt*2,0,0,W-rt*1.5)]);
+ const all=b.turn(b.group([named(b,rings,'2 rims'),named(b,ringOf(b,paddle,n),n+' paddles'),named(b,spokes,'12 spokes'),named(b,b.union(shaft,hubs),'Shaft and hubs')]),90,1,0,0);
+ return ok(b.done(b.move(all,0,W/2,0)),'Water wheel Ø'+fmt(D),['Ø'+fmt(D)+' × '+fmt(W)+' with '+n+' radial paddles '+fmt(pd)+' deep, 2 rims, 6 spokes per side, shaft Ø'+fmt(ax)+'; axis along Y.']);
+}
+
+const PARTS37=[
+ [/\b(?:arc\w* (?:lamelar\w*|cu foi|cu lamele|in foi)|leaf spring\w*|foi de arc)\b/,leafSpring],
+ [/\b(?:arc\w* (?:disc|taler|belleville|conic\w*)|disc spring|belleville\w*|saib\w* (?:belleville|conica|elastica conica))\b/,belleville],
+ [/\b(?:arc\w* (?:de )?torsiune|torsion spring)\b/,torsionSpring],
+ [/\b(?:rulment\w* axia\w*|rulment\w* de presiune|thrust (?:ball )?bearing|51[12]\d\d)\b/,thrustBearing],
+ [/\b(?:rulment\w* (?:cu role )?conic\w*|rulment\w* cu role conice|tapered (?:roller )?bearing|30[23]\d\d)\b/,taperedBearing],
+ [/\b(?:rulment\w* cu ace|colivie cu ace|needle (?:roller )?bearing|hk\s?\d{4})\b/,needleBearing],
+ [/\b(?:lagar\w* de alunecare|cuzinet\w*|bucs\w* de alunecare|plain bearing|sleeve bearing|journal bearing)\b/,plainBearing],
+ [/\b(?:bucs\w* cu flans\w*|flanged bush\w*|flange bush\w*)\b/,flangedBushing],
+ [/\b(?:inel\w* (?:distantier|distantor|de distantare)\w*|bucs\w* (?:distantier\w*|de distantare)|spacer ring)\b/,spacerRing],
+ [/\b(?:ucp|ucf|ucfl|uct|ucpa|uc)\s?2\d\d\b/,t=>bearingHousing(t.replace(/\b(uc[a-z]*)\s?2(\d\d)\b/,'$1 62$2'))],
+ [/\b(?:pinion\w*|roat\w*|steluta) (?:cu |de |pentru )?lant\w* (?:dublu|duplex|triplu|triplex)\b|\b(?:duplex|triplex) sprocket\b|\bsprocket (?:duplex|triplex)\b/,t=>sprocket(t)],
+ [/\b(?:cuplaj\w* cardanic\w*|articulati\w* cardanic\w*|cardan\w*|cruce\w* cardanic\w*|universal joint|u-?joint)\b/,cardan],
+ [/\b(?:cuplaj\w* oldham|oldham\w*)\b/,oldham],
+ [/\b(?:cuplaj\w* (?:elastic )?cu bolt\w*|cuplaj\w* cu bolturi|pin (?:and )?bush coupling)\b/,pinCoupling],
+ [/\b(?:disc\w* de frana|brake disc|rotor de frana)\b/,brakeDisc],
+ [/\b(?:etrier\w*(?: de frana)?|brake caliper|caliper de frana)\b/,brakeCaliper],
+ [/\b(?:sabot\w*(?: de frana)?|tambur\w* de frana|brake shoes?|brake drum|frana cu tambur)\b/,brakeShoes],
+ [/\b(?:ambreiaj\w*|disc\w* de ambreiaj|clutch\w*)\b/,clutchDisc],
+ [/\b(?:butuc\w* canelat\w*|bucs\w* canelat\w*|splined hub|spline hub)\b/,splineHub],
+ [/\b(?:arbore\w* canelat\w*|ax\w* canelat\w*|spline shaft|splined shaft)\b/,splineShaft],
+ [/\b(?:geneva|roat\w* malte\w*|cruce\w* de malta|maltese\w*|mecanism\w* (?:de )?(?:geneva|cruce de malta))\b/,geneva],
+ [/\b(?:piulit\w* cu bil\w*|ball nut)\b/,t=>ballNut(t)],
+ [/\b(?:surub\w* cu bil\w*|ball ?screw\w*|sfu\s?\d{4})\b/,ballScrew],
+ [/\b(?:ghidaj\w* liniar\w*|sin\w* liniar\w*|linear (?:guide|rail)|hgr\s?\d\d|hgh\s?\d\d|sanie liniar\w*|carucior liniar\w*|patin\w* liniar\w*|linear carriage)\b/,linearGuide],
+ [/\b(?:cilindr\w* pneumatic\w*|pneumatic cylinder|piston pneumatic)\b/,pneumaticCylinder],
+ [/\b(?:cilindr\w* hidraulic\w*|hydraulic cylinder|piston hidraulic|cric hidraulic)\b/,hydraulicCylinder],
+ [/\b(?:tij\w* (?:de |pentru )?piston\w*|piston rod)\b/,pistonRod],
+ [/\b(?:valv\w* fluture|clapet\w* fluture|robinet\w* fluture|butterfly valve)\b/,butterflyValve],
+ [/\b(?:robinet\w* (?:cu )?(?:bila|sfera)|ball valve)\b/,ballValve],
+ [/\b(?:racord\w* rapid\w*|cupl\w* rapid\w*|push[- ]?in fitting|quick (?:coupling|connector))\b/,quickCoupling],
+ [/\b(?:duz\w*|ajutaj\w*|nozzle\w*)\b/,nozzle],
+ [/\b(?:filtr\w* (?:in )?y|filtru de impuritati|y[- ]?strainer|strainer)\b/,yStrainer],
+ [/\b(?:schimbator\w* de caldura|schimbator\w* (?:tubular|multitubular)|heat exchanger|fascicul tubular)\b/,heatExchanger],
+ [/\b(?:rezervor\w*|vas\w* (?:sub presiune|de presiune|tampon)|butelie|recipient\w* (?:sub presiune|de aer)|pressure vessel|tank)\b/,pressureTank],
+ [/\b(?:teav\w* cu flans\w*|cot\w* cu flans\w*|tronson\w* cu flans\w*|flanged (?:pipe|elbow|spool))\b/,flangedPipe],
+ [/\b(?:profil\w* (?:in )?z|z[- ]?(?:profile|purlin|section)|pana z)\b/,zProfile],
+ [/\b(?:profil\w* omega|omega profile|hat (?:profile|section)|profil\w* (?:tip )?palarie)\b/,omegaProfile],
+ [/\b(?:plac\w* de baza|talp\w* (?:de )?stalp|base plate|column base|placa de ancorare)\b/,basePlate],
+ [/\b(?:guse\w*|gusset\w*|placa triunghiulara|rigidizare triunghiulara)\b/,gusset],
+ [/\b(?:ferm(?:a|e|ei|ele)|grind\w* cu zabrele|zabrele|truss\w*|capriori metalici)\b/,truss],
+ [/\b(?:eclis\w*|splice plate|placa de imbinare|placa de innadire)\b/,splicePlate],
+ [/\b(?:consol\w*|cantilever bracket|brat de perete)\b/,cantilever],
+ [/\b(?:cadru\w* sudat\w*|cadru\w* din teava|cadru\w* metalic\w*|welded frame|sasiu\w* din teava|masa sudata)\b/,weldedFrame],
+ [/\b(?:tensionar\w*|intinzator\w* (?:de )?(?:curea|lant)|rola de intindere|belt tensioner|chain tensioner|idler)\b/,tensioner],
+ [/\b(?:roat\w* dintat\w* dubl\w*|pinion\w* dublu|bloc de roti|cluster gear|double gear|roti dintate duble)\b/,doubleGear],
+ [/\b(?:dinti in v|in v|chevron|herringbone|in spic|dinti in spic)\b(?=.*\b(?:roat\w*|gear|pinion\w*)\b)|\b(?:roat\w*|gear|pinion\w*)\b.*\b(?:dinti in v|chevron|herringbone|in spic)\b/,herringbone],
+ [/\b(?:(?:pinion\w*|roat\w* dintat\w*|roata) cu butuc|(?:pinion\w*|roat\w*) (?:cu )?dinti drepti (?:si|cu) butuc|gear with hub|hub gear)\b/,hubGear],
+ [/\b(?:pomp\w* cu (?:roti|angrenaje) dintate|pomp\w* (?:cu )?angrenaj\w*|gear pump|pompa hidraulica cu roti)\b/,gearPump],
+ [/\b(?:carcas\w* (?:de )?reductor\w*|cutie de viteze|carcas\w* cutie|gearbox (?:housing|case)|reductor\w* (?:carcasa|corp))\b/,gearboxHousing],
+ [/\b(?:roat\w* (?:de )?(?:pod rulant|macara|rulare pe sina)|crane wheel|rail wheel)\b/,craneWheel],
+ [/\b(?:simering\w*|semering\w*|inel\w* de etansare (?:radial|rotativ)\w*|garnitur\w* (?:de )?(?:arbore|ax|simering)|shaft seal|oil seal|lip seal)\b/,shaftSeal],
+ [/\b(?:saib\w* (?:grower|elastic\w*|de siguranta|resort)|spring (?:lock )?washer|lock washer|split washer)\b/,lockWasher],
+ [/\b(?:saib\w* (?:dintat\w*|cu dinti|zimtat\w*|evantai|crestat\w*)|tooth(?:ed)? (?:lock )?washer)\b/,toothedWasher],
+ [/\b(?:saib\w* (?:de etansare|cupru|aluminiu|din cupru)|sealing washer|copper washer|crush washer)\b/,sealingWasher],
+ [/\b(?:contrapiulit\w*|piulit\w* (?:subtir\w*|joasa|plata)|jam nut|thin nut)\b/,t=>nutVariant(t,'jam')],
+ [/\b(?:piulit\w* (?:autoblocant\w*|cu (?:inel de )?(?:nylon|nailon|plastic|teflon)|cu insert)|nylo[ck]\w*|lock ?nut)\b/,t=>nutVariant(t,'nylock')],
+ [/\b(?:piulit\w* (?:crenelat\w*|canelat\w*|cu crenel\w*|castel)|castle nut|slotted nut)\b/,t=>nutVariant(t,'castle')],
+ [/\b(?:piulit\w* (?:sudabil\w*|de sudura|sudura|pentru sudura)|weld nut)\b/,t=>nutVariant(t,'weld')],
+ [/\b(?:piulit\w* (?:cu flansa|cu guler|cu saiba|flansata)|flange nut)\b/,t=>nutVariant(t,'flange')],
+ [/\b(?:surub\w* cu umar|shoulder (?:bolt|screw))\b/,shoulderBolt],
+ [/\b(?:surub\w* (?:autofiletant\w*|pentru tabla|autoforant\w*)|self[- ]?tapping|tapping screw|st\s?\d(?:\.\d)?\s?x)\b/,selfTapping],
+ [/\b(?:nit\w*|rivet\w*|pop rivet)\b/,rivet],
+ [/\b(?:bolt\w* (?:cu cap|cu gaur\w*|cilindric|pentru furca|de articulatie|cu splint)|clevis pin|stift cu cap)\b/,clevisPin],
+ [/\b(?:splint\w*|cui spintecat|cotter pin|split pin)\b/,cotterPin],
+ [/\b(?:surub\w* (?:fluture|cu aripioare|cu cap fluture)|wing screw|thumb screw)\b/,wingScrew],
+ [/\b(?:surub\w* prizonier|prizonier\w*|stud bolt)\b/,studBolt],
+ [/\b(?:maner\w* (?:cu )?bila|buton\w* (?:cu )?bila|ball knob)\b/,ballKnob],
+ [/\b(?:carabin\w*|carabiner|snap hook|mousqueton)\b/,carabiner],
+ [/\b(?:cheie de tachelaj|cheie (?:lira|omega|in d|tip d)|shackle\w*|cheie de ridicare)\b/,shackle],
+ [/^(?!.*\b(?:pinion\w*|roat\w*|steluta|sprocket|tensionar\w*|intinzator\w*)\b).*\b(?:lant\w* (?:cu role|de transmisie|de distributie)|za\w* de lant|roller chain)\b/,rollerChain],
+ [/^(?!.*\b(?:pinion\w*|roat\w*|steluta|sprocket|tensionar\w*|intinzator\w*|role|lagar\w*|carlig\w*)\b).*\b(?:lant\w*|link chain|chain)\b/,linkChain],
+ [/\b(?:carlig\w* de (?:macara|ridicare)|crane hook|lifting hook)\b/,craneHook],
+ [/\b(?:scripet\w*|rola de cablu|sheave|pulley block|macara\w* simpl\w*|palan\w*)\b/,sheave],
+ [/\b(?:troli\w*|winch\w*|vinci\w*)\b/,winch],
+ [/\b(?:presetup\w*|presa ?etupa|cable gland|gland\w* de cablu)\b/,cableGland],
+ [/\b(?:clem\w* (?:de |pentru )?cablu|wire rope clip|bride (?:de )?cablu)\b/,wireRopeClip],
+ [/\b(?:bar\w* (?:de |din )?(?:cupru|aluminiu|alama)|busbar\w*|bara colectoare|bara plata)\b/,busbar],
+ [/\b(?:amortizor\w*|shock absorber|damper|coilover)\b/,shockAbsorber],
+ [/\b(?:tampon\w* (?:de )?cauciuc|silentbloc\w* (?:cu |cilindric)|rubber mount|antivibrati\w*|tampon antivibratii)\b/,rubberMount],
+ [/\b(?:burghi\w*|drill bit|twist drill|spiral\w* (?:hss|de metal))\b/,drillBit],
+ [/\b(?:frez\w*|end ?mill)\b/,endMill],
+ [/\b(?:tarod\w*|tap (?:m\d|tool)|hand tap)\b/,tapTool],
+ [/\b(?:filier\w*|round die|threading die)\b/,dieTool],
+ [/\b(?:cutit\w* (?:de )?strung|lathe tool|tool bit|cutit de rabotat)\b/,latheTool],
+ [/\b(?:placut\w* (?:de )?(?:strunjire|frezare|amovibil\w*)|turning insert|cnmg|dnmg|vnmg|snmg|tnmg|wnmg|ccmt|dcmt|scmt|tcmt|vcmt)\b/,turningInsert],
+ [/\b(?:mandrin\w*|chuck)\b/,chuck],
+ [/\b(?:varf\w* (?:de )?(?:centrare|strung|rotativ|fix)|live centre|live center|dead cent(?:re|er)|lathe cent(?:re|er))\b/,lathecentre],
+ [/\b(?:menghin\w*|bench vi[sc]e|vi[sc]e)\b/,vise],
+ [/\b(?:cioc\w*n|hammer)\b/,hammer],
+ [/\b(?:surubelnit\w*|screwdriver)\b/,screwdriver],
+ [/\b(?:cheie\w* tubular\w*|socket (?:wrench)?|tubulara)\b/,socketTool],
+ [/\b(?:echer\w*|try square|engineer\w*s? square)\b/,engSquare],
+ [/\b(?:dorn\w*|priboi\w*|pin punch|drift punch)\b/,drift],
+ [/\b(?:pelton\w*)\b/,pelton],
+ [/\b(?:roat\w* hidraulic\w*|roat\w* de apa|moar\w* de apa|water ?wheel)\b/,waterWheel],
+ [/\b(?:ventilator\w* centrifugal\w*|suflant\w*|radial fan|blower wheel)\b/,t=>impeller(t+' deschis')],
+ [/\b(?:bila|sfera|sphere)\s*(?:de\s*)?\d|\b(?:con|cone)\s*(?:de\s*)?\d+(?:\.\d+)?x\d|\b(?:tor|torus|piramid\w*|pyramid|prism\w*)\s*(?:de\s*|hexagonal\w*\s*|triunghiular\w*\s*|octogonal\w*\s*)?\d/,basicSolid]
+];
+
 // ───────────────────────── router ─────────────────────────
 
 const STANDARD=[
+ ...PARTS37,
  ...PARTS36,
  [/\b(?:arc(?:uri|ul)?\s*(?:elicoidal\w*|de\s*compresie|de\s*tractiune|spiral\w*)|springs?|resort\w*)\b/,spring],
  [/\b(?:tij\w*\s*filetat\w*|bara\s*filetat\w*|prezon\w*|threaded rod|stud|studs|allthread)\b/,rod],
@@ -1483,7 +2552,7 @@ export function industrialRequest(input){
  return null;
 }
 export function lastPartRequest(input){const t=normalizeIndustrial(input);for(const [re,make] of PARTS35_LAST){if(!re.test(t))continue;try{const r=make(t);if(r)return r}catch(e){return ask(e.message==='TOO_COMPLEX'?'This part needs more than 40 CAD steps; simplify it.':e.message)}}return null}
-export const industrialNames=['flange (round, square, blind, weld-neck, DN15–DN200)','chain sprocket','gear rack','worm','parallel key','pin','circlip','pipe elbow / tee / reducer','coupling (sleeve, flange, jaw)','pillow block / flanged bearing housing','bar handle','hinge','pipe clamp','end cap','handwheel','wheel','disc','cam / eccentric','piston','connecting rod','hex / socket / countersunk bolt M3–M24','nut','washer','ball bearing (608, 6000–6304)','bushing','L bracket','L/U/T/I profile, rectangular tube','V-belt and GT2 pulley','enclosure','stepped shaft with keyway','compression / extension spring'];
+export const industrialNames=['thrust / tapered / needle bearing','plain bearing, flanged bushing','universal joint, Oldham and pin couplings','brake disc, caliper, shoes, clutch disc','splined shaft and hub','Geneva mechanism','ball screw and nut','linear guide rail and carriage','pneumatic / hydraulic cylinder','ball and butterfly valves, push-in fitting, nozzle, Y strainer','heat exchanger, pressure vessel, flanged pipe and elbow','Z / omega profile, base plate, gusset, truss, splice plate, bracket, welded frame','gear pump, gearbox housing, cluster / herringbone / hub gears','leaf, disc and torsion springs','lock, toothed and sealing washers, jam / nylock / castle / weld / flange nuts','shoulder, self-tapping and wing screws, rivets, clevis and cotter pins','carabiner, shackle, chains, crane hook, sheave, pulley block, winch','shock absorber, rubber mount, cable gland, wire rope clip, busbar','sphere, cone, torus, pyramid, prism','drill, end mill, tap, die, lathe tool, insert, chuck, centre, vise, hammer, screwdriver, socket, square, punch','Pelton runner, water wheel','flange (round, square, blind, weld-neck, DN15–DN200)','chain sprocket','gear rack','worm','parallel key','pin','circlip','pipe elbow / tee / reducer','coupling (sleeve, flange, jaw)','pillow block / flanged bearing housing','bar handle','hinge','pipe clamp','end cap','handwheel','wheel','disc','cam / eccentric','piston','connecting rod','hex / socket / countersunk bolt M3–M24','nut','washer','ball bearing (608, 6000–6304)','bushing','L bracket','L/U/T/I profile, rectangular tube','V-belt and GT2 pulley','enclosure','stepped shaft with keyway','compression / extension spring'];
 /** RC36: ready-made briefs for the “Example parts” picker in the Text tab, grouped for the dropdown. */
 export const examplePrompts=[
  ['Gears and transmission',['roată dințată 24 dinți modul 2','roată dințată elicoidală 20 dinți modul 2','pinion conic 20 dinți modul 2','roată melcată 30 dinți modul 2','melc modul 2','roată dințată interioară 60 dinți modul 1','reductor planetar modul 1.5','cremalieră modul 2 lungime 100','roată de lanț 20 dinți','fulie GT2 20 dinți alezaj 5','roată cu clichet 24 dinți']],
@@ -1494,5 +2563,8 @@ export const examplePrompts=[
  ['Mechanisms',['camă','piston','bielă','supapă','furcă M10','cap de bară M8','balama','manivelă','levier 100','volant','arc de compresie diametru 20 sârmă 2 pas 5 lungime 40']],
  ['Frames and mounts',['profil aluminiu 2020 lungime 200','profil 4080 lungime 150','colțar 60x60x4 cu nervură și 4 găuri de 5','profil U 50x30x3 lungime 200','suport motor NEMA 17','suport servo','șină DIN 100','radiator cu aripioare 60x60','carcasă 120x80x50 perete 2 rotunjită cu capac și stâlpi']],
  ['Tools and everyday parts',['cheie fixă 13-17','cheie combinată 13','cheie imbus 5','buton stea M8','mâner','cârlig','cuier','suport telefon','picior reglabil M10','butuc roată 5x112']],
+ ['Bearings, brakes and motion (RC37)',['rulment axial 51105','rulment cu role conice 30205','rulment cu ace 8x12x10','lagăr de alunecare 20x25x20','bucșă cu flanșă 12x18x15','cuplaj cardanic 20','cuplaj Oldham 20','cuplaj cu bolțuri 40','disc de frână 280','etrier de frână','ambreiaj','arbore canelat 25','mecanism Geneva 4 sloturi','șurub cu bile SFU1605 lungime 300 cu piuliță','ghidaj liniar 15','pinion cu lanț dublu 15 dinți','roată dințată cu dinți în V 30','roată dințată dublă 20 și 40 dinți','pompă cu roți dințate','carcasă reductor 200x150x120']],
+ ['Fluid power, structures and lifting (RC37)',['cilindru pneumatic 32 cursă 100','cilindru hidraulic 50 cursă 200','robinet cu bilă 1/2','valvă fluture DN50','cot cu flanșe DN50','filtru Y DN25','schimbător de căldură','rezervor 400x800 orizontal','placă de bază stâlp 300x300x20','fermă 1000x300','cadru sudat 500x300 țeavă 30x30','profil Z 60x40x3 lungime 300','arc lamelar 600x50x6','arc de torsiune 15 sârmă 2','amortizor 30 cursă 80 cu arc','cârlig de macara 1t','macara simplă','troliu','lanț 10 zale','rotor Pelton']],
+ ['Workshop tools and fasteners (RC37)',['menghină','ciocan','burghiu 8','freză deget 10','tarod M8','plăcuță de strunjire CNMG 120408','mandrină','vârf de centrare MT3','cheie tubulară 13','piuliță autoblocantă M8','piuliță crenelată M12','șaibă grower M8','șurub autofiletant 4.2x20','nit pop 4x12','splint 3x20','simering 20x35x7','piramidă 60x60x80']],
  ['Parts described in words',['bloc 80x50x20 cu 4 găuri de 6 la colțuri, un buzunar 40x20 adânc 5 și teșituri de 1 mm','placă 120x80x6 cu grilă 4x3 găuri de 5 pas 20','disc diametru 100 grosime 10 cu 6 găuri de 8 pe un cerc de 80 și alezaj 20','piesă în L 80x60x10 braț 20 cu 2 găuri de 6']]
 ];

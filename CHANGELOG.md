@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 1.0.0 RC37 — Încă aproape 100 de piese de inginerie
+- Rulmenți și lagăre: rulment axial (51100–51206), rulment cu role conice (30203–30210), rulment cu ace, lagăr de alunecare cu canal de ungere, bucșă cu flanșă, inel distanțier; „UCP 205” / „UCF 205” dau lagărul cu talpă sau cu flanșă pentru 6205.
+- Transmisii și mișcare: roată de lanț dublă / triplă, cuplaj cardanic, Oldham, cuplaj cu bolțuri, disc de frână (plin sau ventilat, găurit), etrier, saboți și tambur de frână, disc de ambreiaj, arbore și butuc canelat (ISO 14), mecanism Geneva, șurub cu bile și piuliță (SFU), ghidaj liniar cu sanie (mărimile 15–35), roată dințată cu butuc, roată dublă, roată în V (herringbone), pompă cu roți dințate, carcasă de reductor, tensionar de curea sau de lanț, roată de pod rulant.
+- Fluide și pneumatică: cilindru pneumatic (ISO 15552) și hidraulic, tijă de piston, robinet cu bilă, valvă fluture, racord rapid, duză, filtru Y, schimbător de căldură, rezervor sub presiune (vertical sau orizontal), țeavă și cot cu flanșe.
+- Structuri: profil Z și omega, placă de bază pentru stâlp cu rigidizări, guseu, fermă cu zăbrele, eclisă, consolă, cadru sudat din țeavă (opțional cu picioare), bară de cupru.
+- Arcuri, amortizare și ridicare: arc lamelar, arc disc (Belleville), arc de torsiune, amortizor (opțional cu arc), tampon de cauciuc, carabină, cheie de tachelaj, lanț cu zale, lanț cu role, cârlig de macara după sarcină, scripete, macara simplă, troliu, clemă de cablu, presetupă.
+- Organe de asamblare: șaibă grower, dințată și de etanșare, contrapiuliță, piuliță autoblocantă, crenelată, sudabilă și cu flanșă, șurub cu umăr, autofiletant, fluture și prizonier, nit plin și pop, bolț cu cap, splint, mâner cu bilă, simering.
+- Scule și forme de bază: burghiu, freză, tarod, filieră, cuțit de strung, plăcuță (CNMG, DNMG, VNMG…), mandrină, vârf de centrare, menghină, ciocan, șurubelniță, cheie tubulară, echer, dorn; sferă, con, tor, piramidă, prismă; rotor Pelton, roată hidraulică.
+- Lista „Example parts” are 3 grupe noi (141 de cereri gata scrise).
+- Motorul CAD: tăierile cu mai multe unelte suprapuse (de exemplu crucea șurubelniței PH) se fac acum pe rând; OpenCascade le refuza sau se bloca.
+- Reparat: „arbore cu canal de pană și filet” nu mai dă eroare de program, iar „tambur 100x200” citește Ø100 × 200.
+- Limite: piesele sunt simplificate pentru vizualizare și dimensiuni de gabarit: fără elice reală la burghie și freze, fără bile în piulița cu bile, fără garnituri și canale interne la cilindri și valve, fără sudură. Recipientele și cârligele nu sunt dimensionate la presiune sau sarcină.
+
 ## 1.0.0 RC36 — 46 de piese noi și lista „Example parts”
 - Piese noi din text, fără AI: pinion conic, roată melcată, roată dințată elicoidală și interioară, reductor planetar, roată cu clichet, arbore cotit, elice, ventilator, rotor de pompă, turbină, inel și piuliță de ridicare, cârlig, cuier, piuliță fluture / înfundată / T, distanțier hexagonal și rotund, bucșă filetată, profile de aluminiu 2020–4080, suport motor NEMA, suport servo, guler de arbore (cu știft sau cu strângere), lagăr liniar LMxUU, piuliță de șurub trapezoidal, cuplaj flexibil, radiator cu aripioare, cheie fixă / combinată / imbus, buton stea, manetă, manivelă, o-ring, garnitură de flanșă, rolă, furcă, cap de bară, supapă, dop filetat, niplu, racord Y și cruce, flanșă ovală, șină DIN, suport de telefon, picior reglabil, butuc de roată.
 - Lista „Example parts” sub câmpul de text: 84 de cereri gata scrise în 9 grupe; alegi una și se construiește.

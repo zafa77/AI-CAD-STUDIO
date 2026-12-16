@@ -24,6 +24,8 @@ Severitate: Critical / High / Medium / Low. Stare: Deschis / Rezolvat (versiune)
 | BUG-018 | Medium | Rezolvat (RC36) | Repetarea circulară cu peste 12 copii dubla o parte din copii (roți de lanț, roți dințate mari) |
 | BUG-019 | Medium | Ocolit (RC36) | OpenCascade nu taie uneori filetul interior la anumite lungimi (ex. M8 × 10); motorul reîncearcă mai scurt, altfel lasă gaura de burghiu și o spune |
 | BUG-011 | High | Rezolvat (RC6, PR #21) | Testul scannerului RC6 eșua; a scos la iveală puncte rămase la intersecțiile liniilor subțiri |
+| BUG-012 | Medium | Rezolvat (RC37) | „arbore cu canal de pană și filet” dădea eroare de program (expresie regulată fără flag g în matchAll); acum aplicația cere treptele |
+| BUG-013 | Medium | Rezolvat (RC37) | Tăierile cu unelte suprapuse într-un singur pas (crucea șurubelniței PH, piramida, racordul rapid) dădeau „Cut did not remove material” sau „memory access out of bounds” în OpenCascade; acum se taie pe rând |
 
 ## BUG-011 — testul RC6 eșuat
 - **Cauza:** testul verifica pixelul (110,92), aflat la 1 px în afara inelului gros al cercului, exact unde axa
