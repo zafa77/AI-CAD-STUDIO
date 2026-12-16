@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 1.0.0 RC38 — Componente selectabile și piese mai realiste
+- Componente: la o piesă formată din mai multe părți (rulment, cilindru pneumatic, ghidaj liniar, menghină, robot, gripper…), panoul din dreapta arată lista „Components”. Un clic pe o componentă, în listă sau direct pe model, o colorează cu portocaliu, iar în panou rămân doar pașii din care e făcută; modificările lor schimbă doar acea parte. Pașii folosiți și de alte componente sunt marcați „shared”. „All parts” sau RESET revin la tot modelul; după Rebuild componenta rămâne selectată.
+- Componentele au nume: părțile modelelor conceptuale (robot, braț robotic, gripper, animale…) se numesc „Torso”, „Arm (left)”, „Finger (right)” etc.; părțile fără nume primesc o descriere a formei („Cylinder Ø30 × 10”).
+- Operație CAD nouă `twist[înălțime, unghi, scară sus]`: un profil extrudat care se rotește și/sau se îngustează.
+- Piese mai realiste:
+  - rulmenții 6xxx au căi de rulare, bile și colivie; capacele apar doar la „2Z” / „2RS”;
+  - burghiul are 2 canale elicoidale reale (30°), freza deget are 2–6 canale elicoidale limitate la lungimea de tăiere;
+  - roata dințată elicoidală și cea în V au dinți pe o elice reală, nu fante drepte înclinate;
+  - elicea, ventilatorul și turbina au pale cu profil aerodinamic curbat, răsucite de la rădăcină la vârf;
+  - șurubul cu bile are o canelură rotundă pe elice pentru orice pas (și 1610 / 2510 / 3210), nu filet de 60°.
+- Motorul CAD: canelurile lungi se fac din bucăți de cel mult 25 de spire, pentru că OpenCascade refuza o elice lungă dintr-o singură bucată.
+- Limite: flancurile dinților sunt drepte (nu evolventă exactă), palele sunt pentru vizualizare (nu proiectare aerodinamică), profilul gotic al canelurii de bile e aproximat cu un cerc; șurubul cu bile SFU1605 × 300 se construiește în aproximativ 30 de secunde.
+
 ## 1.0.0 RC37 — Încă aproape 100 de piese de inginerie
 - Rulmenți și lagăre: rulment axial (51100–51206), rulment cu role conice (30203–30210), rulment cu ace, lagăr de alunecare cu canal de ungere, bucșă cu flanșă, inel distanțier; „UCP 205” / „UCF 205” dau lagărul cu talpă sau cu flanșă pentru 6205.
 - Transmisii și mișcare: roată de lanț dublă / triplă, cuplaj cardanic, Oldham, cuplaj cu bolțuri, disc de frână (plin sau ventilat, găurit), etrier, saboți și tambur de frână, disc de ambreiaj, arbore și butuc canelat (ISO 14), mecanism Geneva, șurub cu bile și piuliță (SFU), ghidaj liniar cu sanie (mărimile 15–35), roată dințată cu butuc, roată dublă, roată în V (herringbone), pompă cu roți dințate, carcasă de reductor, tensionar de curea sau de lanț, roată de pod rulant.

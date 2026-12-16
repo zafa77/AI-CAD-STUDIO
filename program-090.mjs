@@ -1,7 +1,7 @@
 export const OPS={
  box:{n:3,r:0},cube:{n:1,r:0},cylinder:{n:2,r:0},sphere:{n:1,r:0},cone:{n:2,r:0},frustum:{n:3,r:0},
  spring:{n:4,r:0},thread:{n:3,r:0},
- extrude:{n:1,r:0,points:1},revolve:{n:0,r:0,points:1},loft:{n:0,r:0,points:2},
+ extrude:{n:1,r:0,points:1},twist:{n:3,r:0,points:1},revolve:{n:0,r:0,points:1},loft:{n:0,r:0,points:2},
  translate:{n:3,r:1},scale:{n:1,r:1},rotate:{n:7,r:1},add:{n:0,r:2},cut:{n:0,r:2},intersect:{n:0,r:2},
  fillet:{n:1,r:1},chamfer:{n:1,r:1},compound:{n:0,r:-1},linearPattern:{n:4,r:1},circularPattern:{n:2,r:1}
 };
@@ -27,6 +27,8 @@ export function validateProgram(p){
   // RC31 helix ops. spring[meanD,wireD,pitch,height]: round wire on a helix. thread[majorD,pitch,length]: 60° ridge to join to a core or cut from a bore.
   if(s.op==='spring'&&!(a.every(x=>finite(x,0.1,1000))&&a[1]<a[0]&&a[2]>=a[1]&&a[3]>=a[2]&&a[3]/a[2]<=60))throw Error(s.id+': spring needs wire < mean diameter, pitch ≥ wire and at most 60 turns');
   if(s.op==='thread'&&!(a.every(x=>finite(x,0.1,1000))&&a[1]<a[0]/3&&a[2]>=a[1]&&a[2]/a[1]<=60))throw Error(s.id+': thread needs pitch < diameter/3 and at most 60 turns');
+  // RC38 twist[height,angle,topScale]: an XY profile extruded while it turns (helical teeth, blades) and/or shrinks (bevel teeth)
+  if(s.op==='twist'&&!(finite(a[0],0.1,1000)&&finite(a[1],-360,360)&&finite(a[2],0.05,3)&&(a[1]!==0||a[2]!==1)))throw Error(s.id+': twist needs height 0.1–1000, angle −360…360° and top scale 0.05–3');
   let points=[];
   if(rule.points===1)points=polygon(pts,s.op==='revolve');
   else if(rule.points===2){if(pts.length<2||pts.length>8||pts.some((v,j)=>!Array.isArray(v)||v.length!==4||!v.every(x=>finite(x))||v[0]<0.1||j&&v[1]<=pts[j-1][1]))throw Error(s.id+': loft sections [diameter,z,x,y] need increasing Z');points=pts.map(v=>[...v]);}

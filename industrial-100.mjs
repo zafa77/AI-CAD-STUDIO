@@ -34,6 +34,7 @@ function builder(){
   cyl:(d,h,x=0,y=0,z=0)=>b.move(add('cylinder',[d,h]),x,y,z),
   frustum:(d1,d2,h,x=0,y=0,z=0)=>b.move(add('frustum',[d1,d2,h]),x,y,z),
   extrude:(h,pts,z=0)=>b.move(add('extrude',[h],[],pts),0,0,z),
+  twist:(h,deg,scale,pts,z=0)=>b.move(add('twist',[h,deg,scale],[],pts),0,0,z),
   revolve:pts=>add('revolve',[],[],pts),
   spring:(D,w,p,h)=>add('spring',[D,w,p,h]),
   thread:(D,p,len,z=0)=>b.move(add('thread',[D,p,len]),0,0,z),
@@ -160,14 +161,21 @@ function washer(t){
  return ok(b.done(b.revolve([[d1/2,0],[d2/2,0],[d2/2,h],[d1/2,h]])),'M'+M.d+' flat washer (ISO 7089)',['Ø'+d1+' / Ø'+d2+' × '+h+' mm.']);
 }
 function bearing(t){
- const m=t.match(/\b(6\d{2,3})(?:\s*-?\s*(?:zz|2z|2rs|rs|z))?\b/);
+ const m=t.match(/\b(6\d{2,3})(?:\s*-?\s*(zz|2z|2rs|rs|z))?\b/);
  if(!m)return null;
  const B0=BEARINGS[m[1]];if(!B0)return ask('Bearing '+m[1]+' is not in the table. Available: '+Object.keys(BEARINGS).join(', ')+'.');
- const [d,D,B]=B0,w=(D-d)/2,ring=Math.max(.8,w*.28),c=Math.min(.4,B*.06),b=builder();
- const outer=b.revolve([[D/2-ring,0],[D/2-c,0],[D/2,c],[D/2,B-c],[D/2-c,B],[D/2-ring,B]]);
- const inner=b.revolve([[d/2,c],[d/2+c,0],[d/2+ring,0],[d/2+ring,B],[d/2+c,B],[d/2,B-c]]);
- const shield=b.revolve([[d/2+ring+.15,.35],[D/2-ring-.15,.35],[D/2-ring-.15,B-.35],[d/2+ring+.15,B-.35]]);
- return ok(b.done(b.group([outer,inner,shield])),'Ball bearing '+m[1]+'-2Z',['d '+d+' × D '+D+' × B '+B+' mm (catalogue size).','Outer ring, inner ring and shields as separate bodies; balls and cage are not modelled.']);
+ // RC38: real anatomy: grooved raceways, a full ring of balls, a cage, and shields only when asked for (2Z / 2RS)
+ const [d,D,B]=B0,shield=!!m[2]||/\b(?:capac\w*|etans\w*|protejat\w*|sealed|shielded)\b/.test(t),b=builderFor(t);
+ const Dw=r3((D-d)*.3),dm=(d+D)/2,z=clamp(Math.floor(Math.PI*dm/(1.6*Dw)),6,16),c=Math.min(.4,B*.06),ri=r3(dm/2-Dw*.32),ro=r3(dm/2+Dw*.32),h=B/2;
+ const groove=b.revolve(circlePts(r3(Dw/2*1.03),24,dm/2,h));
+ const outer=named(b,b.cut(b.revolve([[ro,0],[D/2-c,0],[D/2,c],[D/2,B-c],[D/2-c,B],[ro,B]]),groove),'Outer ring with raceway');
+ const inner=named(b,b.cut(b.revolve([[d/2,c],[d/2+c,0],[ri,0],[ri,B],[d/2+c,B],[d/2,B-c]]),groove),'Inner ring with raceway');
+ const balls=named(b,ringOf(b,b.move(b.add('sphere',[Dw]),dm/2,0,h),z),z+' balls Ø'+fmt(Dw));
+ const parts=[outer,inner,balls];
+ if(shield){for(const z0 of [.25,B-.65])parts.push(named(b,b.revolve([[ri+.15,z0],[ro-.15,z0],[ro-.15,z0+.4],[ri+.15,z0+.4]]),z0<1?'Shield (front)':'Shield (back)'))}
+ else{const w=r3(Dw*.18),hh=r3(Dw*.3);const cage=b.revolve([[dm/2-w,h-hh],[dm/2+w,h-hh],[dm/2+w,h+hh],[dm/2-w,h+hh]]);
+  parts.push(named(b,b.cut(cage,ringOf(b,b.move(b.add('sphere',[r3(Dw*1.06)]),dm/2,0,h),z)),'Cage with '+z+' pockets'))}
+ return ok(b.done(b.group(parts)),'Ball bearing '+m[1]+(shield?'-2Z':''),['d '+d+' × D '+D+' × B '+B+' mm (catalogue size).',z+' balls Ø'+fmt(Dw)+' in grooved raceways'+(shield?', 2 shields':', open with a cage')+'; ball size and count are approximated.']);
 }
 function bushing(t){
  let D=get(t,new RegExp('\\b(?:exterior|ext\\.?|outer|od|diametrul? exterior)\\s*(?:de\\s*|=\\s*)?'+NUM)),d=get(t,new RegExp('\\b(?:interior|int\\.?|inner|id|diametrul? interior|alezaj|bore)\\s*(?:de\\s*|=\\s*)?'+NUM)),L=lengthIn(t)??heightIn(t);
@@ -851,14 +859,15 @@ const builderFor=t=>{const b=builder();b.t=t;return b};
 function helicalGear(t){
  const z=teethIn(t)??20,m=moduleIn(t)??2,beta=numAfter(t,'unghi(?:ul)?(?: de)?(?: inclinare| elice)?|beta|helix angle')??20;
  if(!Number.isInteger(z)||z<8||z>60||m<.5||m>10||beta<5||beta>45)return ask('A helical gear here has 8–60 teeth, module 0.5–10 and a helix angle of 5–45°.');
- const d=r3(m*z/Math.cos(beta*Math.PI/180)),W=widthIn(t)??thickIn(t)??r3(Math.max(8,m*8)),bore=boreIn(t)??r3(Math.max(6,Math.round(d*.25)));
+ const cb=Math.cos(beta*Math.PI/180),mt=m/cb,d=r3(m*z/cb),W=widthIn(t)??thickIn(t)??r3(Math.max(8,m*8)),bore=boreIn(t)??r3(Math.max(6,Math.round(d*.25)));
  if(bore>=d-2.5*m-6)return ask('The bore is too large for this gear.');
- const b=builderFor(t),ra=d/2+m,c=Math.min(m*.5,W/8),L=r3((W+2)/Math.cos(beta*Math.PI/180)+2*m);
+ const b=builderFor(t),ra=d/2+m,c=Math.min(m*.5,W/8),twist=r3((W+2)*Math.tan(beta*Math.PI/180)/(d/2)*180/Math.PI);
  let body=named(b,b.revolve([[0,0],[ra-c,0],[ra,c],[ra,W-c],[ra-c,W],[0,W]]),'Gear blank Ø'+fmt(2*ra));
- const gap=named(b,b.move(b.turn(b.extrude(L,gapPts(d,m,ra+1),-L/2),beta,1,0,0),0,0,W/2),'Tooth gap tool, inclined '+fmt(beta)+'°');
- body=named(b,b.cut(body,ringOf(b,gap,z)),z+' inclined tooth gaps');
+ // RC38: each tooth gap follows a true helix (the transverse gap profile turns as it rises)
+ const gap=named(b,b.twist(W+2,twist,1,gapPts(d,mt,ra+1),-1),'Helical tooth gap, '+fmt(beta)+'° helix');
+ body=named(b,b.cut(body,ringOf(b,gap,z)),z+' helical tooth gaps');
  body=boreKey(b,body,bore,W);
- return ok(b.done(body),'Helical gear, '+z+' teeth, module '+fmt(m),['Normal module '+fmt(m)+', helix angle '+fmt(beta)+'°, pitch Ø'+fmt(d)+', tip Ø'+fmt(2*ra)+', face width '+fmt(W)+', bore Ø'+fmt(bore)+' mm.','Each tooth gap is a straight slot inclined at the helix angle with 20° flanks: a close approximation of a true helix on narrow gears, not an involute.']);
+ return ok(b.done(body),'Helical gear, '+z+' teeth, module '+fmt(m),['Normal module '+fmt(m)+', helix angle '+fmt(beta)+'°, pitch Ø'+fmt(d)+', tip Ø'+fmt(2*ra)+', face width '+fmt(W)+', bore Ø'+fmt(bore)+' mm.','Teeth follow a true helix; the flanks are straight 20° lines, not an exact involute.']);
 }
 
 function bevelGear(t){
@@ -950,6 +959,13 @@ function crankshaft(t){
  return ok(b.done(body),'Crankshaft, '+n+' throw'+(n>1?'s':''),['Stroke '+fmt(S)+' (throw '+fmt(r)+'), main journals Ø'+fmt(Dm)+' × '+fmt(Lm)+', crankpins Ø'+fmt(Dp)+' × '+fmt(Lp)+', webs '+fmt(tw)+' mm with counterweights; throws at '+phase.join('°, ')+'°. Lies along X.','No oil holes or fillets at the journals.']);
 }
 
+/** RC38: cambered aerofoil section, chord c, thickness t, leading edge at -x. */
+function aerofoil(c,t){return [[-c/2,0],[-c*.42,t*.38],[-c*.25,t*.5],[0,t*.46],[c*.25,t*.32],[c/2,0],[c*.25,-t*.06],[0,-t*.12],[-c*.25,-t*.14],[-c*.42,-t*.1]]}
+/** RC38: a blade from radius r0 to R: pitch angle ang0 at the root, ang1 at the tip, tip chord scaled by taper. */
+function twistedBlade(b,r0,R,chord,thick,ang0,ang1,taper){
+ const sec=rotPts(aerofoil(chord,thick),90-ang0);
+ return b.move(alongX(b,b.twist(r3(R-r0),r3(ang0-ang1),taper,sec)),r0,0,0);
+}
 function bladePlate(b,r0,R,cmax,tb,ang){
  const chord=x=>{const u=clamp((x-r0)/(R-r0),0,1);return Math.max(cmax*.14,cmax*(.6+.8*u)*Math.pow(Math.max(0,1-u*u*u),.6))};
  const seg=(a,c,deg)=>{const xs=[...Array(6).keys()].map(i=>a+(c-a)*i/5),pts=[...xs.map(x=>[x,chord(x)*.55]),...xs.reverse().map(x=>[x,-chord(x)*.45])];return b.turn(b.extrude(tb,pts,-tb/2),deg,1,0,0)};
@@ -959,11 +975,11 @@ function propeller(t){
  const n=clamp(bladesIn(t,3),2,8),D=diameterIn(t)??sizeAfter(t,'elic\\w*|propeller\\w*')??200,ang=numAfter(t,'unghi(?:ul)?|angle|pitch angle')??25;
  if(D<40||D>1000||ang<5||ang>60)return ask('A propeller here is Ø40–Ø1000 mm with a blade angle of 5–60°.');
  const R=D/2,hubD=r3(Math.max(12,D*.16)),hubL=r3(Math.max(10,D*.12)),bore=boreIn(t)??r3(Math.max(3,hubD*.35)),tb=r3(Math.max(1.2,D*.012)),b=builderFor(t);
- const blade=named(b,b.move(bladePlate(b,hubD*.35,R,r3(D*.16),tb,ang),0,0,hubL/2),'Blade (3 sections twisted '+fmt(ang+10)+'° → '+fmt(ang-8)+'°)');
+ const blade=named(b,b.move(twistedBlade(b,hubD*.35,R,r3(D*.15),r3(Math.max(tb*2.2,D*.02)),ang+12,ang-8,.5),0,0,hubL/2),'Aerofoil blade, twisted '+fmt(ang+12)+'° → '+fmt(ang-8)+'°');
  const hub=named(b,b.revolve([[0,0],[hubD/2,0],[hubD/2,hubL],[Math.max(1,hubD*.18),hubL+hubD*.4],[0,hubL+hubD*.4]]),'Hub with spinner');
  let body=named(b,b.union(hub,ringOf(b,blade,n)),n+' blades');
  body=named(b,b.cut(body,b.cyl(bore,hubL+hubD,0,0,-1)),'Bore Ø'+fmt(bore));
- return ok(b.done(body),n+'-blade propeller Ø'+fmt(D),['Hub Ø'+fmt(hubD)+' × '+fmt(hubL)+' with spinner, bore Ø'+fmt(bore)+', blade thickness '+fmt(tb)+' mm; each blade is three flat sections at '+fmt(ang+10)+'°, '+fmt(ang)+'° and '+fmt(ang-8)+'° (stepped twist, flat plate section, not an airfoil).']);
+ return ok(b.done(body),n+'-blade propeller Ø'+fmt(D),['Hub Ø'+fmt(hubD)+' × '+fmt(hubL)+' with spinner, bore Ø'+fmt(bore)+', blades with a cambered aerofoil section, twisted from '+fmt(ang+12)+'° at the root to '+fmt(ang-8)+'° at the tip and tapered to half chord (shape for display, not an aerodynamic design).']);
 }
 
 function fan(t){
@@ -973,10 +989,10 @@ function fan(t){
  let frame=named(b,b.cut(b.box(S,S,H),b.cyl(S*.94,H+2,0,0,-1)),'Frame '+S+' × '+S+' × '+H);
  const strut=b.turn(b.box(S*.6,st,st*1.4,S*.3,0,0),45,0,0,1);
  frame=named(b,b.union(frame,b.union(b.cyl(hubD,H*.35),ringOf(b,strut,4))),'Motor seat on 4 struts');
- frame=named(b,b.cutAt(frame,b.cyl(hd,H+2,0,0,-1),[[sp/2,sp/2,0],[-sp/2,sp/2,0],[sp/2,-sp/2,0],[-sp/2,-sp/2,0]]),'4 screw holes Ø'+hd+' on '+sp);
- const chord=Math.min(S*.22,H*.95),blade=b.move(b.turn(b.extrude(1.2,[[hubD*.4,-chord*.45],[S*.45,-chord*.5],[S*.455,chord*.4],[hubD*.4,chord*.5]],-.6),35,1,0,0),0,0,H*.62);
+ frame=named(b,b.cutAt(frame,b.cyl(hd,H+2,0,0,-1),[[sp/2,sp/2,0],[-sp/2,sp/2,0],[sp/2,-sp/2,0],[-sp/2,-sp/2,0]]),'Frame with 4 screw holes Ø'+hd+' on '+sp);
+ const chord=Math.min(S*.22,H*1.1),blade=b.move(twistedBlade(b,hubD*.4,S*.452,r3(chord*.8),r3(Math.max(1.2,S*.012)),42,26,1.25),0,0,H*.62);
  const rotor=named(b,b.union(b.cyl(hubD*.95,H*.62,0,0,H*.37),ringOf(b,blade,nb)),'Rotor with '+nb+' blades');
- return ok(b.done(b.group([frame,rotor])),'Axial fan '+S+' mm',['Frame '+S+' × '+S+' × '+H+' mm, opening Ø'+fmt(S*.94)+', 4 holes Ø'+hd+' at '+sp+' mm spacing; rotor Ø'+fmt(S*.91)+' with '+nb+' flat blades at 35° (separate body).']);
+ return ok(b.done(b.group([frame,rotor])),'Axial fan '+S+' mm',['Frame '+S+' × '+S+' × '+H+' mm, opening Ø'+fmt(S*.94)+', 4 holes Ø'+hd+' at '+sp+' mm spacing; rotor Ø'+fmt(S*.91)+' with '+nb+' twisted aerofoil blades, 42° → 26°, wider at the tip (separate body).']);
 }
 
 function impeller(t){
@@ -996,11 +1012,11 @@ function turbine(t){
  const D=diameterIn(t)??sizeAfter(t,'turbin\\w*(?: axial\\w*)?')??160,n=clamp(bladesIn(t,16),4,24),bore=boreIn(t)??r3(Math.max(6,D*.1));
  if(D<40||D>800)return ask('A turbine rotor here is Ø40–Ø800 mm.');
  const R=D/2,hubD=r3(D*.42),L=r3(Math.max(10,D*.16)),s=r3(Math.max(2,D*.03)),b=builderFor(t),chord=r3(Math.min(L*1.1,Math.PI*hubD/n*.85/Math.cos(Math.PI/6)));
- const blade=b.move(b.turn(b.extrude(r3(Math.max(1,D*.01)),[[hubD/2-1,-chord/2],[R-s+.5,-chord*.4],[R-s+.5,chord*.4],[hubD/2-1,chord/2]],-Math.max(.5,D*.005)),30,1,0,0),0,0,L/2);
- let body=named(b,b.union(b.cyl(hubD,L),ringOf(b,named(b,blade,'Blade at 30°'),n)),n+' blades on hub Ø'+fmt(hubD));
+ const blade=b.move(twistedBlade(b,hubD/2-1,R-s+.5,r3(chord*.9),r3(Math.max(1.2,D*.02)),36,24,.85),0,0,L/2);
+ let body=named(b,b.union(b.cyl(hubD,L),ringOf(b,named(b,blade,'Twisted aerofoil blade'),n)),n+' blades on hub Ø'+fmt(hubD));
  body=named(b,b.union(body,b.revolve([[R-s,0],[R,0],[R,L],[R-s,L]])),'Outer shroud ring');
  body=boreKey(b,body,bore,L,bore>=10);
- return ok(b.done(body),'Axial turbine rotor Ø'+fmt(D),['Hub Ø'+fmt(hubD)+' × '+fmt(L)+', '+n+' flat blades at 30°, shroud ring '+fmt(s)+' mm, bore Ø'+fmt(bore)+' mm.','Blades are flat plates, not aerofoils.']);
+ return ok(b.done(body),'Axial turbine rotor Ø'+fmt(D),['Hub Ø'+fmt(hubD)+' × '+fmt(L)+', '+n+' twisted aerofoil blades (36° → 24°), shroud ring '+fmt(s)+' mm, bore Ø'+fmt(bore)+' mm.','Blade shape is for display, not an aerodynamic design.']);
 }
 
 function eyeBolt(t){
@@ -1664,14 +1680,17 @@ function ballNut(t,b0=null){
 }
 function ballScrew(t){
  const s=ballSpec(t);if(!s)return ask('Ball screws here: SFU'+Object.keys(BALLSCREW).join(', SFU')+' (diameter 12–32).');
- const [d,p]=s,L=lengthIn(t)??300,j=r3(Math.max(6,d-6)),lj=r3(Math.max(12,d*1.2)),Lt=Math.min(L-2*lj,58*p),b=builderFor(t);
+ const [d,p]=s,L=lengthIn(t)??300,j=r3(Math.max(6,d-6)),lj=r3(Math.max(12,d*1.2)),Lt=r3(Math.min(L-2*lj,58*p)),b=builderFor(t);
  if(L<4*lj||L>1500)return ask('A ball screw here is '+fmt(4*lj)+'–1500 mm long.');
- const helix=p<d/3;
- let shaft=b.revolve([[0,0],[j/2,0],[j/2,lj],[helix?d/2-.6134*p:d/2,lj],[helix?d/2-.6134*p:d/2,L-lj],[j/2,L-lj],[j/2,L],[0,L]]);
- shaft=helix?named(b,b.union(shaft,b.thread(d,p,Lt,lj+(L-2*lj-Lt)/2)),'Ball track (60° form) over '+fmt(Lt)+' mm'):named(b,shaft,'Ground shaft (track not modelled: lead too large)');
+ // RC38: the ball track is a round groove swept along the lead helix (any lead), ball Ø about 0.62 × lead
+ const Dw=r3(Math.min(p*.62,d*.2)),shaft0=b.revolve([[0,0],[j/2,0],[j/2,lj],[d/2,lj],[d/2,L-lj],[j/2,L-lj],[j/2,L],[0,L]]);
+ // long tracks are swept in pieces of at most 25 whole turns (one long sweep fails in OpenCascade); whole turns keep the helix continuous
+ const turns=Math.floor(Lt/p),nSeg=Math.ceil(turns/25),zs=lj+(L-2*lj-turns*p)/2;let shaft=shaft0,done=0;
+ for(let k=0;k<nSeg;k++){const tk=Math.floor(turns/nSeg)+(k<turns%nSeg?1:0);shaft=b.cut(shaft,b.move(b.spring(d,r3(Dw*1.04),p,r3(tk*p)),0,0,r3(zs+done*p)));done+=tk}
+ shaft=named(b,shaft,'Shaft with ball track over '+fmt(turns*p)+' mm');
  const parts=[shaft];
  if(/\bcu piulit\w*|with nut|si piulit\w*/.test(t))parts.push(b.move(ballNut(t,b),0,0,L/2-BALLNUT[d][1]/2));
- return ok(b.done(parts.length>1?b.group(parts):shaft),'Ball screw SFU'+d+(p<10?'0':'')+p+' × '+fmt(L),['Ø'+d+' × lead '+p+' mm, '+fmt(L)+' mm long, machined ends Ø'+fmt(j)+' × '+fmt(lj)+'.',helix?'The ball groove is shown as a 60° thread form (the gothic-arch profile is not modelled).'+(Lt<L-2*lj-1?' Track limited to 58 turns.':''):'A lead of '+p+' mm on Ø'+d+' is beyond the helix modeller: the track is not drawn.']);
+ return ok(b.done(parts.length>1?b.group(parts):shaft),'Ball screw SFU'+d+(p<10?'0':'')+p+' × '+fmt(L),['Ø'+d+' × lead '+p+' mm, '+fmt(L)+' mm long, machined ends Ø'+fmt(j)+' × '+fmt(lj)+'.','Round ball track for Ø'+fmt(Dw)+' balls along the lead helix'+(Math.floor(Lt/p)*p<L-2*lj-p?', limited to '+Math.floor(Lt/p)+' turns ('+fmt(Math.floor(Lt/p)*p)+' mm)':'')+'; the gothic-arch profile is approximated by a circle.']);
 }
 const RAIL={15:[15,15,60,4.5,7.5,5.3],20:[20,17.5,60,6,9.5,8.5],25:[23,22,60,7,11,9],30:[28,26,80,9,14,12],35:[34,29,80,9,14,12]};
 const CARRIAGE={15:[34,61.4,28,4.3,26,26,4],20:[44,77.5,30,4.6,36,32,5],25:[48,84,40,5.5,35,35,6],30:[60,97.4,45,6,40,40,8],35:[70,111.4,55,7.5,50,50,8]};
@@ -1971,12 +1990,14 @@ function doubleGear(t){
 function herringbone(t){
  const z=teethIn(t)??30,m=moduleIn(t)??2,beta=numAfter(t,'unghi\\w*|beta|helix angle')??25,W=widthIn(t)??thickIn(t)??r3(Math.max(16,m*12));
  if(!Number.isInteger(z)||z<10||z>55||m<.5||m>8)return ask('A herringbone gear here has 10–55 teeth and module 0.5–8.');
- const d=r3(m*z/Math.cos(beta*Math.PI/180)),ra=d/2+m,b=builderFor(t),Lh=r3((W/2+1)/Math.cos(beta*Math.PI/180)+m),bore=boreIn(t)??r3(Math.max(6,Math.round(d*.25)));
+ const cb=Math.cos(beta*Math.PI/180),d=r3(m*z/cb),ra=d/2+m,b=builderFor(t),bore=boreIn(t)??r3(Math.max(6,Math.round(d*.25)));
  let blank=b.revolve([[0,0],[ra-m*.5,0],[ra,m*.5],[ra,W-m*.5],[ra-m*.5,W],[0,W]]);
- const g=b.extrude(Lh,gapPts(d,m,ra+1),-Lh/2),gA=b.move(b.turn(g,beta,1,0,0),0,0,W/4),gB=b.move(b.turn(g,-beta,1,0,0),0,0,3*W/4);
- blank=b.cut(blank,ringOf(b,b.union(gA,gB),z));
+ // RC38: two true helical halves of opposite hand meeting in the middle
+ const pts=gapPts(d,m/cb,ra+1),tw=r3((W/2+1)*Math.tan(beta*Math.PI/180)/(d/2)*180/Math.PI);
+ const gA=b.twist(W/2+1,tw,1,pts,-1),gB=b.twist(W/2+1,-tw,1,rotPts(pts,tw),W/2);
+ blank=b.cut(blank,ringOf(b,named(b,b.union(gA,gB),'V-shaped helical gap'),z));
  blank=named(b,b.cut(blank,b.revolve([[d/2-1.4*m,W/2-m*.6],[ra+1,W/2-m*.6],[ra+1,W/2+m*.6],[d/2-1.4*m,W/2+m*.6]])),z+' V-teeth with centre groove');
- return ok(b.done(boreKey(b,blank,bore,W)),'Herringbone gear, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', helix ±'+fmt(beta)+'°, face '+fmt(W)+' mm with a centre relief groove, bore Ø'+fmt(bore)+' with keyway.','Each half uses straight inclined gaps (no true helix or involute).']);
+ return ok(b.done(boreKey(b,blank,bore,W)),'Herringbone gear, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', helix ±'+fmt(beta)+'°, face '+fmt(W)+' mm with a centre relief groove, bore Ø'+fmt(bore)+' with keyway.','Both halves follow a true helix; flanks are straight 20° lines, not an exact involute.']);
 }
 function gearPump(t){
  const z=clamp(teethIn(t)??12,8,20),m=moduleIn(t)??2.5,W=widthIn(t)??r3(m*8),b=builderFor(t);
@@ -2261,17 +2282,22 @@ function drillBit(t){
  if(d<1||d>40||L<d*4)return ask('Drill bits here are Ø1–40 mm.');
  const l2=r3(L*.62),tip=r3(d/2/Math.tan(59*Math.PI/180)),b=builderFor(t);
  let body=b.revolve([[0,0],[d/2-.1,0],[d/2,.1],[d/2,L-tip],[0,L]]);
- const fl=b.cyl(r3(d*.52),l2+tip+1,d*.36,0,L-l2-tip);
- body=named(b,b.cut(body,b.group([fl,b.turn(fl,180,0,0,1)])),'Fluted body with 118° point');
- return ok(b.done(body),'Twist drill Ø'+fmt(d),['Ø'+fmt(d)+' × '+fmt(L)+', flute length '+fmt(l2)+', 118° point (DIN 338 proportions).','Flutes are straight: the helix is not modelled.']);
+ // RC38: two real helical flutes at a 30° helix angle (a round groove swept along the helix)
+ const lead=r3(Math.PI*d/Math.tan(30*Math.PI/180)),hf=r3(Math.max(lead,l2+tip+d)),z0=L-l2-tip,fl=named(b,b.inter(b.move(b.spring(r3(d*.8),r3(d*.56),lead,hf),0,0,z0),b.cyl(d+4,r3(l2+tip+1),0,0,z0)),'Helical flute tool');
+ body=named(b,b.cut(body,b.group([fl,b.turn(fl,180,0,0,1)])),'Body with 2 helical flutes and 118° point');
+ return ok(b.done(body),'Twist drill Ø'+fmt(d),['Ø'+fmt(d)+' × '+fmt(L)+', flute length '+fmt(l2)+', 118° point (DIN 338 proportions).','2 helical flutes, 30° helix (lead '+fmt(lead)+' mm); the lip relief behind the cutting edges is not modelled.']);
 }
 function endMill(t){
  const d=diameterIn(t)??sizeAfter(t,'frez\\w*(?: deget| cilindro[- ]?frontala| cu coada)?|end ?mill')??10,n=clamp(get(t,/(\d+)\s*(?:taisuri|dinti|flutes?)\b/)??4,2,6),L=lengthIn(t)??r3(d*3.5+40),b=builderFor(t);
  if(d<1||d>50)return ask('End mills here are Ø1–50 mm.');
  const lc=r3(Math.max(d*2,L*.32));
  let body=b.revolve([[0,0],[d/2-.2,0],[d/2,.2],[d/2,L-.5],[d/2-.5,L],[0,L]]);
- body=named(b,b.cut(body,ringOf(b,b.cyl(r3(d*.42),lc+1,d*.44,0,-1),n)),n+' flutes over '+fmt(lc)+' mm');
- return ok(b.done(body),'End mill Ø'+fmt(d)+', '+n+' flutes',['Ø'+fmt(d)+' × '+fmt(L)+', cutting length '+fmt(lc)+', '+n+' straight flutes, flat end.','The helix is not modelled.']);
+ // RC38: helical flutes (30°), each limited to the cutting length
+ const lead=r3(Math.PI*d/Math.tan(30*Math.PI/180)),hf=r3(Math.max(lead,lc+2));
+ const fl=named(b,b.inter(b.move(b.spring(r3(d*.9),r3(d*.44),lead,hf),0,0,-1),b.cyl(d+4,lc+1,0,0,-1)),'Helical flute tool');
+ for(let i=0;i<n;i++)body=b.cut(body,i?b.turn(fl,360*i/n,0,0,1):fl);
+ body=named(b,body,n+' helical flutes over '+fmt(lc)+' mm');
+ return ok(b.done(body),'End mill Ø'+fmt(d)+', '+n+' flutes',['Ø'+fmt(d)+' × '+fmt(L)+', cutting length '+fmt(lc)+', '+n+' helical flutes (30° helix), flat end.','Cutting-edge relief angles are not modelled.']);
 }
 function tapTool(t){
  const M=metricOr(t,8),d=M.d,L=r3(d*6+30),lt=r3(Math.min(d*2.2,M.p*55)),sq=r3(d*.6),b=builderFor(t);
