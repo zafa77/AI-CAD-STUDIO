@@ -119,6 +119,12 @@ try{
  }
  // RC36: the example picker writes a ready-made brief into the box and builds it
  {const n=await page.locator('#promptExamples option').count();assert.ok(n>80,'example picker has '+n+' options');await page.locator('#promptExamples').selectOption('roată melcată 30 dinți modul 2');await wait();assert.match(await page.locator('#message').textContent(),/Worm wheel, 30 teeth/);assert.equal(await page.locator('#prompt').inputValue(),'roată melcată 30 dinți modul 2');assert.equal(await page.locator('#promptExamples').inputValue(),'');console.log('Example picker: '+n+' options, worm wheel built');}
+ // RC37: engineering parts from the new batch, built by the real CAD kernel
+ for(const [brief,re,shot] of [['rulment cu role conice 30205',/Tapered roller bearing 30205/,'tapered-bearing'],['disc de frana 280',/Vented brake disc Ø280/,'brake-disc'],['ghidaj liniar 15',/Linear guide size 15/,'linear-guide'],['cilindru pneumatic 32 cursa 100',/Pneumatic cylinder Ø32 × 100/,'pneumatic-cylinder'],['mecanism geneva 4 sloturi',/Geneva mechanism, 4 stations/,'geneva'],['piulita crenelata M12',/M12 castle nut/,'castle-nut'],['racord rapid 8',/Push-in fitting 8 mm/,'push-in-fitting'],['piramida 60x60x80',/Pyramid 60 × 60 × 80/,'pyramid'],['roata de pod rulant',/Crane wheel/,'crane-wheel']]){
+  await page.locator('#prompt').fill(brief);await page.locator('#generate').click();await wait();
+  assert.match(await page.locator('#message').textContent(),re);assert.match(await page.locator('#stats').textContent(),/\d+\.\d+ × \d+\.\d+ × \d+\.\d+ mm/);
+  await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/rc37-'+shot+'.png'});console.log('RC37 "'+brief+'": '+(await page.locator('#stats').textContent()).trim().slice(0,90));
+ }
  // RC33: step references. “Show” highlights one step on the model, RESET clears it and restores the default view.
  await page.locator('#prompt').fill('surub M6 x 16');await page.locator('#generate').click();await wait();
  assert.ok((await page.locator('#parameters summary').allTextContents()).some(t=>/Finished bolt — Join: s\d+ \+ s\d+/.test(t)));
