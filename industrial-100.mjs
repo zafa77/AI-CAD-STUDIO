@@ -44,6 +44,7 @@ function builder(){
   fillet:(id,r)=>add('fillet',[r],[id]),
   chamfer:(id,r)=>add('chamfer',[r],[id]),
   circ:(id,count)=>add('circularPattern',[count,360],[id]),
+  helix:(id,count,deg,rise)=>add('helixPattern',[count,deg,rise],[id]),
   group(ids){ids=[...ids];while(ids.length>12){const head=ids.splice(0,12);ids.unshift(add('compound',[],head))}return ids.length===1?ids[0]:add('compound',[],ids)},
   // one tool body copied to every position (x,y,z) and cut from base in a single boolean
   cutAt(base,tool,positions){const copies=positions.map(([x,y,z])=>b.move(tool,x,y,z));return b.cut(base,b.group(copies))},
@@ -828,10 +829,25 @@ const teethIn=t=>get(t,new RegExp(NUM+'\\s*(?:dinti|teeth|z)\\b'))??get(t,/\bz\s
 const moduleIn=t=>get(t,new RegExp('(?:modul\\w*|module|\\bm)\\s*=?\\s*'+NUM+'(?!\\s*x)'));
 const bladesIn=(t,def)=>get(t,/(\d+)\s*(?:pale|palete|palele|blades?|aripi|vanes?)\b/)??def;
 const metricOr=(t,d)=>metricOf(t)??{d,len:null,...METRIC[d]};
-/** Straight-flank tooth gap of a cylindrical gear in the XY plane: root circle out to `ro`, 20° flanks, half a pitch wide on the pitch circle. */
-function gapPts(d,m,ro){
- const tn=Math.tan(20*Math.PI/180),hw=r=>Math.max(.12*m,Math.PI*m/4+(r-d/2)*tn),rf=d/2-1.25*m;
- return [[rf,-hw(rf)],[ro,-hw(ro)],[ro,hw(ro)],[rf,hw(rf)]];
+/** Tooth gap of a cylindrical gear in the XY plane, centred on +X: root circle out to `ro`. */
+function gapPts(d,m,ro,k=6){
+ // RC39: involute flanks (20° pressure angle) from the base circle to the tip, radial below the base circle, round root
+ const a=20*Math.PI/180,z=d/m,r=d/2,rb=r*Math.cos(a),rf=r-1.25*m,ra=r+m;
+ const psi=p=>Math.PI/(2*z)+inv(a)-inv(Math.acos(Math.min(1,rb/Math.max(p,rb)))),gam=p=>Math.max(.12*m/p,Math.PI/z-psi(p));
+ const pts=[];let rs=Math.max(rb,rf);if(rb-rf>.05*m)pts.push([rf,gam(rb)]);else rs=rf;
+ for(let i=0;i<=k;i++){const p=rs+(ra-rs)*i/k;pts.push([p,gam(p)])}
+ pts.push([ro,gam(ra)]);
+ const [p0,g0]=pts[0];
+ return [...pts.map(([p,g])=>[p*Math.cos(g),-p*Math.sin(g)]),...pts.slice().reverse().map(([p,g])=>[p*Math.cos(g),p*Math.sin(g)]),[p0*Math.cos(g0/3),p0*Math.sin(g0/3)],[p0*Math.cos(g0/3),-p0*Math.sin(g0/3)]];
+}
+const inv=x=>Math.tan(x)-x;
+/** RC39: tooth space of an internal gear (shaped like the tooth of the mating external gear), from r0 inside the tip to the root r1. */
+function internalSpacePts(d,m,r0,r1){
+ const a=20*Math.PI/180,z=d/m,r=d/2,rb=r*Math.cos(a),psi=p=>Math.max(.12*m/p,Math.PI/(2*z)+inv(a)-inv(Math.acos(Math.min(1,rb/Math.max(p,rb)))));
+ const ri=r-m,re=r+m,pts=[[r0,psi(ri)]];
+ for(let i=0;i<=6;i++){const p=ri+(re-ri)*i/6;pts.push([p,psi(p)])}
+ pts.push([r1,psi(re)]);
+ return [...pts.map(([p,g])=>[p*Math.cos(g),-p*Math.sin(g)]),...pts.slice().reverse().map(([p,g])=>[p*Math.cos(g),p*Math.sin(g)])];
 }
 /** Bore + parallel keyway (DIN 6885) cut through a body that spans z = 0…h. */
 function boreKey(b,body,bore,h,key=true){
@@ -864,10 +880,10 @@ function helicalGear(t){
  const b=builderFor(t),ra=d/2+m,c=Math.min(m*.5,W/8),twist=r3((W+2)*Math.tan(beta*Math.PI/180)/(d/2)*180/Math.PI);
  let body=named(b,b.revolve([[0,0],[ra-c,0],[ra,c],[ra,W-c],[ra-c,W],[0,W]]),'Gear blank Ø'+fmt(2*ra));
  // RC38: each tooth gap follows a true helix (the transverse gap profile turns as it rises)
- const gap=named(b,b.twist(W+2,twist,1,gapPts(d,mt,ra+1),-1),'Helical tooth gap, '+fmt(beta)+'° helix');
+ const gap=named(b,b.twist(W+2,twist,1,gapPts(d,mt,ra+1,4),-1),'Helical tooth gap, '+fmt(beta)+'° helix');
  body=named(b,b.cut(body,ringOf(b,gap,z)),z+' helical tooth gaps');
  body=boreKey(b,body,bore,W);
- return ok(b.done(body),'Helical gear, '+z+' teeth, module '+fmt(m),['Normal module '+fmt(m)+', helix angle '+fmt(beta)+'°, pitch Ø'+fmt(d)+', tip Ø'+fmt(2*ra)+', face width '+fmt(W)+', bore Ø'+fmt(bore)+' mm.','Teeth follow a true helix; the flanks are straight 20° lines, not an exact involute.']);
+ return ok(b.done(body),'Helical gear, '+z+' teeth, module '+fmt(m),['Normal module '+fmt(m)+', helix angle '+fmt(beta)+'°, pitch Ø'+fmt(d)+', tip Ø'+fmt(2*ra)+', face width '+fmt(W)+', bore Ø'+fmt(bore)+' mm.','Involute teeth (20° normal pressure angle) along a true helix.']);
 }
 
 function bevelGear(t){
@@ -882,12 +898,13 @@ function bevelGear(t){
  const pts=[[0,zb],[tipB[0],zb],[tipB[0],tipB[1]],[tipF[0],tipF[1]]];
  if(hubL)pts.push([hubD/2,tipF[1]],[hubD/2,tipF[1]+hubL],[0,tipF[1]+hubL]);else pts.push([0,tipF[1]]);
  let body=named(b,b.revolve(pts),'Bevel blank (cone '+fmt(delta)+'°)');
- const x0=Re-F-2,x1=Re+3*m,w=x=>Math.PI*m/4*x/Re*1.05;
- const tool=b.extrude(2.25*m+2,[[x0,-w(x0)],[x1,-w(x1)],[x1,w(x1)],[x0,w(x0)]],-1.25*m);
- const gap=named(b,b.move(b.turn(tool,90-delta,0,1,0),0,0,Za),'Tooth gap tool along the cone');
+ // RC39: the involute gap of the back-cone (Tredgold) gear, scaled down towards the cone apex
+ const R1=Re+2*m,R0=Math.max(Re*.15,Re-F-2),sc=R1/Re,dv=d/cd*sc,ms=m*sc;
+ const prof=gapPts(dv,ms,dv/2+ms+1).map(([x,y])=>[x-dv/2,y]);
+ const gap=named(b,b.move(b.turn(b.twist(R1-R0,0,r3(R0/R1),prof),-delta,0,1,0),r3(R1*sd),0,r3(Za-R1*cd)),'Involute tooth gap tapering to the apex');
  body=named(b,b.cut(body,ringOf(b,gap,z)),z+' tapered tooth gaps');
  const H=tipF[1]+hubL;body=named(b,b.cut(body,b.cyl(bore,H-zb+2,0,0,zb-1)),'Bore Ø'+fmt(bore));
- return ok(b.done(body),'Bevel gear, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+' at the back, pitch cone '+fmt(delta)+'°'+(ratio!==1?' (ratio '+fmt(ratio)+')':' (1:1 pair)')+', face width '+fmt(F)+', bore Ø'+fmt(bore)+(hubL?', hub Ø'+fmt(hubD)+' × '+fmt(hubL):'')+' mm.','Straight teeth that taper towards the cone apex; flanks are straight, not octoid. The mating gear is a separate request.']);
+ return ok(b.done(body),'Bevel gear, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+' at the back, pitch cone '+fmt(delta)+'°'+(ratio!==1?' (ratio '+fmt(ratio)+')':' (1:1 pair)')+', face width '+fmt(F)+', bore Ø'+fmt(bore)+(hubL?', hub Ø'+fmt(hubD)+' × '+fmt(hubL):'')+' mm.','Straight involute teeth (back-cone approximation) tapering to the cone apex. The mating gear is a separate request.']);
 }
 
 function wormWheel(t){
@@ -898,10 +915,11 @@ function wormWheel(t){
  const b=builderFor(t),hubD=r3(Math.min(d2-2.5*m-4,Math.max(bore*1.7,bore+14))),hubL=r3(B*.4);
  let body=named(b,b.revolve([[0,-hubL],[hubD/2,-hubL],[hubD/2,0],[Ro,0],[Ro,B],[hubD/2,B],[hubD/2,B+hubL],[0,B+hubL]]),'Wheel blank with hub');
  body=named(b,b.cut(body,b.revolve(circlePts(rt,32,a,B/2))),'Concave throat (worm envelope)');
- const L=B+4,gap=named(b,b.move(b.turn(b.extrude(L,gapPts(d2,m,Ro+1),-L/2),g,1,0,0),0,0,B/2),'Tooth gap tool, lead angle '+fmt(g)+'°');
+ // involute gap inclined at the lead angle (a straight cut: the helical sweep of 30+ gaps takes over a minute to build)
+ const L=B+4,gap=named(b,b.move(b.turn(b.extrude(L,gapPts(d2,m,Ro+1),-L/2),g,1,0,0),0,0,B/2),'Involute tooth gap, lead angle '+fmt(g)+'°');
  body=named(b,b.cut(body,ringOf(b,gap,z)),z+' teeth');
  body=boreKey(b,b.move(body,0,0,hubL),bore,B+2*hubL);
- return ok(b.done(body),'Worm wheel, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d2)+', throat for a q = 10 worm (Ø'+fmt(d1)+'), centre distance '+fmt(a)+', face width '+fmt(B)+', hub Ø'+fmt(hubD)+', bore Ø'+fmt(bore)+' mm; ratio '+z+':1 with a single-start worm.','Teeth are straight gaps inclined at the worm lead angle across a concave throat (approximation of the hobbed form). Ask “melc modul '+fmt(m)+'” for the worm.']);
+ return ok(b.done(body),'Worm wheel, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d2)+', throat for a q = 10 worm (Ø'+fmt(d1)+'), centre distance '+fmt(a)+', face width '+fmt(B)+', hub Ø'+fmt(hubD)+', bore Ø'+fmt(bore)+' mm; ratio '+z+':1 with a single-start worm.','Involute teeth inclined at the worm lead angle, across a concave throat (approximation of the hobbed form). Ask “melc modul '+fmt(m)+'” for the worm.']);
 }
 
 function internalGear(t){
@@ -909,12 +927,12 @@ function internalGear(t){
  if(!Number.isInteger(z)||z<20||z>100||m<.3||m>6)return ask('An internal gear here has 20–100 teeth and module 0.3–6.');
  const d=m*z,D=outerIn(t)??r3(d+2*(1.25*m+Math.max(6,d*.08))),W=widthIn(t)??thickIn(t)??r3(Math.max(6,m*8));
  if(D<=d+2.5*m+4)return ask('The outer diameter must leave a rim around the teeth.');
- const b=builderFor(t),tn=Math.tan(20*Math.PI/180),hw=r=>Math.max(.12*m,Math.PI*m/4-(r-d/2)*tn),r0=d/2-m-1,r1=d/2+1.25*m;
+ const b=builderFor(t),r0=d/2-m-1,r1=d/2+1.25*m;
  let body=named(b,b.revolve([[d/2-m,0],[D/2,0],[D/2,W],[d/2-m,W]]),'Ring blank');
- const gap=named(b,b.extrude(W+2,[[r0,-hw(r0)],[r1,-hw(r1)],[r1,hw(r1)],[r0,hw(r0)]],-1),'Tooth space tool');
+ const gap=named(b,b.extrude(W+2,internalSpacePts(d,m,r0,r1),-1),'Involute tooth space tool');
  body=named(b,b.cut(body,ringOf(b,gap,z)),z+' internal teeth');
  const rim=(D/2-r1);if(rim>=10){const hd=rim>=16?6.6:4.5;body=named(b,b.cut(body,ringOf(b,b.cyl(hd,W+2,(D/2+r1)/2,0,-1),6)),'6 mounting holes Ø'+hd)}
- return ok(b.done(body),'Internal gear, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', tip (inner) Ø'+fmt(d-2*m)+', outer Ø'+fmt(D)+', width '+fmt(W)+' mm.','Straight 20° flanks (approximation of the involute).']);
+ return ok(b.done(body),'Internal gear, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', tip (inner) Ø'+fmt(d-2*m)+', outer Ø'+fmt(D)+', width '+fmt(W)+' mm.','Involute tooth spaces, 20° pressure angle.']);
 }
 
 function planetary(t){
@@ -924,11 +942,14 @@ function planetary(t){
  const gear=(zz,bore,label)=>{const d=m*zz,ra=d/2+m;let g=b.revolve([[bore/2,0],[ra,0],[ra,W],[bore/2,W]]);const gap=b.extrude(W+2,gapPts(d,m,ra+1),-1);return named(b,b.cut(g,ringOf(b,gap,zz)),label)};
  const sun=gear(zs,r3(Math.max(5,m*zs*.3)),'Sun, '+zs+' teeth');
  const planet=gear(zp,r3(Math.max(4,m*zp*.3)),'Planet, '+zp+' teeth');
- const placed=b.move(planet,a,0,0),planets=[placed,b.turn(placed,120,0,0,1),b.turn(placed,240,0,0,1)];
- const dr=m*zr,D=r3(dr+2*(1.25*m+Math.max(6,dr*.08))),tn=Math.tan(20*Math.PI/180),hw=r=>Math.max(.12*m,Math.PI*m/4-(r-dr/2)*tn),r0=dr/2-m-1,r1=dr/2+1.25*m;
+ // RC39: each planet is turned so its teeth sit in the sun's and the ring's tooth spaces (meshing assembly)
+ const ps=360/zs,planets=[0,120,240].map((phi,k)=>{const u=((phi%ps)+ps)%ps,psi=180-180/zp+phi+u*zs/zp;return named(b,b.move(b.turn(planet,r3(((psi%360)+360)%360),0,0,1),r3(a*Math.cos(phi*Math.PI/180)),r3(a*Math.sin(phi*Math.PI/180)),0),'Planet '+(k+1)+', '+zp+' teeth')});
+ const dr=m*zr,D=r3(dr+2*(1.25*m+Math.max(6,dr*.08))),r0=dr/2-m-1,r1=dr/2+1.25*m;
  let ring=b.revolve([[dr/2-m,0],[D/2,0],[D/2,W],[dr/2-m,W]]);
- ring=named(b,b.cut(ring,ringOf(b,b.extrude(W+2,[[r0,-hw(r0)],[r1,-hw(r1)],[r1,hw(r1)],[r0,hw(r0)]],-1),zr)),'Ring, '+zr+' internal teeth');
- return ok(b.done(b.group([sun,...planets,ring])),'Planetary gear set '+zs+'/'+zp+'/'+zr,['Module '+fmt(m)+': sun '+zs+' teeth (Ø'+fmt(m*zs)+'), 3 planets '+zp+' teeth on Ø'+fmt(2*a)+', ring '+zr+' teeth (Ø'+fmt(dr)+', outer Ø'+fmt(D)+'), width '+fmt(W)+' mm. Ratio with fixed ring '+fmt(1+zr/zs)+':1.','Separate bodies; straight 20° flanks, teeth are not phased for meshing and the carrier is not modelled.']);
+ ring=b.cut(ring,ringOf(b,b.extrude(W+2,internalSpacePts(dr,m,r0,r1),-1),zr));
+ if(zp%2)ring=b.turn(ring,r3(180/zr),0,0,1);
+ ring=named(b,ring,'Ring, '+zr+' internal teeth');
+ return ok(b.done(b.group([sun,...planets,ring])),'Planetary gear set '+zs+'/'+zp+'/'+zr,['Module '+fmt(m)+': sun '+zs+' teeth (Ø'+fmt(m*zs)+'), 3 planets '+zp+' teeth on Ø'+fmt(2*a)+', ring '+zr+' teeth (Ø'+fmt(dr)+', outer Ø'+fmt(D)+'), width '+fmt(W)+' mm. Ratio with fixed ring '+fmt(1+zr/zs)+':1.','Separate bodies with involute teeth, placed in mesh (planets turned to fit the sun and the ring); the carrier is not modelled.']);
 }
 
 function ratchet(t){
@@ -1669,14 +1690,25 @@ function geneva(t){
 const BALLSCREW={1204:[12,4],1605:[16,5],1610:[16,10],2005:[20,5],2505:[25,5],2510:[25,10],3205:[32,5],3210:[32,10]};
 const BALLNUT={12:[24,35,40,10,4.5,32,30],16:[28,42,48,10,5.5,38,40],20:[36,42,58,10,6.6,47,44],25:[40,42,62,10,6.6,51,48],32:[50,45,80,12,9,65,62]};
 function ballSpec(t){const code=(t.match(/\bsfu\s?(\d{4})\b/)||[])[1];if(code&&BALLSCREW[code])return BALLSCREW[code];const d=sizeAfter(t,'surub\\w* cu bil\\w*|piulit\\w* cu bil\\w*|ball ?screw|ball nut')??firstNum(t)??16,k=Object.keys(BALLSCREW).find(c=>BALLSCREW[c][0]===d);return k?BALLSCREW[k]:null}
-function ballNut(t,b0=null){
+function ballNut(t,b0=null,shift=null){
  const s=ballSpec(t);if(!s)return ask('Ball screws here: SFU'+Object.keys(BALLSCREW).join(', SFU')+' (diameter 12–32).');
  const [d,p]=s,[D,L,Df,T,hd,pcd,fw]=BALLNUT[d],b=b0??builderFor(t);
+ // RC39: inner ball groove, the balls of the circuit, an external return tube and 2 wipers
+ const Dw=r3(Math.min(p*.62,d*.2)),turns=Math.max(1,Math.min(3,Math.floor((L-6)/p))),zg=r3((L-turns*p)/2+(shift??0));
  let nut=b.revolve([[d/2+.2,0],[Df/2,0],[Df/2,T],[D/2,T],[D/2,L-1],[D/2-1,L],[d/2+.2,L]]);
  nut=b.cut(nut,b.group([b.box(Df,Df,T+2,0,fw/2+Df/2,-1),b.box(Df,Df,T+2,0,-fw/2-Df/2,-1)]));
- nut=named(b,b.cut(nut,ringOf(b,b.cyl(hd,T+2,pcd/2,0,-1),6)),'Flange nut with 6 holes and 2 flats');
- if(b0)return nut;
- return ok(b.done(nut),'Ball nut SFU'+d+(p<10?'0':'')+p,['Body Ø'+D+' × '+L+', flange Ø'+Df+' × '+T+' with 6 × Ø'+hd+' on Ø'+pcd+' and flats '+fw+' mm apart.','Ball circuit and wipers are not modelled.']);
+ nut=b.cut(nut,ringOf(b,b.cyl(hd,T+2,pcd/2,0,-1),6));
+ nut=named(b,b.cut(nut,b.move(b.spring(d,r3(Dw*1.04),p,r3(turns*p)),0,0,zg)),'Nut body: flange, 6 holes, '+turns+'-turn ball groove');
+ const per=Math.floor(Math.PI*d/(Dw*1.08)),n=Math.min(60,turns*per-1),a0=180/per;
+ const ball=b.move(b.add('sphere',[Dw]),r3(d/2*Math.cos(a0*Math.PI/180)),r3(d/2*Math.sin(a0*Math.PI/180)),r3(zg+p*a0/360));
+ const balls=named(b,b.helix(ball,n,r3(360/per),r3(p/per)),n+' balls Ø'+fmt(Dw));
+ const tr=r3(Math.max(1.5,Dw*.55)),yt=r3(D/2+tr),zt0=r3(zg+Dw/2),zt1=r3(zg+turns*p-Dw/2);
+ const u0=r3(zt0-tr),u1=r3(zt0+tr),u2=r3(zt1-tr),u3=r3(zt1+tr),v0=r3(d/2+Dw/2+.4),v1=r3(yt-tr),v2=r3(yt+tr);
+ const rt=named(b,b.turn(b.extrude(r3(2*tr),[[u0,v0],[u1,v0],[u1,v1],[u2,v1],[u2,v0],[u3,v0],[u3,v2],[u0,v2]],-tr),-90,0,1,0),'Return tube');
+ const wiper=named(b,b.add('linearPattern',[2,0,0,L+2],[b.revolve([[d/2+.1,-2],[d/2+3,-2],[d/2+3,0],[d/2+.1,0]])]),'2 wipers');
+ const parts=[nut,balls,rt,wiper];
+ if(b0)return parts;
+ return ok(b.done(b.group(parts)),'Ball nut SFU'+d+(p<10?'0':'')+p,['Body Ø'+D+' × '+L+', flange Ø'+Df+' × '+T+' with 6 × Ø'+hd+' on Ø'+pcd+' and flats '+fw+' mm apart.','Inner ball groove over '+turns+' turns with '+n+' balls Ø'+fmt(Dw)+', an external return tube and 2 wipers.']);
 }
 function ballScrew(t){
  const s=ballSpec(t);if(!s)return ask('Ball screws here: SFU'+Object.keys(BALLSCREW).join(', SFU')+' (diameter 12–32).');
@@ -1689,8 +1721,11 @@ function ballScrew(t){
  for(let k=0;k<nSeg;k++){const tk=Math.floor(turns/nSeg)+(k<turns%nSeg?1:0);shaft=b.cut(shaft,b.move(b.spring(d,r3(Dw*1.04),p,r3(tk*p)),0,0,r3(zs+done*p)));done+=tk}
  shaft=named(b,shaft,'Shaft with ball track over '+fmt(turns*p)+' mm');
  const parts=[shaft];
- if(/\bcu piulit\w*|with nut|si piulit\w*/.test(t))parts.push(b.move(ballNut(t,b),0,0,L/2-BALLNUT[d][1]/2));
- return ok(b.done(parts.length>1?b.group(parts):shaft),'Ball screw SFU'+d+(p<10?'0':'')+p+' × '+fmt(L),['Ø'+d+' × lead '+p+' mm, '+fmt(L)+' mm long, machined ends Ø'+fmt(j)+' × '+fmt(lj)+'.','Round ball track for Ø'+fmt(Dw)+' balls along the lead helix'+(Math.floor(Lt/p)*p<L-2*lj-p?', limited to '+Math.floor(Lt/p)+' turns ('+fmt(Math.floor(Lt/p)*p)+' mm)':'')+'; the gothic-arch profile is approximated by a circle.']);
+ if(/\bcu piulit\w*|with nut|si piulit\w*/.test(t)){
+  // the nut's ball groove starts in phase with the shaft's ball track, so the balls sit in both
+  const Ln=BALLNUT[d][1],zn=r3(L/2-Ln/2),tn=Math.max(1,Math.min(3,Math.floor((Ln-6)/p))),zg0=(Ln-tn*p)/2,off=zs-(zn+zg0),k=off-Math.round(off/p)*p;
+  for(const id of ballNut(t,b,k))parts.push(b.move(id,0,0,zn))}
+ return ok(b.done(parts.length>1?b.group(parts):shaft),'Ball screw SFU'+d+(p<10?'0':'')+p+' × '+fmt(L),['Ø'+d+' × lead '+p+' mm, '+fmt(L)+' mm long, machined ends Ø'+fmt(j)+' × '+fmt(lj)+'.',(parts.length>1?'Nut with ball groove, balls, return tube and wipers. ':'')+'Round ball track for Ø'+fmt(Dw)+' balls along the lead helix'+(Math.floor(Lt/p)*p<L-2*lj-p?', limited to '+Math.floor(Lt/p)+' turns ('+fmt(Math.floor(Lt/p)*p)+' mm)':'')+'; the gothic-arch profile is approximated by a circle.']);
 }
 const RAIL={15:[15,15,60,4.5,7.5,5.3],20:[20,17.5,60,6,9.5,8.5],25:[23,22,60,7,11,9],30:[28,26,80,9,14,12],35:[34,29,80,9,14,12]};
 const CARRIAGE={15:[34,61.4,28,4.3,26,26,4],20:[44,77.5,30,4.6,36,32,5],25:[48,84,40,5.5,35,35,6],30:[60,97.4,45,6,40,40,8],35:[70,111.4,55,7.5,50,50,8]};
@@ -1716,36 +1751,56 @@ function linearGuide(t){
 }
 
 // fluid power
+const PNEU_TG={32:[32.5,6],40:[38,6],50:[46.5,8],63:[56.5,8],80:[72,10],100:[89,10]};
 const PNEU={32:[45,12,10,26],40:[54,16,12,30],50:[64,20,16,32],63:[75,20,16,33],80:[93,25,20,38],100:[110,25,20,40]};
 function pneumaticCylinder(t){
  const D=boreIn(t)??diameterIn(t)??sizeAfter(t,'cilindr\\w* pneumatic\\w*|pneumatic cylinder|piston pneumatic')??32,S=numAfter(t,'cursa|cursa de|stroke')??100,row=PNEU[D];
  if(!row)return ask('Pneumatic cylinders here (ISO 15552): bore '+Object.keys(PNEU).join(', ')+' mm.');
  if(S<5||S>1000)return ask('Strokes here are 5–1000 mm.');
- const [E,rod,Mr,endL]=row,Lb=S+20,b=builderFor(t),sq=roundedRect(E,E,E*.12);
- const rear=b.extrude(endL,sq),barrel=b.cut(b.extrude(Lb,roundedRect(E*.96,E*.96,E*.15),endL),b.cyl(D,Lb+2,0,0,endL-1)),front=b.extrude(endL,sq,endL+Lb);
- let body=b.union(b.union(rear,barrel),front);
- body=b.union(body,b.cyl(rod*2,6,0,0,2*endL+Lb-.01));
+ // RC39: open bore with piston, seals and magnet inside; rod through the front cap with a wiper; 4 mounting threads per end
+ const [E,rod,Mr,endL]=row,[TG,Mm]=PNEU_TG[D],pl=r3(Math.max(14,D*.42)),nh=r3(Mr*.8),Lb=r3(S+pl+nh+2),b=builderFor(t),Ltot=2*endL+Lb,ztop=Ltot+6;
+ let body=b.cut(b.extrude(Ltot,roundedRect(E,E,E*.12)),b.cyl(D,Lb,0,0,endL));
+ body=b.union(body,b.cyl(rod*2,6,0,0,Ltot-.01));
+ body=b.cut(body,b.revolve([[0,endL+Lb-1],[rod/2+.3,endL+Lb-1],[rod/2+.3,ztop-3],[rod/2+2,ztop-3],[rod/2+2,ztop+1],[0,ztop+1]]));
  const port=b.move(alongX(b,b.cyl(8.8,12)),E/2-11,0,0);
- body=named(b,b.cut(body,b.group([b.move(port,0,0,endL/2),b.move(port,0,0,endL*1.5+Lb)])),'Profile barrel with end caps and 2 ports');
- const zr=2*endL+Lb+6,Lr=r3(rod*1.2+15),M={d:Mr,...METRIC[Mr]};
- const rodBody=named(b,b.union(b.cyl(rod,Lr,0,0,zr-.01),studZ(b,M,r3(Mr*2),zr+Lr-.02)),'Piston rod Ø'+rod+' with M'+Mr+' thread');
- return ok(b.done(b.group([body,rodBody])),'Pneumatic cylinder Ø'+D+' × '+fmt(S),['ISO 15552-style: profile '+E+' × '+E+', stroke '+fmt(S)+', rod Ø'+rod+' with M'+Mr+' thread, 2 G1/8 ports (Ø8.8 holes).','Tie rods, cushioning and the piston are not modelled.']);
+ body=b.cut(body,b.group([b.move(port,0,0,endL/2),b.move(port,0,0,endL*1.5+Lb)]));
+ const tap=b.add('linearPattern',[2,0,TG,0],[b.add('linearPattern',[2,TG,0,0],[b.cyl(METRIC[Mm].tap,r3(Mm*1.6+1),-TG/2,-TG/2,-1)])]);
+ body=named(b,b.cut(body,b.group([tap,b.move(tap,0,0,r3(Ltot-Mm*1.6))])),'Barrel and end caps: 2 ports, 8 × M'+Mm+' mounting threads');
+ const gd=r3(Math.max(1.5,D*.06)),gw=r3(pl*.18),zp=r3(endL+nh+1),ro=r3(D/2-.3),zm=r3(zp+pl/2-gw/2);
+ const piston=named(b,b.revolve([[rod/2*.7,zp],[ro,zp],[ro,zp+1],[ro-gd,zp+1],[ro-gd,zp+1+gw],[ro,zp+1+gw],[ro,zm],[ro-gd*.6,zm],[ro-gd*.6,zm+gw],[ro,zm+gw],[ro,zp+pl-1-gw],[ro-gd,zp+pl-1-gw],[ro-gd,zp+pl-1],[ro,zp+pl-1],[ro,zp+pl],[rod/2*.7,zp+pl]]),'Piston');
+ const seal=b.revolve([[ro-gd,zp+1],[D/2,zp+1+gw*.15],[D/2,zp+1+gw*.85],[ro-gd,zp+1+gw]]);
+ const seals=named(b,b.add('linearPattern',[2,0,0,r3(pl-2-gw)],[seal]),'2 piston seals');
+ const magnet=named(b,b.revolve([[ro-gd*.6,zm],[ro-.1,zm],[ro-.1,zm+gw],[ro-gd*.6,zm+gw]]),'Magnet ring (for sensors)');
+ const pnut=named(b,b.extrude(nh,hexagon(r3(rod*1.3)),zp-nh),'Piston nut');
+ const Lr=r3(rod*1.2+15),M={d:Mr,...METRIC[Mr]},zr=ztop+Lr;
+ const rodBody=named(b,b.union(b.revolve([[0,zp-nh*.5],[rod/2*.7,zp-nh*.5],[rod/2*.7,zp+pl],[rod/2,zp+pl],[rod/2,zr-.5],[rod/2-.5,zr],[0,zr]]),studZ(b,M,r3(Mr*2),zr-.02)),'Piston rod Ø'+rod+' with M'+Mr+' thread');
+ const wiper=named(b,b.revolve([[rod/2,ztop-3],[rod/2+2,ztop-3],[rod/2+2,ztop],[rod/2+.6,ztop+.8],[rod/2,ztop+.8]]),'Rod wiper');
+ return ok(b.done(b.group([body,piston,seals,magnet,pnut,rodBody,wiper])),'Pneumatic cylinder Ø'+D+' × '+fmt(S),['ISO 15552-style: profile '+E+' × '+E+', stroke '+fmt(S)+', rod Ø'+rod+' with M'+Mr+' thread, 2 G1/8 ports (Ø8.8), 4 × M'+Mm+' on '+TG+' mm at each end.','Inside: piston with 2 lip seals and a magnet ring, piston nut, rod wiper in the front cap. Cushioning is not modelled.']);
 }
 function hydraulicCylinder(t){
  const D=boreIn(t)??diameterIn(t)??sizeAfter(t,'cilindr\\w* hidraulic\\w*|hydraulic cylinder|piston hidraulic|vérin')??50,S=numAfter(t,'cursa|cursa de|stroke')??200;
  if(D<20||D>250||S<10||S>2000)return ask('Hydraulic cylinders here: bore Ø20–250, stroke 10–2000 mm.');
- const rod=r3(Math.round(D*.56)),OD=r3(D+2*Math.max(5,D*.12)),capL=r3(D*.5),Lb=S+r3(D*.6),gl=r3(D*.55),eye=r3(rod*1.6),pin=r3(rod*.7),b=builderFor(t);
- let body=b.revolve([[0,0],[OD/2,0],[OD/2,capL+Lb],[OD/2-2,capL+Lb],[OD/2-2,capL+Lb+gl],[0,capL+Lb+gl]]);
- const lug=b.union(b.box(eye,eye*.8,eye*.9,0,0,-eye*.9+.01),b.move(alongY(b,b.cyl(eye,eye*.8)),0,-eye*.4,-eye*.9));
- body=b.union(body,lug);
- body=b.cut(body,b.move(alongY(b,b.cyl(pin,eye*.8+2)),0,-eye*.4-1,-eye*.9));
- const boss=b.move(alongX(b,b.cyl(r3(D*.35),OD/2+8)),0,0,0);
- body=b.union(body,b.group([b.move(boss,0,0,capL+D*.25),b.move(boss,0,0,capL+Lb-D*.25)]));
- body=named(b,b.cut(body,b.group([b.move(alongX(b,b.cyl(r3(D*.16),OD/2+10)),0,0,capL+D*.25),b.move(alongX(b,b.cyl(r3(D*.16),OD/2+10)),0,0,capL+Lb-D*.25)])),'Barrel with rear clevis and 2 ports');
- const z1=capL+Lb+gl,Lr=r3(Math.max(rod*2,S*.25));
- let r=b.union(b.cyl(rod,Lr,0,0,z1-.01),b.move(alongY(b,b.cyl(eye,eye*.8)),0,-eye*.4,z1+Lr+eye*.4));
- r=named(b,b.cut(r,b.move(alongY(b,b.cyl(pin,eye*.8+2)),0,-eye*.4-1,z1+Lr+eye*.4)),'Piston rod Ø'+fmt(rod)+' with rod eye');
- return ok(b.done(b.group([body,r])),'Hydraulic cylinder Ø'+fmt(D)+' × '+fmt(S),['Bore Ø'+fmt(D)+', barrel Ø'+fmt(OD)+', stroke '+fmt(S)+', rod Ø'+fmt(rod)+' shown partly extended, clevis and rod eye with Ø'+fmt(pin)+' pin holes, 2 port bosses.','Solid outer envelope: seals, piston and fluid passages are not modelled.']);
+ // RC39: hollow barrel, threaded gland with rod seal and wiper, piston with seals, rod shown partly extended
+ const rod=r3(Math.round(D*.56)),OD=r3(D+2*Math.max(5,D*.12)),capL=r3(D*.5),pl=r3(D*.5),Lb=S+pl+r3(D*.2),gl=r3(D*.55),eye=r3(rod*1.6),pin=r3(rod*.7),b=builderFor(t);
+ const zt=capL+Lb;
+ let body=b.revolve([[0,0],[OD/2,0],[OD/2,zt],[D/2,zt],[D/2,capL],[0,capL]]);
+ const pinT=alongY(b,b.cyl(pin,eye*.8+2));
+ body=b.union(body,b.union(b.box(eye,eye*.8,eye*.9,0,0,-eye*.9+.01),b.move(alongY(b,b.cyl(eye,eye*.8)),0,-eye*.4,-eye*.9)));
+ body=b.cut(body,b.move(pinT,0,-eye*.4-1,-eye*.9));
+ const boss=alongX(b,b.cyl(r3(D*.35),OD/2+8)),hole=alongX(b,b.cyl(r3(D*.16),OD/2+10));
+ body=b.union(body,b.group([b.move(boss,0,0,r3(capL+D*.25)),b.move(boss,0,0,r3(zt-gl*.6-D*.25))]));
+ body=named(b,b.cut(body,b.group([b.move(hole,0,0,r3(capL+D*.25)),b.move(hole,0,0,r3(zt-gl*.6-D*.25))])),'Barrel with rear clevis and 2 ports');
+ const g0=r3(zt-gl*.6),gd=r3(Math.max(1.5,rod*.08)),rr=r3(rod/2+.2);
+ const gland=named(b,b.revolve([[rr,g0],[D/2,g0],[D/2,zt],[OD/2-2,zt],[OD/2-2,zt+gl],[rr,zt+gl],[rr,zt+gl-2],[rr+gd,zt+gl-2],[rr+gd,zt+gl-5],[rr,zt+gl-5],[rr,g0+gl*.35],[rr+gd,g0+gl*.35],[rr+gd,g0+gl*.15],[rr,g0+gl*.15]]),'Gland (rod guide)');
+ const rodSeal=named(b,b.revolve([[rod/2,g0+gl*.15],[rr+gd,g0+gl*.15],[rr+gd,g0+gl*.35],[rod/2,g0+gl*.35]]),'Rod seal');
+ const wiper=named(b,b.revolve([[rod/2,zt+gl-5],[rr+gd,zt+gl-5],[rr+gd,zt+gl-2],[rod/2,zt+gl-1.5]]),'Wiper');
+ const ext=r3(Math.max(0,Math.min(S*.35,g0-pl-capL-3))),zp=r3(capL+1+ext),ro=r3(D/2-.3),gp=r3(Math.max(2,D*.06)),gw=r3(pl*.2),rin=r3(rod*.35);
+ const piston=named(b,b.revolve([[rin,zp],[ro,zp],[ro,zp+2],[ro-gp,zp+2],[ro-gp,zp+2+gw],[ro,zp+2+gw],[ro,zp+pl-2-gw],[ro-gp,zp+pl-2-gw],[ro-gp,zp+pl-2],[ro,zp+pl-2],[ro,zp+pl],[rin,zp+pl]]),'Piston');
+ const pseals=named(b,b.add('linearPattern',[2,0,0,r3(pl-4-gw)],[b.revolve([[ro-gp,zp+2],[D/2,zp+2],[D/2,zp+2+gw],[ro-gp,zp+2+gw]])]),'2 piston seals');
+ const z1=zt+gl,Lr=r3(Math.max(rod*1.2,20)+ext),ze=z1+Lr+eye*.4;
+ let r=b.union(b.revolve([[0,zp],[rin,zp],[rin,zp+pl],[rod/2,zp+pl],[rod/2,z1+Lr],[0,z1+Lr]]),b.move(alongY(b,b.cyl(eye,eye*.8)),0,-eye*.4,ze));
+ r=named(b,b.cut(r,b.move(pinT,0,-eye*.4-1,ze)),'Piston rod Ø'+fmt(rod)+' with rod eye');
+ return ok(b.done(b.group([body,gland,rodSeal,wiper,piston,pseals,r])),'Hydraulic cylinder Ø'+fmt(D)+' × '+fmt(S),['Bore Ø'+fmt(D)+', barrel Ø'+fmt(OD)+', stroke '+fmt(S)+', rod Ø'+fmt(rod)+' shown '+fmt(ext)+' mm out, clevis and rod eye with Ø'+fmt(pin)+' pin holes, 2 port bosses.','Inside: piston with 2 seals, gland with rod seal and wiper. Cushioning is not modelled.']);
 }
 function pistonRod(t){
  const d=diameterIn(t)??sizeAfter(t,'tij\\w* (?:de |pentru )?piston\\w*|piston rod')??20,L=lengthIn(t)??r3(d*10);
@@ -1759,28 +1814,42 @@ function pistonRod(t){
 function butterflyValve(t){
  const dn=get(t,/\bdn\s*(\d{2,3})\b/)??sizeAfter(t,'valv\\w* fluture|clapet\\w* fluture|robinet\\w* fluture|butterfly valve')??50,row=DN16[dn];
  if(!row)return ask('Butterfly valves here: DN'+Object.keys(DN16).join(', DN')+'.');
- const [Dfl,K,,hd]=row,Ro=r3((K-hd)/2-2),Wf=r3(40+dn*.1),neck=r3(dn*.3+14),b=builderFor(t);
- let body=b.revolve([[dn/2,0],[Ro,0],[Ro,Wf],[dn/2,Wf]]);
+ // RC39: rubber liner with face lips, lens-shaped disc with hub bosses, stem, top flange with 4 holes and a notched lever
+ const [Dfl,K,,hd]=row,Ro=r3((K-hd)/2-2),Wf=r3(40+dn*.1),lt=r3(Math.max(3,dn*.05)),neck=r3(dn*.3+14),b=builderFor(t),top=r3(Ro+dn*.6+18);
+ let body=b.revolve([[dn/2+lt,0],[Ro,0],[Ro,Wf],[dn/2+lt,Wf]]);
  body=b.union(body,b.move(alongX(b,b.cyl(neck,r3(dn*.6+20))),Ro-2,0,Wf/2));
- body=named(b,b.union(body,b.move(alongX(b,b.cyl(r3(neck*1.8),8)),Ro+dn*.6+18-.01,0,Wf/2)),'Wafer body, neck and top flange');
- body=b.cut(body,b.move(alongX(b,b.cyl(r3(dn*.12+6),Ro+dn*.6+30)),dn/2-1,0,Wf/2));
- const stem=b.move(alongX(b,b.cyl(r3(dn*.12+5),Ro+dn*1.1+40)),-dn/2,0,Wf/2);
- const disc=b.cyl(dn-1,r3(Math.max(4,dn*.12)),0,0,Wf/2-Math.max(4,dn*.12)/2);
- const lever=b.box(14,r3(dn*2+60),10,Ro+dn*.6+28+14,r3(dn+30)-7,Wf/2-5);
- const all=b.turn(b.group([body,named(b,b.union(disc,stem),'Disc and stem'),named(b,lever,'Hand lever')]),-90,0,1,0);
- return ok(b.done(all),'Butterfly valve DN'+dn,['Wafer body Ø'+fmt(2*Ro)+' × '+fmt(Wf)+' mm for PN16 flanges, disc Ø'+fmt(dn-1)+' shown closed, stem up Z with a hand lever; pipe axis along X.']);
+ const tf=b.move(alongX(b,b.cyl(r3(neck*1.8),8)),top-.01,0,Wf/2);
+ body=b.union(body,tf);
+ const fh=b.move(alongX(b,b.turn(b.circ(b.cyl(r3(Math.max(5,neck*.18)),12,r3(neck*.65),0,0),4),45,0,0,1)),top-2,0,Wf/2);
+ body=named(b,b.cut(b.cut(body,b.move(alongX(b,b.cyl(r3(dn*.12+6),Ro+dn*.6+30)),dn/2-1,0,Wf/2)),fh),'Wafer body, neck and top flange with 4 holes');
+ const liner=named(b,b.revolve([[dn/2,-.5],[dn/2+lt+r3(dn*.08),-.5],[dn/2+lt+r3(dn*.08),1],[dn/2+lt,1],[dn/2+lt,Wf-1],[dn/2+lt+r3(dn*.08),Wf-1],[dn/2+lt+r3(dn*.08),Wf+.5],[dn/2,Wf+.5]]),'Rubber liner (seat)');
+ const dt=r3(Math.max(5,dn*.14)),sd=r3(dn*.12+5);
+ const disc=b.revolve([[0,Wf/2-dt/2],[dn/2-.6,Wf/2-1],[dn/2-.6,Wf/2+1],[0,Wf/2+dt/2]]);
+ const stem=b.move(alongX(b,b.cyl(sd,Ro+dn*1.1+40)),-dn/2,0,Wf/2),hub=b.move(alongX(b,b.cyl(r3(sd*1.8),dn-4)),-dn/2+2,0,Wf/2);
+ const lever=b.box(14,r3(dn*2+60),10,top+22,r3(dn+30)-7,Wf/2-5);
+ const all=b.group([body,liner,named(b,b.union(b.union(disc,hub),stem),'Lens disc with hub and stem'),named(b,lever,'Hand lever')].map(id=>b.turn(id,-90,0,1,0)));
+ return ok(b.done(all),'Butterfly valve DN'+dn,['Wafer body Ø'+fmt(2*Ro)+' × '+fmt(Wf)+' mm for PN16 flanges, rubber liner with face lips, lens disc Ø'+fmt(dn-1.2)+' shown closed, stem up Z with a top flange and hand lever; pipe axis along X.']);
 }
 function ballValve(t){
  const size=(t.match(/\b(1\/8|1\/4|3\/8|1\/2|3\/4|1(?:\s1\/4|\s1\/2)?|2)\b/)||[])[1]??'1/2',row=GPIPE[size];
  if(!row)return ask('Ball valves here: G1/4–G2.');
+ // RC39: real anatomy: body with a spherical chamber, a bored ball, 2 PTFE seats, stem and lever (flow along Z before the final turn)
  const [OD,p]=row,Dm=r3(OD*1.9),h=r3(OD*.75),Lc=r3(OD*1.3),s=r3(OD*1.25),b=builderFor(t);
+ const zc=r3(h+Lc/2-1),Lt=2*h+Lc-2,Rc=r3(OD*.6),rb=r3(OD*.31),rp=r3((OD-1.6*p)/2),arc=(R,r,n)=>{const a=Math.asin(Math.min(.999,r/R)),out=[];for(let i=0;i<=n;i++){const q=-Math.PI/2+a+(Math.PI-2*a)*i/n;out.push([r3(R*Math.cos(q)),r3(zc+R*Math.sin(q))])}return out};
  let body=b.union(b.union(b.extrude(h,hexagon(s)),b.cyl(Dm,Lc,0,0,h-1)),b.extrude(h,hexagon(s),h+Lc-2));
- const zc=h+Lc/2-1,Lt=2*h+Lc-2;
  body=b.union(body,b.move(alongX(b,b.cyl(r3(OD*.55),Dm/2+8)),0,0,zc));
- body=b.cut(body,b.group([b.cyl(r3(OD-1.6*p),h+1,0,0,-1),b.cyl(r3(OD-1.6*p),h+1,0,0,Lt-h),b.cyl(r3(OD*.62),Lt+2,0,0,-1)]));
- body=named(b,b.union(body,b.move(alongX(b,b.cyl(r3(OD*.3),12)),Dm/2+7.99,0,zc)),'Body with 2 hex ends, female G'+size+' ports and stem');
- const lever=named(b,b.box(r3(Math.max(4,OD*.2)),14,r3(Dm*2.2),Dm/2+20+r3(Math.max(4,OD*.2))/2,0,zc-6),'Lever (open)');
- return ok(b.done(b.turn(b.group([body,lever]),-90,0,1,0)),'Ball valve G'+size,['Brass-style 2-piece body Ø'+fmt(Dm)+', hex '+fmt(s)+', female G'+size+' ports (plain Ø'+fmt(OD-1.6*p)+'), stem and lever up Z, flow along X.','The ball and the pipe thread are not modelled.']);
+ body=b.cut(body,b.revolve([[0,-1],[rp,-1],[rp,h],[rb+.01,h],...arc(Rc,rb+.01,10),[rb+.01,Lt-h],[rp,Lt-h],[rp,Lt+1],[0,Lt+1]]));
+ const stemD=r3(OD*.28);
+ body=named(b,b.cut(body,b.move(alongX(b,b.cyl(stemD+.4,Dm/2+10)),0,0,zc)),'Body: hex ends, female G'+size+' ports, ball chamber');
+ const Rb=r3(Rc-.3),bore=r3(rb*.95),ball0=b.revolve(arc(Rb,bore,14).map(([r,z])=>[Math.max(bore,r),z]).filter((q,i,A)=>i===0||q[0]!==A[i-1][0]||q[1]!==A[i-1][1]));
+ const ball=named(b,b.cut(ball0,b.box(r3(stemD*.5),r3(stemD*1.1),r3(Rb),r3(Rb*.95),0,r3(zc-Rb/2))),'Ball with full bore and stem slot');
+ const seatW=r3(Math.max(1.5,OD*.12)),zs0=r3(zc-Math.sqrt(Rc*Rc-(rb+seatW)*(rb+seatW))),seat=z0=>b.revolve([[rb,z0],[r3(rb+seatW*2),z0],[r3(rb+seatW*2),r3(z0+seatW)],[rb,r3(z0+seatW)]]);
+ const seats=named(b,b.group([seat(r3(zs0-seatW*.6)),seat(r3(2*zc-zs0-seatW*.4))]),'2 PTFE seats');
+ const xs=r3(Rb*.95-stemD*.25),xe=r3(Dm/2+16),lw=r3(Math.max(4,OD*.2));
+ const stem=named(b,b.move(alongX(b,b.cyl(stemD,r3(xe-xs))),xs,0,zc),'Stem');
+ const lever=named(b,b.box(lw,14,r3(Dm*2.2),r3(xe+lw/2-1),0,zc-6),'Lever (open)');
+ // each part is turned on its own so the assembly stays a list of selectable components
+ return ok(b.done(b.group([body,ball,seats,stem,lever].map(id=>b.turn(id,-90,0,1,0)))),'Ball valve G'+size,['2-piece body Ø'+fmt(Dm)+', hex '+fmt(s)+', female G'+size+' ports (plain Ø'+fmt(2*rp)+'), flow along X.','Inside: ball Ø'+fmt(2*Rb)+' with a Ø'+fmt(2*bore)+' bore (shown open), 2 PTFE seats, stem and lever. The pipe thread is not modelled.']);
 }
 function quickCoupling(t){
  const tube=sizeAfter(t,'racord\\w* rapid\\w*|cupl\\w* rapid\\w*|push[- ]?in(?: fitting)?|quick (?:coupling|connector)')??diameterIn(t)??8,size=(t.match(/\b(1\/8|1\/4|3\/8|1\/2)\b/)||[])[1]??(tube<=6?'1/8':tube<=10?'1/4':'3/8'),[OD,p]=GPIPE[size];
@@ -1975,7 +2044,7 @@ function hubGear(t){
  body=boreKey(b,body,bore,W+hubL);
  const Ms=METRIC[bore<=10?4:bore<=20?5:6];
  body=named(b,b.cut(body,b.move(alongX(b,b.cyl(Ms.tap,hubD/2+1)),0,0,W+hubL/2)),'Radial set-screw hole');
- return ok(b.done(body),'Spur gear with hub, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', tip Ø'+fmt(d+2*m)+', face '+fmt(W)+', hub Ø'+fmt(hubD)+' × '+fmt(hubL)+', bore Ø'+fmt(bore)+' with keyway and set-screw hole.','Teeth with straight 20° flanks (not involute).']);
+ return ok(b.done(body),'Spur gear with hub, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', tip Ø'+fmt(d+2*m)+', face '+fmt(W)+', hub Ø'+fmt(hubD)+' × '+fmt(hubL)+', bore Ø'+fmt(bore)+' with keyway and set-screw hole.','Involute teeth, 20° pressure angle.']);
 }
 function doubleGear(t){
  const zs=t.match(/(\d+)\s*(?:si|\/|,|-|\+)\s*(\d+)\s*(?:dinti|teeth|z)\b/),z1=zs?+zs[1]:20,z2=zs?+zs[2]:40,m=moduleIn(t)??2,W=widthIn(t)??r3(Math.max(8,m*7));
@@ -1985,7 +2054,7 @@ function doubleGear(t){
  blank=b.cut(blank,ringOf(b,b.extrude(W+1,gapPts(d1,m,ra1+1),-1),z1));
  blank=named(b,b.cut(blank,ringOf(b,b.extrude(W+1,gapPts(d2,m,ra2+1),W+.01),z2)),z1+' + '+z2+' teeth');
  const body=boreKey(b,blank,bore,2*W);
- return ok(b.done(body),'Double (cluster) gear '+z1+' / '+z2+' teeth, module '+fmt(m),['Gears Ø'+fmt(d1)+' and Ø'+fmt(d2)+' (pitch), each '+fmt(W)+' mm wide, ratio '+fmt(z2/z1)+', bore Ø'+fmt(bore)+' with keyway.','Teeth with straight 20° flanks (not involute).']);
+ return ok(b.done(body),'Double (cluster) gear '+z1+' / '+z2+' teeth, module '+fmt(m),['Gears Ø'+fmt(d1)+' and Ø'+fmt(d2)+' (pitch), each '+fmt(W)+' mm wide, ratio '+fmt(z2/z1)+', bore Ø'+fmt(bore)+' with keyway.','Involute teeth, 20° pressure angle.']);
 }
 function herringbone(t){
  const z=teethIn(t)??30,m=moduleIn(t)??2,beta=numAfter(t,'unghi\\w*|beta|helix angle')??25,W=widthIn(t)??thickIn(t)??r3(Math.max(16,m*12));
@@ -1993,11 +2062,11 @@ function herringbone(t){
  const cb=Math.cos(beta*Math.PI/180),d=r3(m*z/cb),ra=d/2+m,b=builderFor(t),bore=boreIn(t)??r3(Math.max(6,Math.round(d*.25)));
  let blank=b.revolve([[0,0],[ra-m*.5,0],[ra,m*.5],[ra,W-m*.5],[ra-m*.5,W],[0,W]]);
  // RC38: two true helical halves of opposite hand meeting in the middle
- const pts=gapPts(d,m/cb,ra+1),tw=r3((W/2+1)*Math.tan(beta*Math.PI/180)/(d/2)*180/Math.PI);
+ const pts=gapPts(d,m/cb,ra+1,4),tw=r3((W/2+1)*Math.tan(beta*Math.PI/180)/(d/2)*180/Math.PI);
  const gA=b.twist(W/2+1,tw,1,pts,-1),gB=b.twist(W/2+1,-tw,1,rotPts(pts,tw),W/2);
  blank=b.cut(blank,ringOf(b,named(b,b.union(gA,gB),'V-shaped helical gap'),z));
  blank=named(b,b.cut(blank,b.revolve([[d/2-1.4*m,W/2-m*.6],[ra+1,W/2-m*.6],[ra+1,W/2+m*.6],[d/2-1.4*m,W/2+m*.6]])),z+' V-teeth with centre groove');
- return ok(b.done(boreKey(b,blank,bore,W)),'Herringbone gear, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', helix ±'+fmt(beta)+'°, face '+fmt(W)+' mm with a centre relief groove, bore Ø'+fmt(bore)+' with keyway.','Both halves follow a true helix; flanks are straight 20° lines, not an exact involute.']);
+ return ok(b.done(boreKey(b,blank,bore,W)),'Herringbone gear, '+z+' teeth, module '+fmt(m),['Pitch Ø'+fmt(d)+', helix ±'+fmt(beta)+'°, face '+fmt(W)+' mm with a centre relief groove, bore Ø'+fmt(bore)+' with keyway.','Involute teeth; both halves follow a true helix of opposite hand.']);
 }
 function gearPump(t){
  const z=clamp(teethIn(t)??12,8,20),m=moduleIn(t)??2.5,W=widthIn(t)??r3(m*8),b=builderFor(t);

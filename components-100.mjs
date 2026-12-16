@@ -12,7 +12,7 @@ export function stepsOf(spec,id){const by=new Map(spec.steps.map(s=>[s.id,s])),n
 /** Readable component label: its own name, or the name of the first named step under it. */
 export function componentLabel(spec,id,opNames={}){
  const by=new Map(spec.steps.map(s=>[s.id,s]));let s=by.get(id);if(s?.name)return s.name;
- const seen=new Set();const queue=[id];while(queue.length){const k=queue.shift();if(seen.has(k))continue;seen.add(k);const st=by.get(k);if(!st)continue;if(st.name)return st.name+(by.get(id).op==='circularPattern'||by.get(id).op==='linearPattern'?' × '+by.get(id).args[0]:'');queue.push(...st.refs)}
+ const seen=new Set();const queue=[id];while(queue.length){const k=queue.shift();if(seen.has(k))continue;seen.add(k);const st=by.get(k);if(!st)continue;if(st.name)return st.name+(['circularPattern','linearPattern','helixPattern'].includes(by.get(id).op)?' × '+by.get(id).args[0]:'');queue.push(...st.refs)}
  // no name anywhere: describe the shape under its moves and turns
  let base=s;while(base&&['translate','rotate','scale'].includes(base.op)&&base.refs.length===1)base=by.get(base.refs[0]);
  const f=x=>String(Math.round(x*100)/100),a=base?.args||[];

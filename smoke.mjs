@@ -125,9 +125,15 @@ try{
   assert.match(await page.locator('#message').textContent(),re);assert.match(await page.locator('#stats').textContent(),/\d+\.\d+ × \d+\.\d+ × \d+\.\d+ mm/);
   await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/rc37-'+shot+'.png'});console.log('RC37 "'+brief+'": '+(await page.locator('#stats').textContent()).trim().slice(0,90));
  }
+ // RC39: realistic internals and involute teeth, built by the real CAD kernel
+ for(const [brief,re,shot] of [['piulita cu bile 16',/Ball nut SFU1605/,'ball-nut'],['cilindru hidraulic 50 cursa 200',/Hydraulic cylinder Ø50 × 200/,'hydraulic-cylinder'],['robinet cu bila 1/2',/Ball valve G1\/2/,'ball-valve'],['valva fluture dn50',/Butterfly valve DN50/,'butterfly-valve'],['reductor planetar modul 1.5',/Planetary gear set/,'planetary'],['pinion conic 20 dinti modul 2',/Bevel gear, 20 teeth/,'bevel-gear'],['roata melcata 30 dinti modul 2',/Worm wheel, 30 teeth/,'worm-wheel']]){
+  await page.locator('#prompt').fill(brief);await page.locator('#generate').click();await wait();
+  assert.match(await page.locator('#message').textContent(),re);assert.match(await page.locator('#stats').textContent(),/\d+\.\d+ × \d+\.\d+ × \d+\.\d+ mm/);
+  await page.locator('#fit').click();await page.screenshot({path:'audit-artifacts/rc39-'+shot+'.png'});console.log('RC39 "'+brief+'": '+(await page.locator('#stats').textContent()).trim().slice(0,90));
+ }
  // RC38: components of an assembly: pick one from the list or on the model, only its steps stay in the panel
  {await page.locator('#prompt').fill('cilindru pneumatic 32 cursa 100');await page.locator('#generate').click();await wait();
-  assert.equal(await page.locator('.comp-chip').count(),3);const all=await page.locator('#parameters details[data-step]:not([hidden])').count();
+  assert.equal(await page.locator('.comp-chip').count(),8);const all=await page.locator('#parameters details[data-step]:not([hidden])').count();
   await page.locator('.comp-chip',{hasText:'Piston rod'}).click();await page.waitForFunction(()=>window.__cadAudit.stepMarks()===1,{},{timeout:60000});
   const some=await page.locator('#parameters details[data-step]:not([hidden])').count();assert.ok(some>0&&some<all,'filtered '+some+' of '+all);assert.match(await page.locator('#message').textContent(),/Selected component: Piston rod/);
   await page.screenshot({path:'audit-artifacts/rc38-component.png'});

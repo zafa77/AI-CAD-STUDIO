@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## 1.0.0 RC39 — Dinți în evolventă și piese cu interior real
+- Dinți în evolventă (unghi de presiune 20°) la toate roțile dințate generate din text: cu butuc, dublă, elicoidală, în V, interioară, reductor planetar, pompă cu roți dințate, roată melcată; până acum flancurile erau drepte.
+- Pinionul conic are dinți în evolventă care se îngustează spre vârful conului (aproximarea Tredgold, pe conul spate).
+- Reductorul planetar: cei 3 sateliți sunt rotiți astfel încât dinții lor intră în golurile soarelui și ale coroanei (angrenare reală, verificată numeric și pentru număr impar de dinți).
+- Piulița cu bile are canal elicoidal interior pe 3 spire, bilele circuitului (de exemplu 44 de bile Ø3,1 la SFU1605), tub de retur și 2 racleți; pe șurub, bilele cad exact în canalul șurubului.
+- Cilindrul pneumatic (ISO 15552): cilindru gol cu piston, 2 garnituri de piston, inel magnetic pentru senzori, piuliță de piston, tijă care trece prin capac, raclet de tijă, 4 filete de prindere M6–M10 la fiecare capăt.
+- Cilindrul hidraulic: cămașă goală, cap de ghidare (gland) cu garnitură de tijă și raclet, piston cu 2 garnituri, tija scoasă parțial.
+- Robinetul cu bilă: corp cu cameră sferică, bilă cu trecere integrală și fantă pentru tijă, 2 scaune din PTFE, tijă și manetă.
+- Valva fluture: căptușeală de cauciuc cu buze pe fețe, disc lenticular cu butuc, flanșă superioară cu 4 găuri.
+- Toate aceste piese interioare apar în lista „Components”: le selectezi și le vezi prin corpul devenit transparent.
+- Operație CAD nouă `helixPattern[număr, rotire pe copie, urcare pe copie]`: copii de-a lungul unei elice (bilele din piulița cu bile).
+- Motorul CAD: o extrudare doar îngustată, fără răsucire, dădea un solid stricat în OpenCascade pentru unele profile; acum primește o răsucire de 0,01°.
+- Limite: profilul evolventei nu are subtăiere la sub 17 dinți; dinții roții melcate sunt înclinați drept, nu generați de freza-melc; garniturile sunt profile simple; robinetele și cilindrii nu au amortizare sau filet de țeavă.
+
 ## 1.0.0 RC38 — Componente selectabile și piese mai realiste
 - Componente: la o piesă formată din mai multe părți (rulment, cilindru pneumatic, ghidaj liniar, menghină, robot, gripper…), panoul din dreapta arată lista „Components”. Un clic pe o componentă, în listă sau direct pe model, o colorează cu portocaliu, iar în panou rămân doar pașii din care e făcută; modificările lor schimbă doar acea parte. Pașii folosiți și de alte componente sunt marcați „shared”. „All parts” sau RESET revin la tot modelul; după Rebuild componenta rămâne selectată.
 - Componentele au nume: părțile modelelor conceptuale (robot, braț robotic, gripper, animale…) se numesc „Torso”, „Arm (left)”, „Finger (right)” etc.; părțile fără nume primesc o descriere a formei („Cylinder Ø30 × 10”).

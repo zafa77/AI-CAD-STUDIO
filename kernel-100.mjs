@@ -82,7 +82,8 @@ function buildProgram(spec){
     else if(s.op==='spring')next=R.sketchHelix(a[2],a[3],a[0]/2).sweepSketch((plane,origin)=>R.sketchCircle(a[1]/2,{plane,origin}),{frenet:true});
     else if(s.op==='thread')next=threadSolid(a[0],a[1],a[2]);
     else if(s.op==='extrude')next=poly(s.points,spec.drawing?.curved===true,slotTools.get(s.id)).sketchOnPlane('XY').extrude(a[0]);
-    else if(s.op==='twist'){const cfg={};if(a[1])cfg.twistAngle=a[1];if(a[2]!==1)cfg.extrusionProfile={profile:'linear',endFactor:a[2]};next=poly(s.points).sketchOnPlane('XY').extrude(a[0],cfg)}
+    else if(s.op==='twist'){const cfg={};if(a[1])cfg.twistAngle=a[1];else if(a[2]!==1)cfg.twistAngle=0.01; // RC39: a pure taper (no twist) gives a broken solid in OpenCascade for some profiles; a 0.01° twist builds it correctly
+     if(a[2]!==1)cfg.extrusionProfile={profile:'linear',endFactor:a[2]};next=poly(s.points).sketchOnPlane('XY').extrude(a[0],cfg)}
     else if(s.op==='revolve')next=poly(s.points).sketchOnPlane('XZ').revolve([0,0,1]);
     else if(s.op==='loft'){const profiles=s.points.map(([d,z,x,y])=>R.drawCircle(d/2).sketchOnPlane('XY',z).translate([x,y,0]));next=profiles[0].loftWith(profiles.slice(1),{ruled:false})}
     else if(s.op==='translate')next=copy(r[0]).translate(a);
@@ -102,6 +103,7 @@ function buildProgram(spec){
     }
     else if(s.op==='fillet'||s.op==='chamfer')next=get(r[0])[s.op](a[0]);
     else if(s.op==='compound')next=R.compoundShapes(r.map(get));
+    else if(s.op==='helixPattern'){const pieces=[];try{for(let i=0;i<a[0];i++){let piece=copy(r[0]);if(i)piece=piece.rotate(a[1]*i,[0,0,0],[0,0,1]).translate([0,0,a[2]*i]);pieces.push(piece)}next=R.compoundShapes(pieces)}finally{pieces.forEach(release)}}
     else if(s.op==='linearPattern'||s.op==='circularPattern'){const pieces=[];try{for(let i=0;i<a[0];i++){let piece=copy(r[0]);if(i)piece=s.op==='linearPattern'?piece.translate(a.slice(1).map(x=>x*i)):piece.rotate(a[1]*i/a[0],[0,0,0],[0,0,1]);pieces.push(piece)}next=R.compoundShapes(pieces)}finally{pieces.forEach(release)}}
     if(!next||typeof next.mesh!=='function')throw Error('No CAD solid returned');
     volumeOf(next);table.set(s.id,next);
