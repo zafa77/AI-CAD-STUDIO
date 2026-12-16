@@ -22,6 +22,7 @@ Severitate: Critical / High / Medium / Low. Stare: Deschis / Rezolvat (versiune)
 | BUG-017 | Medium | Deschis | Desen tip planșă: liniile ajutătoare de cotă care ating conturul piesei închid regiuni false (ex. dreptunghiul cotei 60) care se unesc cu profilul exterior. Chenarul și cartușul sunt eliminate din RC11; pentru cote lipite, decupați imaginea sau ștergeți cotele |
 | BUG-015 | Low | Deschis | Mici pinteni la colțurile racordate atinse de linii de cotă (ex. R7) |
 | BUG-018 | Medium | Rezolvat (RC36) | Repetarea circulară cu peste 12 copii dubla o parte din copii (roți de lanț, roți dințate mari) |
+| BUG-020 | Medium | Ocolit (RC39) | O extrudare doar îngustată (fără răsucire) cu un profil în evolventă dădea un solid stricat în OpenCascade: tăierea scotea mai mult material decât unealta (pinionul conic ieșea fără dinți); motorul adaugă o răsucire de 0,01° |
 | BUG-019 | Medium | Ocolit (RC36) | OpenCascade nu taie uneori filetul interior la anumite lungimi (ex. M8 × 10); motorul reîncearcă mai scurt, altfel lasă gaura de burghiu și o spune |
 | BUG-011 | High | Rezolvat (RC6, PR #21) | Testul scannerului RC6 eșua; a scos la iveală puncte rămase la intersecțiile liniilor subțiri |
 | BUG-012 | Medium | Rezolvat (RC37) | „arbore cu canal de pană și filet” dădea eroare de program (expresie regulată fără flag g în matchAll); acum aplicația cere treptele |

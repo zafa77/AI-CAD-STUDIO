@@ -3,7 +3,7 @@ export const OPS={
  spring:{n:4,r:0},thread:{n:3,r:0},
  extrude:{n:1,r:0,points:1},twist:{n:3,r:0,points:1},revolve:{n:0,r:0,points:1},loft:{n:0,r:0,points:2},
  translate:{n:3,r:1},scale:{n:1,r:1},rotate:{n:7,r:1},add:{n:0,r:2},cut:{n:0,r:2},intersect:{n:0,r:2},
- fillet:{n:1,r:1},chamfer:{n:1,r:1},compound:{n:0,r:-1},linearPattern:{n:4,r:1},circularPattern:{n:2,r:1}
+ fillet:{n:1,r:1},chamfer:{n:1,r:1},compound:{n:0,r:-1},linearPattern:{n:4,r:1},circularPattern:{n:2,r:1},helixPattern:{n:3,r:1}
 };
 const finite=(x,lo=-2000,hi=2000)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi;
 const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -36,8 +36,10 @@ export function validateProgram(p){
   if(s.op==='scale'&&!(finite(a[0],0.05,20)&&a[0]!==1))throw Error(s.id+': scale factor must be between 0.05 and 20');
   if(s.op==='rotate'&&(Math.abs(a[0])>360||Math.hypot(...a.slice(4))<1e-6))throw Error(s.id+': invalid rotation');
   if(s.op==='linearPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>12||Math.hypot(...a.slice(1))<0.1))throw Error(s.id+': invalid linear pattern');
+  // RC39 helixPattern[count,angle per copy,rise per copy]: copies along a helix (balls in a ball nut), joined as a compound
+  if(s.op==='helixPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>60||!finite(a[1],-360,360)||!finite(a[2],-1000,1000)||Math.abs(a[1])+Math.abs(a[2])<1e-6))throw Error(s.id+': helical pattern needs 2–60 copies and a non-zero step');
   if(s.op==='circularPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>12||a[1]<=0||a[1]>360))throw Error(s.id+': invalid circular pattern');
-  const inherited=r.reduce((sum,id)=>sum+complexity.get(id),0);const cost=['linearPattern','circularPattern'].includes(s.op)?a[0]*inherited:['spring','thread'].includes(s.op)?10:Math.max(1,inherited);if(cost>120)throw Error('Expanded CAD program exceeds complexity budget');complexity.set(s.id,cost);workload+=['linearPattern','circularPattern'].includes(s.op)?a[0]:1;if(workload>100)throw Error('Program exceeds operation budget');
+  const inherited=r.reduce((sum,id)=>sum+complexity.get(id),0);const cost=['linearPattern','circularPattern','helixPattern'].includes(s.op)?a[0]*inherited:['spring','thread'].includes(s.op)?10:Math.max(1,inherited);if(cost>120)throw Error('Expanded CAD program exceeds complexity budget');complexity.set(s.id,cost);workload+=['linearPattern','circularPattern','helixPattern'].includes(s.op)?a[0]:1;if(workload>100)throw Error('Program exceeds operation budget');
   const clean={id:s.id,op:s.op,args:[...a],refs:[...r],points};if(s.name)clean.name=s.name;ids.set(s.id,clean);return clean;
  });
  if(!ids.has(p.result))throw Error('Result ID does not exist');
