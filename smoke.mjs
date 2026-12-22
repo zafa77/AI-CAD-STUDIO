@@ -348,5 +348,9 @@ try{
   const td=page.waitForEvent('download');await page.locator('#topoSTL').click();const tf=await td;assert.equal(tf.suggestedFilename(),'optimized-50pct.stl');assert.ok((await readFile(await tf.path())).length>84);await tf.saveAs('audit-artifacts/optimized-50pct.stl');
   await page.locator('#topoView').click();assert.equal((await page.evaluate(()=>window.__cadAudit.topoState())).shown,'original');await page.locator('#feaClear').click();assert.equal((await page.evaluate(()=>window.__cadAudit.topoState())).result,null);
   console.log('Strengthen: plate kept '+r.keptPct.toFixed(1)+' % of the material, deflection '+r.deflBefore.toFixed(4)+' -> '+r.deflAfter.toFixed(4)+' mm, safety factor '+r.sfBefore.toFixed(2)+' -> '+r.sfAfter.toFixed(2)+', '+ts.meshTriangles+' triangles; STL downloaded, Clear resets.')}
+ // RC42 drawer: the author's sentence (with the typo „lugime”) builds a 1000 × 2000 mm drawer in the real kernel.
+ {await page.locator('#feaClear').click().catch(()=>{});await page.locator('#prompt').fill('vreau un sertar de 2000mm lugime si 1000mm latime');await page.locator('#generate').click();
+  await page.waitForFunction(()=>/^1020\.00 × 2053\.00 × 160\.00 mm/.test(document.querySelector('#stats').textContent),null,{timeout:125000});assert.match(await page.locator('#message').textContent(),/Drawer/);
+  console.log('Drawer: '+(await page.locator('#stats').textContent())+' from „vreau un sertar de 2000mm lugime si 1000mm latime”.')}
  assert.deepEqual(errors,[]);console.log('Browser smoke passed: real Chromium CAD geometry, templates, cone, custom boolean features, independent bodies, gear routing, program parts, exact measured extents, edits, STEP/OBJ/STL downloads, image mode checks.');
 }finally{await browser?.close();server.close()}

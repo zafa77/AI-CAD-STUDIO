@@ -20,7 +20,7 @@ Strength check (RC40): `app-100.mjs` → `stress-ui-100.mjs` (alegerea fețelor,
 
 Strengthen (RC41): `stress-ui-100.mjs` → `topo-worker-100.mjs` → `topo-100.mjs` (`optimizeShape`: SIMP pe voxeli cu multigrid; `voxelMesh`: rețea închisă din voxeli) → `fea-100.mjs` (`feaModel`, `feaStresses`). Este o sugestie de formă (rigiditate), rezultatul e o rețea STL, nu un solid CAD.
 
-Text → CAD (RC28/RC30): `app-100.mjs` → `spec-095.mjs` (`parseLocal`) → `profiles-095.mjs`, `industrial-100.mjs` (piese standard și compunere de operații din text), `concept-100.mjs` (modele conceptuale din forme simple: robot, braț robotic, gripper, figurină, mașină etc.), apoi parserul de piese. Tabul Scan 3D e ascuns implicit (`?scan` / `?allscans`).
+Text → CAD (RC28/RC30): `app-100.mjs` → `spec-095.mjs` (`parseLocal`) → `profiles-095.mjs`, `industrial-100.mjs` (piese standard și compunere de operații din text, inclusiv sertarul din RC42), `concept-100.mjs` (modele conceptuale din forme simple: robot, braț robotic, gripper, figurină, mașină etc.), apoi parserul de piese. Tabul Scan 3D e ascuns implicit (`?scan` / `?allscans`).
 
 ## Versiunea
 Se schimbă DOAR în `version-100.mjs` (RELEASE, LABEL), plus `package.json` și eticheta din `index.html`.

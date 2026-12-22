@@ -26,6 +26,7 @@ Severitate: Critical / High / Medium / Low. Stare: Deschis / Rezolvat (versiune)
 | BUG-021 | Medium | Ameliorat (RC41, multigrid în optimizare; Strength check încă pe bloc-Jacobi) | Strength check: piesele lungi și subțiri (de ex. 300×5×5 mm) converg lent cu precondiționarea pe blocuri (≈5600 iterații, 30–40 s); ar trebui multigrid |
 | BUG-022 | Low | Deschis | Strength check: alegerea feței urmărește unghiul dintre triunghiuri vecine, deci poate trece peste o racordare tangentă pe fața următoare |
 | BUG-023 | Low | Deschis | Strengthen: netezirea Taubin a rețelei finale subțiază barele de un voxel; volumul STL poate fi cu câteva procente sub volumul voxelilor păstrați (afișat în rezultat) |
+| BUG-024 | High | Rezolvat (RC42) | „vreau un sertar de 2000mm lugime si 1000mm latime” nu construia nimic: „sertar” nu era o piesă cunoscută, iar validatorul refuza orice latură peste 1000 mm |
 | BUG-019 | Medium | Ocolit (RC36) | OpenCascade nu taie uneori filetul interior la anumite lungimi (ex. M8 × 10); motorul reîncearcă mai scurt, altfel lasă gaura de burghiu și o spune |
 | BUG-011 | High | Rezolvat (RC6, PR #21) | Testul scannerului RC6 eșua; a scos la iveală puncte rămase la intersecțiile liniilor subțiri |
 | BUG-012 | Medium | Rezolvat (RC37) | „arbore cu canal de pană și filet” dădea eroare de program (expresie regulată fără flag g în matchAll); acum aplicația cere treptele |

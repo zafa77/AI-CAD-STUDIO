@@ -18,7 +18,7 @@ const fmt=v=>String(r3(v));
 export function normalizeIndustrial(input){
  return String(input).replace(/[øØ⌀∅]/g,' diam ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
   .replace(/(\d),(\d)/g,'$1.$2').replace(/[×*]/g,'x').replace(/(\d)\s*x\s*(?=\d)/g,'$1x')
-  .replace(/(\d+(?:\.\d+)?)\s*cm\b/g,(m,v)=>String(r3(+v*10))+' mm').replace(/\s+/g,' ').trim();
+  .replace(/(\d+(?:\.\d+)?)\s*cm\b/g,(m,v)=>String(r3(+v*10))+' mm').replace(/(\d+(?:\.\d+)?)\s*m\b/g,(m,v)=>String(r3(+v*1000))+' mm').replace(/\s+/g,' ').trim();
 }
 
 function builder(){
@@ -252,6 +252,39 @@ function pulley(t){
  if(d>=D-2*g-4||D>600)return ask('The bore is too large for this pulley diameter.');
  const pts=[[d/2,0],[D/2,0]];for(let i=0;i<n;i++){const z0=1.5+i*pitch+1.5;pts.push([D/2,z0],[D/2-g,z0+(tw-bw)/2],[D/2-g,z0+(tw+bw)/2],[D/2,z0+tw])}pts.push([D/2,W],[d/2,W]);
  return ok(b.done(b.revolve(pts)),'V-belt pulley',['Outside Ø'+fmt(D)+' mm, '+n+' groove'+(n>1?'s':'')+' (38°, depth '+fmt(g)+' mm), width '+fmt(W)+', bore Ø'+fmt(d)+' mm.']);
+}
+// RC42: drawer (sertar). Width = front (X), length/depth = front to back (Y), height (Z). Above 300 mm it is a
+// furniture drawer from 18 mm panels with an 8 mm bottom and an overlay front; below, a thin-walled printed drawer.
+// „latime 500” and „500 latime” are both used; one sentence keeps one order, so the first dimension word decides
+// which side its number is read from („4000 latime 500 lungime” is 4000 wide, 500 long).
+const DIM_WORDS='latime|lat|width|wide|lungime|lugime|lung|length|long|adancime|adanc|depth|deep|inaltime|inalt|height|high|tall';
+const numberFirst=t=>{const m=t.match(new RegExp('\\b(?:'+DIM_WORDS+')'));return !!m&&new RegExp(NUM+'\\s*(?:mm)?\\s*(?:de\\s*|in\\s*)?$').test(t.slice(0,m.index))};
+const dimNear=(t,words)=>{const w='(?:'+words+')',after=()=>get(t,new RegExp('\\b'+w+'\\w*\\s*(?:de\\s*|=\\s*|:\\s*)?'+NUM)),before=()=>get(t,new RegExp(NUM+'\\s*(?:mm)?\\s*(?:de\\s*|in\\s*)?'+w));return numberFirst(t)?before()??after():after()??before()};
+const HANDLE_PITCH=[64,96,128,160,192,256,320,448,640];
+function drawer(t){
+ const x3=dims3(t),x2=x3?null:dims2(t);
+ let W=dimNear(t,'latime|lat|width|wide')??x3?.[0]??x2?.[0]??null,L=dimNear(t,'lungime|lugime|lungime|lung|length|long|adancime|adanc|depth|deep')??x3?.[1]??x2?.[1]??null;
+ if(W==null&&L==null){W=500;L=450}else if(W==null)W=Math.min(L,600);else if(L==null)L=Math.min(W,500);
+ const furniture=Math.max(W,L)>=300;
+ const H=dimNear(t,'inaltime|inalt|height|high|tall')??x3?.[2]??(furniture?clamp(Math.round(Math.min(W,L)*.15/10)*10,100,250):clamp(Math.round(Math.min(W,L)*.35),20,120));
+ const th=thickIn(t)??(furniture?18:clamp(Math.round(Math.min(W,L)*.04*2)/2,1.5,4)),bot=furniture?Math.min(8,th):th,ft=furniture?18:th+1,ov=furniture?10:Math.max(2,th);
+ if([W,L,H].some(v=>!(v>=30&&v<=3000)))return ask('A drawer needs width, length and height between 30 and 3000 mm, e.g. “sertar 500 lățime, 450 lungime, 150 înălțime”.');
+ if(th*3>=Math.min(W,L,H))return ask('The drawer walls must be thinner than a third of its smallest size.');
+ const b=builder(),rect=(l,w)=>[[-l/2,-w/2],[l/2,-w/2],[l/2,w/2],[-l/2,w/2]];
+ const box=named(b,b.cut(b.extrude(H,rect(W,L)),b.extrude(H,rect(W-2*th,L-2*th),bot)),'Drawer box');
+ const front=named(b,b.box(W+2*ov,ft,H+ov,0,-L/2-ft/2,-ov),'Front panel');
+ // bar handle centred on the front: largest standard hole distance up to 40 % of the width
+ const c=HANDLE_PITCH.filter(p=>p<=W*.4).pop()??r3(Math.max(16,W*.4)),d=furniture?12:clamp(r3(W*.04),3,10),hh=furniture?35:r3(d*2.5);
+ const leg=b.cyl(d,hh-d/2),bar=b.move(b.turn(b.cyl(d,c),90,0,1,0),-c/2,0,hh-d/2);
+ let handle=b.union(b.group([b.move(leg,c/2,0,0),b.move(leg,-c/2,0,0)]),bar);
+ handle=named(b,b.move(b.turn(handle,90,1,0,0),0,-L/2-ft,(H-ov)/2),'Handle '+fmt(c)+' mm');
+ const parts=[box,front,handle],notes=['Width '+fmt(W)+' (front), length '+fmt(L)+' (front to back), height '+fmt(H)+' mm.',
+  furniture?'Furniture drawer: '+fmt(th)+' mm side panels, '+fmt(bot)+' mm bottom, '+fmt(ft)+' mm overlay front ('+fmt(ov)+' mm all round except the top).':'Printed drawer: '+fmt(th)+' mm walls and bottom, '+fmt(ft)+' mm front.',
+  'Inside '+fmt(W-2*th)+' × '+fmt(L-2*th)+' × '+fmt(H-bot)+' mm ≈ '+fmt(Math.round((W-2*th)*(L-2*th)*(H-bot)/1e5)/10)+' l.','Bar handle, hole distance '+fmt(c)+' mm.'];
+ if(/\b(?:glisier\w*|sine\b|slides?|runners?)\b/.test(t)){const sw=furniture?12.7:Math.max(2,th),sh=furniture?Math.min(45,H*.6):Math.max(4,H*.3),sl=L-(furniture?10:2*th);
+  const rail=b.box(sw,sl,sh,0,0,(H-sh)/2);parts.push(named(b,b.group([b.move(rail,W/2+sw/2,0,0),b.move(rail,-W/2-sw/2,0,0)]),'Drawer slides (pair)'));notes.push('Side slides '+fmt(sw)+' × '+fmt(r3(sh))+' × '+fmt(sl)+' mm each side (simplified blocks, not the ball-bearing mechanism).')}
+ if(Math.max(W,L)>1200)notes.push('Very large drawer: a real one needs a centre support or a thicker bottom.');
+ return ok(b.done(b.group(parts)),'Drawer',notes);
 }
 function enclosure(t){
  const x3=dims3(t);let [L,W,H]=x3??[100,60,40];const th=thickIn(t)??2;
@@ -2620,6 +2653,7 @@ const STANDARD=[
  [/\b(?:profil(?:ul)?\s*(?:in\s*)?(?:l|u|c|t|i|h)\b|cornier\w*|(?:u|c|t|i|h)[- ]?(?:profile|channel|beam)\b|channel|grinda|i[- ]?beam|teava\s+(?:rectangulara|patrata|dreptunghiulara)|rectangular tube|square tube|rhs|shs)\b/,profile],
  PARTS35[4],
  [/\b(?:fulie|fulia|roata de curea|pulley|gt2|roata dintata pentru curea)\b/,pulley],
+ [/\b(?:sertar\w*|drawers?)\b/,drawer],
  [/\b(?:carcas\w*|enclosure|housing|cutie(?:\s+de\s+\w+)?|box with walls)\b/,enclosure],
  [/\b(?:arbore|ax)\s*(?:in\s*)?trepte\b|\bstepped shaft\b|\barbore\b.*\b(?:trepte|pana)\b/,shaft],
  PARTS35[5],
@@ -2657,7 +2691,7 @@ export const examplePrompts=[
  ['Rotors and fans',['elice cu 3 pale','ventilator 120 mm','rotor de pompă închis','turbină']],
  ['Mechanisms',['camă','piston','bielă','supapă','furcă M10','cap de bară M8','balama','manivelă','levier 100','volant','arc de compresie diametru 20 sârmă 2 pas 5 lungime 40']],
  ['Frames and mounts',['profil aluminiu 2020 lungime 200','profil 4080 lungime 150','colțar 60x60x4 cu nervură și 4 găuri de 5','profil U 50x30x3 lungime 200','suport motor NEMA 17','suport servo','șină DIN 100','radiator cu aripioare 60x60','carcasă 120x80x50 perete 2 rotunjită cu capac și stâlpi']],
- ['Tools and everyday parts',['cheie fixă 13-17','cheie combinată 13','cheie imbus 5','buton stea M8','mâner','cârlig','cuier','suport telefon','picior reglabil M10','butuc roată 5x112']],
+ ['Tools and everyday parts',['cheie fixă 13-17','cheie combinată 13','cheie imbus 5','buton stea M8','mâner','cârlig','cuier','suport telefon','picior reglabil M10','butuc roată 5x112','sertar 500 lățime, 450 lungime, 150 înălțime']],
  ['Bearings, brakes and motion (RC37)',['rulment axial 51105','rulment cu role conice 30205','rulment cu ace 8x12x10','lagăr de alunecare 20x25x20','bucșă cu flanșă 12x18x15','cuplaj cardanic 20','cuplaj Oldham 20','cuplaj cu bolțuri 40','disc de frână 280','etrier de frână','ambreiaj','arbore canelat 25','mecanism Geneva 4 sloturi','șurub cu bile SFU1605 lungime 300 cu piuliță','ghidaj liniar 15','pinion cu lanț dublu 15 dinți','roată dințată cu dinți în V 30','roată dințată dublă 20 și 40 dinți','pompă cu roți dințate','carcasă reductor 200x150x120']],
  ['Fluid power, structures and lifting (RC37)',['cilindru pneumatic 32 cursă 100','cilindru hidraulic 50 cursă 200','robinet cu bilă 1/2','valvă fluture DN50','cot cu flanșe DN50','filtru Y DN25','schimbător de căldură','rezervor 400x800 orizontal','placă de bază stâlp 300x300x20','fermă 1000x300','cadru sudat 500x300 țeavă 30x30','profil Z 60x40x3 lungime 300','arc lamelar 600x50x6','arc de torsiune 15 sârmă 2','amortizor 30 cursă 80 cu arc','cârlig de macara 1t','macara simplă','troliu','lanț 10 zale','rotor Pelton']],
  ['Workshop tools and fasteners (RC37)',['menghină','ciocan','burghiu 8','freză deget 10','tarod M8','plăcuță de strunjire CNMG 120408','mandrină','vârf de centrare MT3','cheie tubulară 13','piuliță autoblocantă M8','piuliță crenelată M12','șaibă grower M8','șurub autofiletant 4.2x20','nit pop 4x12','splint 3x20','simering 20x35x7','piramidă 60x60x80']],

@@ -5,7 +5,7 @@ export const OPS={
  translate:{n:3,r:1},scale:{n:1,r:1},rotate:{n:7,r:1},add:{n:0,r:2},cut:{n:0,r:2},intersect:{n:0,r:2},
  fillet:{n:1,r:1},chamfer:{n:1,r:1},compound:{n:0,r:-1},linearPattern:{n:4,r:1},circularPattern:{n:2,r:1},helixPattern:{n:3,r:1}
 };
-const finite=(x,lo=-2000,hi=2000)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi;
+const finite=(x,lo=-5000,hi=5000)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi;
 const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 function polygon(points,radial){
  if(points.length<3||points.length>60||points.some(p=>!Array.isArray(p)||p.length!==2||!p.every(v=>finite(v))||radial&&p[0]<0))throw Error('Profile needs 3–60 valid XY or radius/Z points');
@@ -23,7 +23,7 @@ export function validateProgram(p){
   if(!s||typeof s.id!=='string'||!/^s[1-9][0-9]?$/.test(s.id)||ids.has(s.id)||!Object.hasOwn(OPS,s.op)||Object.keys(s).some(k=>!['id','op','args','refs','points','name'].includes(k))||s.name!==undefined&&(typeof s.name!=='string'||s.name.length<1||s.name.length>60||/[<>\n\r]/.test(s.name)))throw Error('Invalid operation or duplicate ID at step '+(i+1));
   const rule=OPS[s.op],a=s.args??[],r=s.refs??[],pts=s.points??[];
   if(!Array.isArray(a)||a.length!==rule.n||!a.every(v=>finite(v))||!Array.isArray(r)||!Array.isArray(pts)||(rule.r===-1?(r.length<2||r.length>12||new Set(r).size!==r.length):r.length!==rule.r)||r.some(x=>!ids.has(x)))throw Error(s.id+': invalid arguments or references to earlier steps');
-  if(['box','cube','cylinder','sphere','cone','frustum','extrude','fillet','chamfer'].includes(s.op)&&!a.every(x=>finite(x,0.1,1000)))throw Error(s.id+': dimensions must be positive');
+  if(['box','cube','cylinder','sphere','cone','frustum','extrude','fillet','chamfer'].includes(s.op)&&!a.every(x=>finite(x,0.1,3000)))throw Error(s.id+': dimensions must be positive');
   // RC31 helix ops. spring[meanD,wireD,pitch,height]: round wire on a helix. thread[majorD,pitch,length]: 60° ridge to join to a core or cut from a bore.
   if(s.op==='spring'&&!(a.every(x=>finite(x,0.1,1000))&&a[1]<a[0]&&a[2]>=a[1]&&a[3]>=a[2]&&a[3]/a[2]<=60))throw Error(s.id+': spring needs wire < mean diameter, pitch ≥ wire and at most 60 turns');
   if(s.op==='thread'&&!(a.every(x=>finite(x,0.1,1000))&&a[1]<a[0]/3&&a[2]>=a[1]&&a[2]/a[1]<=60))throw Error(s.id+': thread needs pitch < diameter/3 and at most 60 turns');
