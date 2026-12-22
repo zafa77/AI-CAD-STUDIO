@@ -5,13 +5,13 @@
 // certified simulation.
 
 export const MATERIALS={
-  pla:{name:'PLA (printed)',E:3500,nu:0.36,yield:50},
-  petg:{name:'PETG',E:2100,nu:0.38,yield:45},
-  abs:{name:'ABS',E:2200,nu:0.35,yield:40},
-  nylon:{name:'Nylon PA12',E:1700,nu:0.39,yield:48},
-  al6061:{name:'Aluminium 6061-T6',E:69000,nu:0.33,yield:276},
-  steel:{name:'Steel S235',E:210000,nu:0.30,yield:235},
-  steel45:{name:'Steel C45',E:210000,nu:0.30,yield:430}
+  pla:{name:'PLA (printed)',E:3500,nu:0.36,yield:50,density:1.24},
+  petg:{name:'PETG',E:2100,nu:0.38,yield:45,density:1.27},
+  abs:{name:'ABS',E:2200,nu:0.35,yield:40,density:1.04},
+  nylon:{name:'Nylon PA12',E:1700,nu:0.39,yield:48,density:1.01},
+  al6061:{name:'Aluminium 6061-T6',E:69000,nu:0.33,yield:276,density:2.70},
+  steel:{name:'Steel S235',E:210000,nu:0.30,yield:235,density:7.85},
+  steel45:{name:'Steel C45',E:210000,nu:0.30,yield:430,density:7.85}
 };
 
 // ---------- mesh helpers ----------
@@ -108,8 +108,26 @@ function ptTriDist2(px,py,pz,v,A,B,C){const ax=v[A],ay=v[A+1],az=v[A+2],abx=v[B]
   return (px-cx)**2+(py-cy)**2+(pz-cz)**2}
 
 // ---------- solver ----------
-export function solveStress({vertices,triangles,material,fixed,load,maxVoxels=40000,tol=1e-6,maxIter=8000,onProgress}={}){
-  const T0=Date.now(),warnings=[],v=vertices,t=triangles;
+// Von Mises per solid element: max of the element centre and the centres of its exposed voxel faces (RC40).
+// solid (optional, RC41): a sub-set of the model voxels (topology result); other voxels count as empty.
+export function feaStresses(M,u,solid=M.solid){const {E,h,origin,nx,ny,nz,elems,NE,eNodes,D,R}=M,cell=(i,j,k)=>i+nx*(j+ny*k),NB=[[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,-1],[0,0,1]];
+  // stresses: at the element centre and at the centre of every exposed (surface) voxel face. Bending stress peaks at
+  // the surface; centre-only sampling sat h/2 inside it and under-read the outer fibre by about h/t (unconservative).
+  // The incompatible-mode hex reproduces linear bending exactly, so the face-centre value is the surface value.
+  const SP=[[0,0,0],[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,-1],[0,0,1]].map(([a,b,c])=>strainAt(a,b,c,R)),ue=new Float64Array(24),eps=new Float64Array(6);
+  const vmAt=B=>{for(let k=0;k<6;k++){let x=0;for(let j=0;j<24;j++)x+=B[24*k+j]*ue[j];eps[k]=x}
+    const s=D.map(row=>E*(row[0]*eps[0]+row[1]*eps[1]+row[2]*eps[2]+row[3]*eps[3]+row[4]*eps[4]+row[5]*eps[5])/h);
+    return Math.sqrt(.5*((s[0]-s[1])**2+(s[1]-s[2])**2+(s[2]-s[0])**2)+3*(s[3]**2+s[4]**2+s[5]**2))};
+  const vm=new Float32Array(NE),cen=new Float32Array(3*NE);let maxVM=0,maxE=-1;
+  for(let e=0;e<NE;e++){for(let l=0;l<8;l++){const o=3*eNodes[8*e+l];ue[3*l]=u[o];ue[3*l+1]=u[o+1];ue[3*l+2]=u[o+2]}
+    const c0=elems[e],i=c0%nx,j=((c0-i)/nx)%ny,k=(c0-i-nx*j)/(nx*ny);cen[3*e]=origin[0]+(i+.5)*h;cen[3*e+1]=origin[1]+(j+.5)*h;cen[3*e+2]=origin[2]+(k+.5)*h;if(!solid[c0])continue;let q=vmAt(SP[0]);
+    for(let fi=0;fi<6;fi++){const [di,dj,dk]=NB[fi],a=i+di,b=j+dj,d=k+dk;if(a>=0&&b>=0&&d>=0&&a<nx&&b<ny&&d<nz&&solid[cell(a,b,d)])continue;const w=vmAt(SP[fi+1]);if(w>q)q=w}
+    vm[e]=q;if(q>maxVM){maxVM=q;maxE=e}}
+  return {vm,cen,maxVM,maxE}}
+// Shared set-up (RC41): voxelization, nodes, fixed/load node selection, held check, unit-cube element, load vector.
+// Used by solveStress and by topo-100.mjs (topology optimization). Returns {ok:false,error} or the model.
+export function feaModel({vertices,triangles,material,fixed,load,maxVoxels=40000}={}){
+  const warnings=[],v=vertices,t=triangles;
   const mv=clampVoxels(maxVoxels);if(!(mv>0))return {ok:false,error:'Detail (maxVoxels) must be a number between '+VOXEL_LIMITS.min+' and '+VOXEL_LIMITS.max+'.'};
   if(mv!==Number(maxVoxels))warnings.push('Detail limited to '+mv+' voxels (allowed range '+VOXEL_LIMITS.min+'–'+VOXEL_LIMITS.max+').');maxVoxels=mv;
   if(!v||!t||t.length<3)return {ok:false,error:'No mesh to analyse.'};
@@ -168,6 +186,10 @@ export function solveStress({vertices,triangles,material,fixed,load,maxVoxels=40
       if(ls.every(l=>isLoad[eNodes[8*e+l]])){for(const l of ls)wt[eNodes[8*e+l]]+=.25;wsum+=1}}}
   if(!(wsum>0)){for(const n of loadNodes)wt[n]=1;wsum=loadNodes.length}
   const n3=3*N,f=new Float64Array(n3),sc=1/(E*h);for(const n of loadNodes)for(let d=0;d<3;d++)f[3*n+d]=F[d]*wt[n]/wsum*sc;
+  return {ok:true,warnings,v,t,E,nu,Y,F,h,origin,nx,ny,nz,solid,N,NX,NY,NZ,gidx,gOf,mask,nbr,isFixed,fixedNodes,loadNodes,elems,eOf,NE,eNodes,Ke,D,R,stencil,pre,nzList,matvec,precond,n3,f}}
+export function solveStress({vertices,triangles,material,fixed,load,maxVoxels=40000,tol=1e-6,maxIter=8000,onProgress}={}){
+  const T0=Date.now(),M=feaModel({vertices,triangles,material,fixed,load,maxVoxels});if(!M.ok)return M;
+  const {warnings,v,E,nu,Y,h,origin,nx,ny,nz,solid,N,elems,eOf,NE,fixedNodes,loadNodes,matvec,precond,n3,f}=M,cell=(i,j,k)=>i+nx*(j+ny*k);
   const u=new Float64Array(n3),r=Float64Array.from(f),z=new Float64Array(n3),p=new Float64Array(n3),Ap=new Float64Array(n3);
   let fn=0;for(let i=0;i<n3;i++)fn+=f[i]*f[i];fn=Math.sqrt(fn);precond(r,z);p.set(z);let rz=0;for(let i=0;i<n3;i++)rz+=r[i]*z[i];
   let it=0,res=1,converged=false;const lt=Math.log(tol);
@@ -176,19 +198,7 @@ export function solveStress({vertices,triangles,material,fixed,load,maxVoxels=40
     if(res<tol){converged=true;it++;break}precond(r,z);let rz2=0;for(let i=0;i<n3;i++)rz2+=r[i]*z[i];const be=rz2/rz;rz=rz2;for(let i=0;i<n3;i++)p[i]=z[i]+be*p[i];
     if(onProgress&&it%25===0)onProgress(Math.min(.98,Math.max(0,Math.log(res)/lt)))}
   if(!converged)warnings.push(res<1e-4?`The solver stopped after ${it} iterations at relative residual ${res.toExponential(1)} (target ${tol}); the results are likely close but not fully converged.`:`The solver stopped after ${it} iterations at relative residual ${res.toExponential(1)} (target ${tol}); the numbers are approximate.`);
-  // stresses: at the element centre and at the centre of every exposed (surface) voxel face. Bending stress peaks at
-  // the surface; centre-only sampling sat h/2 inside it and under-read the outer fibre by about h/t (unconservative).
-  // The incompatible-mode hex reproduces linear bending exactly, so the face-centre value is the surface value.
-  const SP=[[0,0,0],[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,-1],[0,0,1]].map(([a,b,c])=>strainAt(a,b,c,R)),ue=new Float64Array(24),eps=new Float64Array(6);
-  const vmAt=B=>{for(let k=0;k<6;k++){let x=0;for(let j=0;j<24;j++)x+=B[24*k+j]*ue[j];eps[k]=x}
-    const s=D.map(row=>E*(row[0]*eps[0]+row[1]*eps[1]+row[2]*eps[2]+row[3]*eps[3]+row[4]*eps[4]+row[5]*eps[5])/h);
-    return Math.sqrt(.5*((s[0]-s[1])**2+(s[1]-s[2])**2+(s[2]-s[0])**2)+3*(s[3]**2+s[4]**2+s[5]**2))};
-  const vm=new Float32Array(NE),cen=new Float32Array(3*NE);let maxVM=0,maxE=-1;
-  for(let e=0;e<NE;e++){for(let l=0;l<8;l++){const o=3*eNodes[8*e+l];ue[3*l]=u[o];ue[3*l+1]=u[o+1];ue[3*l+2]=u[o+2]}
-    const c0=elems[e],i=c0%nx,j=((c0-i)/nx)%ny,k=(c0-i-nx*j)/(nx*ny);let q=vmAt(SP[0]);
-    for(let fi=0;fi<6;fi++){const [di,dj,dk]=NB[fi],a=i+di,b=j+dj,d=k+dk;if(a>=0&&b>=0&&d>=0&&a<nx&&b<ny&&d<nz&&solid[cell(a,b,d)])continue;const w=vmAt(SP[fi+1]);if(w>q)q=w}
-    vm[e]=q;if(q>maxVM){maxVM=q;maxE=e}
-    cen[3*e]=origin[0]+(i+.5)*h;cen[3*e+1]=origin[1]+(j+.5)*h;cen[3*e+2]=origin[2]+(k+.5)*h}
+  const {vm,cen,maxVM,maxE}=feaStresses(M,u);
   let maxD=0;const disp=new Float32Array(n3);for(let n=0;n<N;n++){const o=3*n;disp[o]=u[o];disp[o+1]=u[o+1];disp[o+2]=u[o+2];const d=Math.hypot(u[o],u[o+1],u[o+2]);if(d>maxD)maxD=d}
   // per input vertex: stress of the nearest solid voxel
   const nv=v.length/3,vertexStress=new Float32Array(nv);for(let a=0;a<nv;a++){const x=v[3*a],y=v[3*a+1],zz=v[3*a+2],ci=Math.min(nx-1,Math.max(0,Math.floor((x-origin[0])/h))),cj=Math.min(ny-1,Math.max(0,Math.floor((y-origin[1])/h))),ck=Math.min(nz-1,Math.max(0,Math.floor((zz-origin[2])/h)));

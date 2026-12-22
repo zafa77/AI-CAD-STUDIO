@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 1.0.0 RC41 — „Strengthen / lighten”: forma optimizată în browser
+- Secțiune nouă „Strengthen / lighten” sub verificarea de rezistență: cu aceleași fețe (prindere și sarcină), același material și aceeași forță, platforma păstrează doar procentul ales de material (30–70 %) acolo unde trece sarcina. Piesa devine o formă organică, ca un os.
+- Metoda: optimizare topologică SIMP (minimizarea complianței, adică maximizarea rigidității) pe voxeli, cu filtru de densitate și actualizare prin criteriile de optimalitate; 40 de iterații într-un Web Worker, fără server. Voxelii de pe fața de prindere și de pe fața de sarcină rămân mereu.
+- Solverul are acum precondiționare multigrid geometrică pe 3 niveluri (cazul de test a scăzut de la 63 s la 17 s).
+- Forma se vede cum evoluează pe ecran; originalul rămâne transparent în spate. La final: material păstrat/eliminat (procente și grame, din densitatea materialului), săgeata, tensiunea maximă și coeficientul de siguranță înainte și după, graficul rigidității pe iterații.
+- Descărcare STL (rețea închisă, în coordonatele reale ale piesei); designul final este o singură bucată legată de prindere și de sarcină.
+- Validare în `test.mjs`: la consola 120×10×40 mm cu 50 % material, forma optimizată se îndoaie cu 25 % mai puțin decât o grindă tăiată simplu la jumătate (raport 0,748, limita 0,85); volum exact 50 %; rigiditatea crește de ~5 ori pe parcursul iterațiilor; rețeaua STL este închisă și orientată spre exterior; masa este exactă.
+- Materialele au densitate (g/cm³) pentru calculul masei.
+- Limite: un singur caz de încărcare; tensiunea nu este o constrângere, deci tensiunea maximă poate crește după optimizare (aplicația o arată); rezoluția este cea a voxelilor (~1,3–1,7 mm la 15k); netezirea subțiază puțin barele foarte subțiri (volumul real al STL-ului este afișat); rezultatul este o rețea pentru printare 3D, nu un solid CAD editabil.
+
 ## 1.0.0 RC40 — Verificarea de rezistență (Strength check)
 - Secțiune nouă „Strength check” în panoul din dreapta: alegi fața de care piesa e prinsă („Pick held face”), fața pe care apasă sarcina („Pick load face”), materialul (PLA, PETG, ABS, Nylon PA12, aluminiu 6061-T6, oțel S235, oțel C45), forța în N sau kg și direcția (în față, în jos −Z sau pe o axă).
 - Calculul rulează în browser, într-un Web Worker, fără server și fără cost: piesa e împărțită în cubulețe (15k / 40k / 80k voxeli), se rezolvă un model elastic liniar cu elemente hexaedrice cu 8 noduri și moduri incompatibile (fără blocare la încovoiere), prin gradient conjugat cu precondiționare pe blocuri.

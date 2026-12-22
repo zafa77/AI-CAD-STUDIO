@@ -1,12 +1,13 @@
 # HANDOFF — ultimul stadiu verificat
 
-Actualizat: 2026-12-22.
+Actualizat: 2026-12-22 (RC41).
 
 ## Publicat
 - `main` = RC39 (piese din text cu dinți în evolventă, set planetar, piuliță cu bile, cilindri și robinete cu interior),
   live pe https://zafa77.github.io/AI-CAD-STUDIO/ (subsol „1.0.0 RC39”).
-- RC40 (ramura `v100-rc40-strength`): verificarea de rezistență „Strength check”, vezi CHANGELOG.md.
-  Stadiul RC40 (commit / audit / publicat) se vede în `git log origin/main` și în `version-100.mjs` de pe site.
+- RC40 (`v100-rc40-strength`): verificarea de rezistență „Strength check”, publicată.
+- RC41 (`v100-rc41-strengthen`): „Strengthen / lighten”, optimizare topologică în browser, vezi CHANGELOG.md.
+  Stadiul (commit / audit / publicat) se vede în `git log origin/main` și în `version-100.mjs` de pe site.
 
 ## RC40 — Strength check, pe scurt
 - `stress-ui-100.mjs` (UI) → `fea-worker-100.mjs` → `fea-100.mjs` (voxelizare, hex8 cu moduri incompatibile,
@@ -29,9 +30,9 @@ Actualizat: 2026-12-22.
   se fac din segmente; o extrudare doar îngustată primește o răsucire de 0,01° (BUG-020).
 
 ## Pașii următori (prioritate)
-1. „Întărește” (optimizare topologică în browser) peste solverul RC40: păstrează materialul care lucrează.
-2. Mecanisme care se mișcă: roțile dințate și setul planetar se rotesc cu raportul real, cu verificare de interferență.
-3. BUG-021: precondiționare multigrid pentru piese lungi și subțiri.
+1. Mecanisme care se mișcă: roțile dințate și setul planetar se rotesc cu raportul real, cu verificare de interferență.
+2. BUG-021: multigridul din RC41 folosit și în Strength check (piese lungi și subțiri).
+3. Strengthen: mai multe cazuri de încărcare și limită de tensiune; export ca solid CAD.
 4. Piese noi propuse anterior pentru RC40 (amânate): diferențial, piese de bicicletă, clește, șubler, șenilă, pedală,
    bază magnetică; realism: dinți de roată melcată frezați, subtăiere sub 17 dinți, filet de țeavă pe robinete.
 5. Scannerul nativ iPhone (ramura `ios-scanner-v1`) așteaptă o nouă scanare de vază și capturi de la autor.

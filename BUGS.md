@@ -23,8 +23,9 @@ Severitate: Critical / High / Medium / Low. Stare: Deschis / Rezolvat (versiune)
 | BUG-015 | Low | Deschis | Mici pinteni la colțurile racordate atinse de linii de cotă (ex. R7) |
 | BUG-018 | Medium | Rezolvat (RC36) | Repetarea circulară cu peste 12 copii dubla o parte din copii (roți de lanț, roți dințate mari) |
 | BUG-020 | Medium | Ocolit (RC39) | O extrudare doar îngustată (fără răsucire) cu un profil în evolventă dădea un solid stricat în OpenCascade: tăierea scotea mai mult material decât unealta (pinionul conic ieșea fără dinți); motorul adaugă o răsucire de 0,01° |
-| BUG-021 | Medium | Deschis | Strength check: piesele lungi și subțiri (de ex. 300×5×5 mm) converg lent cu precondiționarea pe blocuri (≈5600 iterații, 30–40 s); ar trebui multigrid |
+| BUG-021 | Medium | Ameliorat (RC41, multigrid în optimizare; Strength check încă pe bloc-Jacobi) | Strength check: piesele lungi și subțiri (de ex. 300×5×5 mm) converg lent cu precondiționarea pe blocuri (≈5600 iterații, 30–40 s); ar trebui multigrid |
 | BUG-022 | Low | Deschis | Strength check: alegerea feței urmărește unghiul dintre triunghiuri vecine, deci poate trece peste o racordare tangentă pe fața următoare |
+| BUG-023 | Low | Deschis | Strengthen: netezirea Taubin a rețelei finale subțiază barele de un voxel; volumul STL poate fi cu câteva procente sub volumul voxelilor păstrați (afișat în rezultat) |
 | BUG-019 | Medium | Ocolit (RC36) | OpenCascade nu taie uneori filetul interior la anumite lungimi (ex. M8 × 10); motorul reîncearcă mai scurt, altfel lasă gaura de burghiu și o spune |
 | BUG-011 | High | Rezolvat (RC6, PR #21) | Testul scannerului RC6 eșua; a scos la iveală puncte rămase la intersecțiile liniilor subțiri |
 | BUG-012 | Medium | Rezolvat (RC37) | „arbore cu canal de pană și filet” dădea eroare de program (expresie regulată fără flag g în matchAll); acum aplicația cere treptele |
