@@ -16,6 +16,8 @@ scan-ui-100.mjs → scan-mesh-100.mjs (Scan to print), photo-scan-ui-100.mjs →
 ```
 Atenție: `test.mjs` testează și unele module istorice (ex. `drawing-model-0913`, `placement-091`, `delete-094`).
 
+Strength check (RC40): `app-100.mjs` → `stress-ui-100.mjs` (alegerea fețelor, culori, legendă) → `fea-worker-100.mjs` → `fea-100.mjs` (voxelizare, element hexaedric cu moduri incompatibile, gradient conjugat, von Mises; teste față de FL/EA, Timoshenko și Mc/I în `test.mjs`). Este o estimare elastică liniară; nu o prezenta drept analiză certificată.
+
 Text → CAD (RC28/RC30): `app-100.mjs` → `spec-095.mjs` (`parseLocal`) → `profiles-095.mjs`, `industrial-100.mjs` (piese standard și compunere de operații din text), `concept-100.mjs` (modele conceptuale din forme simple: robot, braț robotic, gripper, figurină, mașină etc.), apoi parserul de piese. Tabul Scan 3D e ascuns implicit (`?scan` / `?allscans`).
 
 ## Versiunea

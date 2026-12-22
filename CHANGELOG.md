@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 1.0.0 RC40 — Verificarea de rezistență (Strength check)
+- Secțiune nouă „Strength check” în panoul din dreapta: alegi fața de care piesa e prinsă („Pick held face”), fața pe care apasă sarcina („Pick load face”), materialul (PLA, PETG, ABS, Nylon PA12, aluminiu 6061-T6, oțel S235, oțel C45), forța în N sau kg și direcția (în față, în jos −Z sau pe o axă).
+- Calculul rulează în browser, într-un Web Worker, fără server și fără cost: piesa e împărțită în cubulețe (15k / 40k / 80k voxeli), se rezolvă un model elastic liniar cu elemente hexaedrice cu 8 noduri și moduri incompatibile (fără blocare la încovoiere), prin gradient conjugat cu precondiționare pe blocuri.
+- Rezultat: piesa colorată de la albastru la roșu după tensiunea von Mises, tensiunea maximă, coeficientul de siguranță (limita de curgere / tensiunea maximă) cu verdict simplu („will likely fail” / „low margin” / „OK for this load”), săgeata maximă, numărul de voxeli și timpul de calcul.
+- Validare automată față de formulele din manual (în `test.mjs`): bară trasă (săgeată −0,4 %, tensiune sub 0,01 %), grindă în consolă (săgeată −0,5 % față de Timoshenko), placă subțire (tensiunea la suprafață +0,7 % față de Mc/I), liniaritate, alegerea feței, piese neprinse refuzate.
+- Refuzuri cinstite în loc de numere inventate: piesă neprinsă (sau prinsă doar pe o muchie), fără față de prindere sau de sarcină, „în față” pe o față curbă închisă (de exemplu tot cilindrul), mesh deschis (avertisment), perete prea subțire față de voxeli (avertisment), calcul neconvergent (avertisment).
+- Pe telefon, la alegerea feței, vederea 3D vine în ecran și apare o indicație peste model.
+- Limite: estimare elastică liniară pentru compararea variantelor, nu analiză certificată; fără contact, șuruburi, flambaj sau anizotropia straturilor printate; fețele curbe sunt aproximate în trepte; vârfurile de tensiune la marginea prinderii și a sarcinii depind de rețea; piesele lungi și subțiri pot dura 30–40 s.
+
 ## 1.0.0 RC39 — Dinți în evolventă și piese cu interior real
 - Dinți în evolventă (unghi de presiune 20°) la toate roțile dințate generate din text: cu butuc, dublă, elicoidală, în V, interioară, reductor planetar, pompă cu roți dințate, roată melcată; până acum flancurile erau drepte.
 - Pinionul conic are dinți în evolventă care se îngustează spre vârful conului (aproximarea Tredgold, pe conul spate).
