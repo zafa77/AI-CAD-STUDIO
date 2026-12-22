@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 1.0.0 RC42 — Sertar din text și piese mari (până la 3 m)
+- Piesă nouă din text: sertar („sertar”, „drawer”). Lățimea este fața, lungimea (sau adâncimea) este din față în spate, înălțimea implicită ~15 % din latura mică (100–250 mm).
+  - Peste 300 mm: sertar de mobilă din panouri de 18 mm, fund de 8 mm, front aplicat de 18 mm care depășește cu 10 mm, mâner bară cu distanța standard între găuri (64–640 mm, cea mai mare până la 40 % din lățime).
+  - Sub 300 mm: sertar printat cu pereți subțiri (1,5–4 mm).
+  - „cu glisiere” adaugă o pereche de glisiere laterale (blocuri simplificate, nu mecanismul cu bile).
+  - Componentele „Drawer box”, „Front panel”, „Handle” (și „Drawer slides”) se pot selecta separat; notele dau dimensiunile interioare și volumul în litri.
+- Dimensiunile se citesc în ambele ordini („lățime 600” și „600 mm lățime”), cu greșeala „lugime” acceptată; ordinea primei cote decide pentru toată propoziția. Metrii se citesc ca milimetri („2 m” = 2000 mm).
+- Motorul acceptă acum piese până la 3000 mm pe o latură (înainte 1000 mm) și poziții până la ±5000 mm, pentru mobilier.
+- Cauza raportată de autor: „vreau un sertar de 2000mm lugime si 1000mm latime” nu făcea nimic, pentru că „sertar” nu era o piesă cunoscută (apărea doar mesajul „obiect nerecunoscut”), iar 2000 mm depășea oricum limita de 1000 mm.
+- Limite: sertarul este un model de proiectare, fără îmbinări (cep, dibluri), canal pentru fund sau mecanismul real al glisierelor; la sertare foarte mari (peste 1,2 m) notele avertizează că trebuie un suport central.
+
 ## 1.0.0 RC41 — „Strengthen / lighten”: forma optimizată în browser
 - Secțiune nouă „Strengthen / lighten” sub verificarea de rezistență: cu aceleași fețe (prindere și sarcină), același material și aceeași forță, platforma păstrează doar procentul ales de material (30–70 %) acolo unde trece sarcina. Piesa devine o formă organică, ca un os.
 - Metoda: optimizare topologică SIMP (minimizarea complianței, adică maximizarea rigidității) pe voxeli, cu filtru de densitate și actualizare prin criteriile de optimalitate; 40 de iterații într-un Web Worker, fără server. Voxelii de pe fața de prindere și de pe fața de sarcină rămân mereu.

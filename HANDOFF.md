@@ -1,12 +1,11 @@
 # HANDOFF — ultimul stadiu verificat
 
-Actualizat: 2026-12-22 (RC41).
+Actualizat: 2026-12-22 (RC42).
 
 ## Publicat
-- `main` = RC39 (piese din text cu dinți în evolventă, set planetar, piuliță cu bile, cilindri și robinete cu interior),
-  live pe https://zafa77.github.io/AI-CAD-STUDIO/ (subsol „1.0.0 RC39”).
-- RC40 (`v100-rc40-strength`): verificarea de rezistență „Strength check”, publicată.
-- RC41 (`v100-rc41-strengthen`): „Strengthen / lighten”, optimizare topologică în browser, vezi CHANGELOG.md.
+- `main` = RC41, live pe https://zafa77.github.io/AI-CAD-STUDIO/ (RC39 piese realiste, RC40 Strength check,
+  RC41 Strengthen / lighten — optimizare topologică în browser).
+- RC42 (`v100-rc42-drawer`): sertar din text, piese până la 3000 mm, metri în text (BUG-024), vezi CHANGELOG.md.
   Stadiul (commit / audit / publicat) se vede în `git log origin/main` și în `version-100.mjs` de pe site.
 
 ## RC40 — Strength check, pe scurt
