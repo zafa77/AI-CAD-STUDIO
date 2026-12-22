@@ -330,5 +330,14 @@ try{
  {const p3=await browser.newPage();await p3.goto('http://127.0.0.1:'+server.address().port+'/');await p3.evaluate(()=>sessionStorage.setItem('aicad-pg-building','80'));await p3.reload();
   await p3.waitForFunction(()=>/ran out of memory/.test(document.body.innerText),null,{timeout:15000});assert.equal(await p3.locator('#pgGuide').isVisible(),true);assert.equal(await p3.locator('#footVersion').textContent(),LABEL);
   assert.equal(await p3.evaluate(()=>sessionStorage.getItem('aicad-pg-building')),null);await p3.close();console.log('Scan crash recovery: after a browser reload during a build the Scan 3D tab explains it; version shown in the footer.')}
+ // RC40 strength check: plate held at -X, 50 N down on +X; voxel FEA in a worker colours the part by von Mises stress.
+ {await page.locator('#textMode').click();await page.locator('#libraryPanel').evaluate(d=>{d.open=true});await page.locator('[data-type="plate"]').click();await wait();
+  assert.ok(await page.evaluate(()=>window.__cadAudit.stressPick('fixed',0,[-1,0,0])&&window.__cadAudit.stressPick('load',0,[1,0,0])),'strength faces not picked');
+  await page.locator('#feaForce').fill('50');await page.locator('#feaUnit').selectOption('N');await page.locator('#feaDir').selectOption('down');await page.locator('#feaDetail').selectOption('15000');await page.locator('#feaRun').click();
+  await page.waitForFunction(()=>window.__cadAudit.stressState().colored||document.querySelector('#feaStatus').classList.contains('error'),null,{timeout:240000});
+  const st=await page.evaluate(()=>window.__cadAudit.stressState());assert.ok(st.colored,await page.locator('#feaStatus').textContent());assert.ok(Number.isFinite(st.result.safetyFactor)&&st.result.safetyFactor>0,JSON.stringify(st.result));
+  assert.ok(await page.locator('#feaResult').isVisible());assert.match(await page.locator('#feaResult').textContent(),/Safety factor/);await page.screenshot({path:'audit-artifacts/strength.png'});
+  await page.locator('#feaClear').click();const cl=await page.evaluate(()=>window.__cadAudit.stressState());assert.equal(cl.colored,false);assert.equal(cl.fixed+cl.load,0);
+  console.log('Strength check: plate held at -X, 50 N down at +X -> max von Mises '+st.result.maxVonMises.toFixed(2)+' MPa, safety factor '+st.result.safetyFactor.toFixed(2)+', '+st.result.voxelCount+' voxels; Clear removes the colours.')}
  assert.deepEqual(errors,[]);console.log('Browser smoke passed: real Chromium CAD geometry, templates, cone, custom boolean features, independent bodies, gear routing, program parts, exact measured extents, edits, STEP/OBJ/STL downloads, image mode checks.');
 }finally{await browser?.close();server.close()}
