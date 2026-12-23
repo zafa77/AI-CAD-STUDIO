@@ -76,4 +76,5 @@ Imaginea a fost primită de la autor; provine de pe un site public, deci NU este
 - **Laboratorul se bloca la „Trimite” cu o muchie încă selectată în Measure:** marcajele se desenau pe un corp deja șters. Selecțiile se golesc înainte de schimbarea piesei.
 - **Greșeală găsită, dar trecută la alt tip:** la piesele cu două greșeli, profilul o număra la tipul principal. Acum se reține greșeala potrivită (`matched_type`), iar piesele din teste au o singură greșeală.
 - **Zone de clic prea mari sau prea mici:** acum urmează locul real al greșelii.
+- **Measure și Section erau ascunse în afara laboratorului** de o regulă din `style-100.css`; găsit de pasul nou din `smoke.mjs`. Regula a fost scoasă, iar mesajul „not built” stă acum sub butoane.
 - **Deschis:** „tube 40 mm outer 30 mm inner 60 long” se construiește cu diametrul exterior de 50 mm (parserul de text, mai vechi decât RC44).
