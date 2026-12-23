@@ -1,12 +1,13 @@
 # HANDOFF — ultimul stadiu verificat
 
-Actualizat: 2026-12-22 (RC42).
+Actualizat: 2026-12-23 (RC43).
 
 ## Publicat
-- `main` = RC41, live pe https://zafa77.github.io/AI-CAD-STUDIO/ (RC39 piese realiste, RC40 Strength check,
-  RC41 Strengthen / lighten — optimizare topologică în browser).
-- RC42 (`v100-rc42-drawer`): sertar din text, piese până la 3000 mm, metri în text (BUG-024), vezi CHANGELOG.md.
+- Live pe https://zafa77.github.io/AI-CAD-STUDIO/: RC39 piese realiste, RC40 Strength check, RC41 Strengthen / lighten,
+  RC42 sertar și piese până la 3000 mm.
+- RC43 (`v100-rc43-any-object`): bibliotecă de 552 de obiecte, limbajul de piese, cardul pentru obiecte necunoscute (BUG-025).
   Stadiul (commit / audit / publicat) se vede în `git log origin/main` și în `version-100.mjs` de pe site.
+- Decizie a autorului: fără AI online găzduit (Cloudflare); obiectele necunoscute merg prin copiere într-un chat gratuit sau AI local.
 
 ## RC40 — Strength check, pe scurt
 - `stress-ui-100.mjs` (UI) → `fea-worker-100.mjs` → `fea-100.mjs` (voxelizare, hex8 cu moduri incompatibile,
@@ -29,6 +30,7 @@ Actualizat: 2026-12-22 (RC42).
   se fac din segmente; o extrudare doar îngustată primește o răsucire de 0,01° (BUG-020).
 
 ## Pașii următori (prioritate)
+0. RC43 de încercat pe un calculator cu WebGPU: calitatea planurilor de la modelele locale; plus răspunsuri reale de la ChatGPT / Gemini / Claude.
 1. Mecanisme care se mișcă: roțile dințate și setul planetar se rotesc cu raportul real, cu verificare de interferență.
 2. BUG-021: multigridul din RC41 folosit și în Strength check (piese lungi și subțiri).
 3. Strengthen: mai multe cazuri de încărcare și limită de tensiune; export ca solid CAD.

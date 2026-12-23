@@ -64,3 +64,10 @@ Imaginea a fost primită de la autor; provine de pe un site public, deci NU este
 - **Înainte (RC7) → după (RC8), pe desenul autorului:** contururi interioare 0 → 1 (81 de puncte, urmează linia desenului); golul triunghiular 71 → 64 de puncte, fără fantă; goluri 4 → 4; timp de trasare (Node 26) 2,87 s → 3,15 s.
 - **Fixture procedural:** RC7 raporta 8 goluri (zonele fundului de buzunar); RC8 raportează 1 gol (triunghiul, arie −9% față de adevăr, din grosimea liniei) și 1 contur interior (arie −3%).
 - **Limită:** adâncimea și tipul (buzunar / treaptă / străpuns) nu se deduc dintr-o singură vedere; conturul este propus ca „Reference only”, iar utilizatorul alege.
+
+## BUG-025 — obiecte necunoscute și potriviri greșite (RC43)
+- **Simptom:** un obiect fără regulă („dulap”, „bicicletă”) afișa doar „Generation failed … WebGPU unavailable”, iar piesa veche rămânea pe ecran. „comodă cu 3 sertare” construia un singur sertar (regresie RC42), „oală cu capac” un capac de țeavă, „organizator birou” o masă.
+- **Cauza:** cuvintele-cheie erau căutate oriunde în text, iar pentru restul exista doar AI-ul local.
+- **Corecție:** `objects-100.mjs` alege după numele de la începutul cererii (câștigă numele cel mai lung), înaintea pieselor industriale, cu excepții (`not`) pentru piesele tehnice; cardul pentru obiecte necunoscute.
+- **Teste schimbate:** „new unsupported object never edits old” folosea „avion”, care acum există în bibliotecă; regula se verifică cu „gramofon”, iar un test nou verifică faptul că „avion” este un model nou, nu o editare a conului.
+- **Rămas deschis:** „capac cu 4 găuri diametru 80” iese fără găuri; „clopot de ambreiaj” dă un disc de ambreiaj; „scaun și masă” construiește doar scaunul (nota o spune).
