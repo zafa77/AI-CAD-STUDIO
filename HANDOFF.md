@@ -1,12 +1,14 @@
 # HANDOFF — ultimul stadiu verificat
 
-Actualizat: 2026-12-23 (RC44).
+Actualizat: 2026-12-23 (RC45).
 
 ## Publicat
 - Live pe https://zafa77.github.io/AI-CAD-STUDIO/: RC39 piese realiste, RC40 Strength check, RC41 Strengthen / lighten,
   RC42 sertar și piese până la 3000 mm.
 - RC43: bibliotecă de 552 de obiecte, limbajul de piese, cardul pentru obiecte necunoscute (BUG-025).
 - RC44 (`v100-rc44-find-the-error`): laborator pentru studenți „Prinde greșeala”, unelte Measure și Section (BUG-026).
+- RC45 (`v100-rc45-simple-lab`): laboratorul în patru pași cu „De ce este greșit?”, un singur buton pentru test, exersare, test;
+  `checkPlan` fără alarme false pe răspunsurile AI păstrate (BUG-027). Verificarea automată nu înlocuiește omul: nu găsește greșelile reale.
   Stadiul (commit / audit / publicat) se vede în `git log origin/main` și în `version-100.mjs` de pe site.
 - Direcția disertației, aleasă cu autorul: ce greșeli ale AI-ului în CAD nu observă studenții și dacă exersarea ajută
   (Test A, exersare, Test B). „Primul studiu” se poate afirma doar după o căutare în Scopus / Google Scholar.
@@ -33,7 +35,7 @@ Actualizat: 2026-12-23 (RC44).
   se fac din segmente; o extrudare doar îngustată primește o răsucire de 0,01° (BUG-020).
 
 ## Pașii următori (prioritate)
--1. Laborator: probă cu 2–3 colegi, greșeli reale de la ChatGPT și Gemini, apoi studiul pilot; prinderea pe mai multe fețe și lemn în Strength check.
+-1. Laborator: autorul și profesoara verifică cele 22 de piese și motivele lor; probă cu 2–3 colegi, greșeli reale de la ChatGPT și Gemini, apoi studiul pilot; prinderea pe mai multe fețe și lemn în Strength check.
 0. RC43 de încercat pe un calculator cu WebGPU: calitatea planurilor de la modelele locale; plus răspunsuri reale de la ChatGPT / Gemini / Claude.
 1. Mecanisme care se mișcă: roțile dințate și setul planetar se rotesc cu raportul real, cu verificare de interferență.
 2. BUG-021: multigridul din RC41 folosit și în Strength check (piese lungi și subțiri).

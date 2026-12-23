@@ -11,7 +11,7 @@ import {compileParts,partsBounds} from './parts-100.mjs';
 //  remark            – something worth knowing about the part that is not an error against the requirement and is never scored.
 //  Forms A and B are balanced in number and type of errors, origin and correct parts. Equal difficulty has NOT been tested with students.
 //  load.dir is a direction in model axes; the stresses in the explanations are the results of fea-100.mjs, a simplified estimate.
-export const CASE_SET='rc44-2';
+export const CASE_SET='rc45-1';
 export const ERROR_TYPES=['dimension','missing','edge','thin','fit'];
 export const TYPE_TEXT={
  dimension:{ro:['Dimensiune greșită','O cotă (lungime, diametru, adâncime) diferă de cerință.'],en:['Wrong dimension','A size (length, diameter, depth) differs from the requirement.']},
@@ -21,7 +21,12 @@ export const TYPE_TEXT={
  fit:{ro:['Piesele nu se potrivesc','Piesele se suprapun, nu au jocul cerut sau nu se îmbină.'],en:['Parts do not fit','Parts overlap, lack the required clearance or do not join.']}};
 const SOURCE="Claude, answer to the platform's own request, 2026-12-23, geometry unchanged";
 // The requests sent and the parts lists returned (two models; the second answer to a request is named …2).
-const ASKED={
+export const ASKED={
+ // asked and stored in hunt-ai-raw-100.json, but not used as a lab part
+ motor_plate:"NEMA 17 motor mounting plate 60 x 60 x 5 mm: centre hole 23 mm diameter, four 3.4 mm screw holes on a 31 x 31 mm square pattern, and four 5 mm mounting holes 7 mm from the edges in the corners.",
+ box_lid:"Electronics box with a separate lid placed next to it: outside 100 x 60 x 30, walls 2 mm, floor 2 mm. The lid is 100 x 60 x 2 with an inner lip that fits inside the box opening with 0.2 mm clearance on each side, lip 3 mm high.",
+ shaft:"Stepped shaft along X, total length 120: left journal 15 diameter x 25 long, middle section 25 diameter x 60 long, right journal 15 diameter x 35 long, with a 5 wide x 3 deep keyway 30 long cut in the top of the middle section.",
+ heat_sink:"Heat sink: base 60 x 60 x 6, 10 straight fins along Y, each 1.5 thick and 24 high, equally spaced with the outer fins flush with the base edges, four 3.2 mm mounting holes in the corners 4 mm from the edges between fins.",
  wall_bracket:"L-shaped wall bracket: vertical plate 80 wide x 100 high x 6 thick, horizontal shelf plate 80 wide x 70 deep x 6 thick, two triangular gussets 5 thick, four 6.5 mm screw holes in the vertical plate with at least 13 mm from hole centre to every edge.",
  bearing_block:"Pillow block for a 608 bearing (outer diameter 22, width 7): base 70 x 24 x 10, housing outer diameter 34, bearing pocket 22.1 diameter and 7 deep from the front, shaft hole 12 through the back wall, shaft axis 30 mm above the ground, two 6.5 mm base holes 54 mm apart.",
  pipe_flange:"Pipe flange: disc 120 diameter x 12 thick, bore 50, raised hub 70 outside diameter and 20 high above the disc, six 11 mm bolt holes equally spaced on a 95 mm bolt circle.",

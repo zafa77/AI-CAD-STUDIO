@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 1.0.0 RC45 — Laborator mai simplu, cu „De ce este greșit?”
+- Fiecare piesă are patru pași, afișați pe rând: citești cerința, spui „Corectă” sau „Greșită”, apeși pe locul greșelii, alegi motivul din trei variante scurte (`hunt-reasons-100.mjs`, română și engleză). Tipul greșelii nu se mai alege: rezultă din locul marcat. Explicația cu cuvintele proprii este opțională, iar siguranța are trei trepte.
+- Motivele apar abia după ce locul este marcat, ca să nu dea greșeala de gol. Dacă studentul schimbă apoi locul sau răspunsul, raportul arată asta (`revised`). Piesele corecte au și ele trei motive, toate false.
+- Un singur buton „Începe”: primul test, exersare, al doilea test (cealaltă formă), cu pauză și reluare după reîncărcarea paginii. La final cele două teste apar unul lângă altul. Părțile separate sunt sub „Pentru profesor”.
+- O greșeală este „găsită” când răspunsul și locul sunt corecte și „înțeleasă” când și motivul este corect. Raportul are coloane noi: `path`, `step`, `answer_why`, `why_right`, `revised`, `sure`. Rezultatele RC44 rămân citibile, dar „găsită” cerea acolo și tipul: nu se amestecă în același studiu (`case_set`).
+- Verificarea automată a planurilor AI (`checkPlan`) nu mai dă alarme false pe cele 24 de răspunsuri AI păstrate: înainte 13 din 18 piese corecte, acum 0 (BUG-027).
+- Limite: `checkPlan` nu găsește niciuna dintre cele 6 greșeli reale din acele răspunsuri; prinde doar mărimi și scări mult greșite, părți care plutesc și tăieturi care nu ating piesa. Trei variante pot fi și ghicite (o treime din cazuri).
+
 ## 1.0.0 RC44 — Laborator pentru studenți: „Prinde greșeala”, plus Măsoară și Secțiune
 - „Student lab” este acum un exercițiu real: studentul primește o cerință și o piesă 3D, decide dacă piesa o respectă, alege tipul greșelii (dimensiune, element lipsă, prea aproape de margine, perete prea subțire, nu se potrivește), marchează locul pe model, explică și spune cât de sigur este. Română și engleză.
 - 22 de piese: Test A (7), Test B (7), exersare (8). La fiecare greșeală se poate vedea varianta corectă, cu valoarea cerută și cea reală. Cotele, istoricul și notele sunt ascunse în laborator.
