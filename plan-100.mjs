@@ -289,16 +289,24 @@ export function requestedSizes(prompt){
   if(i&&!new RegExp('^(?:o |a |an )?(?:'+LABEL+'|'+N+'\\s*(?:mm)?\\s*(?:'+LABEL+'))').test(part))continue;
   for(const m of part.matchAll(new RegExp('(?<![a-z])(?:'+LABEL+')\\s*(?:de|=|:|of)?\\s*'+N+'(?!x)|(?<![\\dx.])'+N+'\\s*(?:mm)?\\s*(?:de |in )?(?:'+LABEL+')(?![a-z])','g')))out.push(+(m[1]??m[2]));
   if(!i&&!out.length&&!group){const m=part.match(new RegExp('(?<![\\dx.])'+N+' mm\\b'));if(m)out.push(+m[1])}}
- if(group)out.unshift(...group.slice(1).filter(Boolean).map(Number));
- return out.filter(v=>v>=1&&v<=3000).slice(0,3)}
+ // two numbers after “with” (“a bore with a 4 x 2 mm keyway”) are the size of that detail, not of the object
+ const own=group&&(group[3]||!/(?:^|\s)(?:cu|with|avand|having)\s/.test(t.slice(0,group.index)));if(own)out.unshift(...group.slice(1).filter(Boolean).map(Number));
+ const want=out.filter(v=>v>=1&&v<=3000).slice(0,3);
+ // `group`: the sizes stand together, so they belong to one thing. `detailed`: the request also gives the sizes of single parts, so a size may be one of theirs.
+ const numbers=(t.match(/\d+(?:\.\d+)?/g)||[]).map(Number);want.largest=Math.max(0,...numbers);want.group=!!own;want.detailed=numbers.length-want.length>=4;return want}
 const boxes=p=>partBoxes(p);
-/** Problems a repair round can fix, as sentences: overall size more than 10 % off, parts that float, cuts that miss. Empty = nothing found. */
+/** Problems a repair round can fix, as sentences (it does not prove a part right): a size of the request more than 10 % off, parts that float, cuts that miss. Empty = nothing found. */
 export function checkPlan(prompt,parts){
- const out=[],all=partsBounds(parts),want=requestedSizes(prompt),r=v=>Math.round(v*10)/10,left=[...all.size];
- const missed=want.filter(w=>{const k=left.map((v,i)=>[Math.abs(v-w)/w,i]).filter(v=>v[0]<=.1).sort((a,b)=>a[0]-b[0])[0];if(!k)return true;left.splice(k[1],1);return false});
- if(missed.length)out.push('The request asks for '+want.map(r).join(' x ')+' mm, but the parts together measure '+all.size.map(r).join(' x ')+' mm (X x Y x Z). Change the sizes so that '+missed.map(r).join(' and ')+' mm is one of the overall sizes');
+ const out=[],all=partsBounds(parts),want=requestedSizes(prompt),r=v=>Math.round(v*10)/10;
+ const missing=size=>{const left=[...size];return want.filter(w=>{const k=left.map((v,i)=>[Math.abs(v-w)/w,i]).filter(v=>v[0]<=.1).sort((a,b)=>a[0]-b[0])[0];if(!k)return true;left.splice(k[1],1);return false})};
+ // “base 60 x 60 x 6 with fins”, “a box and its lid”: three sizes may be those of one part; in a detailed request a size may also be
+ // measured to an axis or belong to a hole, so there only a plan in which no size fits, or one of a quite different scale, is reported
+ const big=Math.max(...all.size);
+ const missed=missing(all.size),single=parts.filter(p=>p.op!=='cut').flatMap(boxes).map(b=>b[1].map((v,k)=>v-b[0][k])),fits=want.group&&single.some(z=>!missing(z).length)||want.detailed&&want.some(w=>[all.size,...single].some(z=>z.some(v=>Math.abs(v-w)/w<=.1)))&&big>=.6*Math.max(...want);
+ if(want.detailed&&big>4*want.largest)out.push('The parts together measure '+all.size.map(r).join(' x ')+' mm, but the largest number in the request is '+r(want.largest)+'. Check the scale: all sizes are in mm');
+ else if(missed.length&&!fits)out.push('The request asks for '+want.map(r).join(' x ')+' mm, but the parts together measure '+all.size.map(r).join(' x ')+' mm (X x Y x Z). Change the sizes so that '+missed.map(r).join(' and ')+' mm is one of the overall sizes');
  const solid=[];parts.forEach(p=>{if(p.op!=='cut')for(const b of boxes(p))solid.push({n:p.n,b,root:-1})});
- const gap=Math.max(.5,Math.max(...all.size)*.004),touch=(a,b,g)=>a[0].every((v,k)=>v<=b[1][k]+g&&b[0][k]<=a[1][k]+g);
+ const apart=/(?<![a-z])(?:gap|clearance|halves|separate|spatiu|joc|jumatati|separat[aei]?)(?![a-z])/.test(normalObject(prompt)),gap=Math.max(apart?3:.5,Math.max(...all.size)*.004),touch=(a,b,g)=>a[0].every((v,k)=>v<=b[1][k]+g&&b[0][k]<=a[1][k]+g);
  if(solid.length<=400){const groups=[];solid.forEach((s,i)=>{if(s.root>=0)return;const g=[i];s.root=groups.length;for(let j=0;j<g.length;j++)solid.forEach((t,k)=>{if(t.root<0&&touch(solid[g[j]].b,t.b,gap)){t.root=groups.length;g.push(k)}});groups.push(g)});
   // a separate piece that stands on the ground (a pair of shoes) is fine, one in the air is not
   const floating=new Set();if(groups.length>1)for(const g of groups)if(Math.min(...g.map(k=>solid[k].b[0][2]))>all.min[2]+gap)for(const k of g)floating.add(solid[k].n);

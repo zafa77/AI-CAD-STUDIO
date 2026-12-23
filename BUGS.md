@@ -78,3 +78,10 @@ Imaginea a fost primită de la autor; provine de pe un site public, deci NU este
 - **Zone de clic prea mari sau prea mici:** acum urmează locul real al greșelii.
 - **Measure și Section erau ascunse în afara laboratorului** de o regulă din `style-100.css`; găsit de pasul nou din `smoke.mjs`. Regula a fost scoasă, iar mesajul „not built” stă acum sub butoane.
 - **Deschis:** „tube 40 mm outer 30 mm inner 60 long” se construiește cu diametrul exterior de 50 mm (parserul de text, mai vechi decât RC44).
+
+## BUG-027 — verificarea planurilor AI dădea alarme false
+- **Simptom:** pe cele 24 de răspunsuri AI păstrate în `hunt-ai-raw-100.json`, `checkPlan` reclama 13 din cele 18 piese corecte. La 5 din cele 6 piese greșite reclama altceva decât greșeala reală.
+- **Cauza:** primele mărimi din cerere erau luate drept gabarit, deși descriau o parte („base 60 x 60 x 6” cu aripioare, „a 4 x 2 mm keyway”); două jumătăți cerute cu un spațiu de 2 mm erau socotite „în aer”.
+- **Corecție:** trei mărimi scrise împreună pot fi ale unei părți; într-o cerere detaliată se reclamă doar un plan în care nicio mărime nu se regăsește sau a cărui scară este mult diferită; un spațiu cerut este permis până la 3 mm. Cererile scurte („gramofon 900x900x900”) se verifică la fel de strict ca înainte.
+- **Măsurat după corecție:** 0 alarme false din 18; 0 din 74 pe cerințele laboratorului, care nu au fost folosite la scrierea regulii inițiale (două piese au dus la o ajustare). Aceleași 24 de planuri mărite de 10 ori: toate 24 reclamate; mărite de 2 ori: 11; micșorate la jumătate: 14.
+- **Deschis:** nu recunoaște greșelile reale de proiectare (gaură acoperită, joc greșit, perete subțire). Lipsa unei reclamații nu înseamnă că piesa este corectă.

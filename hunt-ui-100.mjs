@@ -1,12 +1,13 @@
-// Student lab (RC44): “find the error”. The student reads a requirement, inspects a 3D part, decides whether it meets the
-// requirement, marks and explains the error, and gets measured feedback. Cases: hunt-cases-100.mjs. Scoring: hunt-100.mjs.
+// Student lab (RC44, simpler since RC45): “find the error”. Four steps for each part: read the requirement, say right or wrong, mark the place,
+// pick the reason. One button runs first test → practice → second test; single parts of that path are under “For teachers”. Cases: hunt-cases-100.mjs. Scoring: hunt-100.mjs.
 // This file is only the interface: it never decides what is right. Nothing leaves the device.
 import {CASES,ERROR_TYPES,TYPE_TEXT} from './hunt-cases-100.mjs';
-import {newSession,assignForm,nextCase,answer,finished,profile,report,save,load,merge,canSave,cleanCode,STORAGE_KEY} from './hunt-100.mjs';
+import {newSession,assignForm,pathNext,reasonsFor,SURE,nextCase,answer,finished,profile,report,save,load,merge,canSave,cleanCode,STORAGE_KEY} from './hunt-100.mjs';
 import {MATERIALS} from './fea-100.mjs';
 import {INSPECT_LABELS,INSPECT_LABELS_RO} from './inspect-ui-100.mjs';
+import {REASONS} from './hunt-reasons-100.mjs';
 import {TEXT,EXERCISES,MATERIAL_NAMES} from './hunt-text-100.mjs';
-const AMBER=0xffb020,RED=0xff4d4d,LEVELS=[50,60,70,80,90,100],PREF='cadLabLanguage',OPEN='cadLabOpen';
+const AMBER=0xffb020,RED=0xff4d4d,PREF='cadLabLanguage',OPEN='cadLabOpen';
 const $=id=>document.getElementById(id);
 /** Small DOM builder: h('button',{class:'primary',onclick},'text',child). Text is always set as text, never as HTML. */
 function h(tag,attrs={},...kids){const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{})){if(v===undefined||v===null||v===false)continue;if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(k==='checked'||k==='value'||k==='hidden'||k==='disabled')e[k]=v;else e.setAttribute(k,v===true?'':String(v))}for(const c of kids.flat(3))if(c!==null&&c!==undefined&&c!==false)e.append(c);return e}
@@ -63,7 +64,7 @@ export function setupHunt({THREE,view,inspect,stress,ready,build,clear,getCurren
   if(byKey){aim.hidden=false;aim.style.left=aim.style.top='50%';aim.setAttribute('aria-label',t('aimLabel')+'. '+t('aimHint'));aim.focus()}updateCase()}
  function waitForPlace(text){const old=cancelPlace;cancelPlace=null;old?.();const mine=inspect.clickPoint(hit=>{cancelPlace=null;if(marking)place(hit.point)},{hint:text,onCancel:()=>{if(cancelPlace!==mine)return;cancelPlace=null;const byKey=!aim.hidden;stopMarking();updateCase();if(byKey)$('huntMark')?.focus()}});cancelPlace=mine}
  function stopMarking(){if(!marking)return;marking=false;aim.hidden=true;const stop=cancelPlace;cancelPlace=null;stop?.()}
- function place(p){if(!draft)return;const byKey=!aim.hidden;stopMarking();draft.point=Array.from(p,Number);inspect.marks.clear();drawUserMark(draft.point);updateCase();if(byKey)$('huntMark')?.focus()}
+ function place(p){if(!draft)return;const byKey=!aim.hidden;stopMarking();if(draft.seen)draft.revised=true;draft.point=Array.from(p,Number);inspect.marks.clear();drawUserMark(draft.point);updateCase();$('huntReasons')?.scrollIntoView({block:'nearest'});if(byKey)$('huntReason-0')?.focus({preventScroll:true})}
  // Keyboard way to mark a place: a cross moved with the arrow keys, Enter marks the surface under it.
  aim.onkeydown=e=>{
   const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
@@ -103,19 +104,23 @@ export function setupHunt({THREE,view,inspect,stress,ready,build,clear,getCurren
  const stopClock=()=>{if(ticking&&session&&session.shownAt){ticking=false;session.seenMs=Date.now()-session.shownAt;persist()}};
  document.addEventListener('visibilitychange',()=>{if(!isOpen)return;if(document.hidden)stopClock();else if(screen==='case'&&!working&&!note&&!ticking)startClock()});
  addEventListener('pagehide',()=>{if(isOpen)stopClock()});
- function start(){
+ function begin(o){
   if(working||!entered)return;const seed=(crypto.getRandomValues?.(new Uint32Array(1))[0]??Date.now())%2147483647;
-  const code=cleanCode(setup.code),pick=setup.mode!=='test'?{form:null}:setup.form==='auto'?assignForm(sessions,code):{form:setup.form,assigned:'chosen'};
-  session=newSession({mode:setup.mode,...pick,seed,lang,code,previous:sessions});sessions.push(session);persist();next()}
+  session=newSession({seed,lang,code:cleanCode(setup.code),previous:sessions,...o});sessions.push(session);persist();next()}
+ /** One part of the path on its own, as chosen under “For teachers”. */
+ function start(){begin({mode:setup.mode,...(setup.mode!=='test'?{form:null}:setup.form==='auto'?assignForm(sessions,cleanCode(setup.code)):{form:setup.form,assigned:'chosen'})})}
+ /** The whole path: first test, practice, second test. */
+ function startPath(){const code=cleanCode(setup.code);begin({mode:'test',...assignForm(code?sessions:[],code),path:Math.floor(Math.random()*2**40).toString(36),step:1})}
+ function continuePath(){const n=pathNext(sessions);if(n)begin(n);else goStart()}
  async function next(){
   if(working||!session)return;stopMarking();if(closed(session)){finish();return}
   const c=nextCase(session,Date.now());persist();if(!c){finish();return}
-  current=c;draft={ok:null,type:null,point:null,explanation:'',confidence:null};results=review=null;loads={};note='';stopTools();tools={measure:0,section:0,stress:0,rotate:0};clear();screen='case';await load3D()}
+  current=c;draft={ok:null,point:null,why:null,seen:false,revised:false,explanation:'',confidence:null};results=review=null;loads={};note='';stopTools();tools={measure:0,section:0,stress:0,rotate:0};clear();screen='case';await load3D()}
  async function load3D(){working=true;render();const me=seq+1;try{if(await showPart(current)){note='';startClock();persist()}}catch{if(me===seq&&isOpen)note='build'}finally{if(me===seq){working=false;if(isOpen)render(true)}}}
- function missing(){const d=draft;if(d.ok===null)return t('needVerdict');if(!d.ok){if(!d.type)return t('needType');if(!d.point)return t('needPlace');if(d.explanation.trim().length<5)return t('needWhy')}if(d.confidence===null)return t('needConfidence');return ''}
+ function missing(){const d=draft;if(d.ok===null)return t('needVerdict');if(!d.ok){if(!d.point)return t('needPlace');if(!d.why)return t('needWhy')}if(d.confidence===null)return t('needConfidence');return ''}
  function submit(){
   if(working||screen!=='case'||!current||!view.parts.length||missing())return;working=true;stopMarking();const d=draft;
-  try{results=answer(session,{ok:d.ok,type:d.ok?null:d.type,point:d.ok?null:d.point,explanation:d.explanation.trim(),confidence:d.confidence,tools:{...tools}},Date.now());ticking=false;delete session.seenMs;persist()}catch(e){working=false;note='save';render(true);return}
+  try{results=answer(session,{ok:d.ok,point:d.ok?null:d.point,why:d.ok?null:d.why,revised:d.revised,explanation:d.ok?'':d.explanation.trim(),confidence:d.confidence,tools:{...tools}},Date.now());ticking=false;delete session.seenMs;persist()}catch(e){working=false;note='save';render(true);return}
   tools=null;working=false;userMark=d.ok?null:d.point;
   if(session.mode==='practice'){screen='feedback';review={c:current,given:{...d},res:results,back:null};inspect.setMode(null);inspect.reset();stress?.reset();drawTruth();render()}else next()}
  function endPractice(){if(working)return;session.endedByStudent=true;persist();finish()}
@@ -139,11 +144,11 @@ export function setupHunt({THREE,view,inspect,stress,ready,build,clear,getCurren
  function onLoadChange(){if(screen!=='feedback'||!loads.on)return;const s=stress.state();if(s.result&&s.colored&&shownId)loads[shownId]=s.result;const box=$('huntLoadResult');if(!box)return;
   const rows=[[review.c.id,'versionShown'],[review.c.fixed,'versionFixed']].filter(([id])=>id&&loads[id]).map(([id,k])=>h('p',{},h('b',{},t(k)+': '),t('loadResult',num(loads[id].maxVonMises),num(loads[id].safetyFactor),num(loads[id].maxDisplacement,2)),' ',t(loads[id].safetyFactor<1?'loadFail':loads[id].safetyFactor<2?'loadLow':'loadOk')));
   box.replaceChildren(...(s.running?[h('p',{},t('running',Math.round(s.progress*100)))]:s.issue||loads.failed?[h('p',{},t('loadIssue').failed)]:[]),...(rows.length?[h('div',{class:'hunt-scale','aria-hidden':'true'}),h('div',{class:'hunt-scale-text'},h('span',{},'0'),h('span',{},num((loads[review.c.id]||loads[shownId]||{}).maxVonMises)+' MPa')),...rows]:[]));const b=$('huntLoad');if(b)b.disabled=s.running}
- async function openReview(i){if(working)return;const r=session&&hasResults(session)&&records(session)[i];if(!r)return;review={...r,back:'result'};shownId=null;loads={};userMark=r.given.point;current=r.c;screen='feedback';working=true;render();try{if(await showPart(r.c))drawTruth()}catch{note='build'}finally{working=false;if(isOpen)render(true)}}
+ async function openReview(i,s=session){if(working)return;const r=s&&hasResults(s)&&records(s)[i];if(!r)return;review={...r,back:'result'};shownId=null;loads={};userMark=r.given.point;current=r.c;screen='feedback';working=true;render();try{if(await showPart(r.c))drawTruth()}catch{note='build'}finally{working=false;if(isOpen)render(true)}}
  function records(s){return (s.answers||[]).map(a=>({c:byId(a.id),given:a,res:a})).filter(r=>r.c)}
 
  // ---------- screens ----------
- let lastScreen='';
+ let lastScreen='',teacherOpen=false;
  function render(keepScroll=false){
   if(!isOpen)return;document.body.dataset.hunt=screen==='start'||screen==='result'?'page':'part';setNames(true);showSize();panel.lang=lang;strength=null;const top=panel.scrollTop,focus=document.activeElement?.id&&panel.contains(document.activeElement)?document.activeElement.id:null;
   panel.replaceChildren(bar(),h('div',{class:'hunt-body'},screen==='start'?startScreen():screen==='case'?caseScreen():screen==='feedback'?feedbackScreen():resultScreen()));
@@ -153,46 +158,51 @@ export function setupHunt({THREE,view,inspect,stress,ready,build,clear,getCurren
  const title=x=>h('h2',{tabindex:'-1'},x);
  function radio(name,value,label,sub,checked,on){return h('label',{class:'hunt-option'},h('input',{type:'radio',name,value:String(value),id:name+'-'+value,checked,onchange:on}),h('span',{},h('b',{},label),sub?h('small',{},sub):null))}
  function startScreen(){
-  const open=active(),done=sessions.filter(s=>s.answers.length),choice=(m,f)=>setup.mode===m&&(m!=='test'||setup.form===f),codeNote=h('small',{id:'huntCodeNote',role:'status'}),pick=(m,f)=>()=>{setup.mode=m;if(f)setup.form=f};
+  const open=active(),nextStep=open?null:pathNext(sessions),done=sessions.filter(s=>s.answers.length),choice=(m,f)=>setup.mode===m&&(m!=='test'||setup.form===f),codeNote=h('small',{id:'huntCodeNote',role:'status'}),pick=(m,f)=>()=>{setup.mode=m;if(f)setup.form=f},busy=open||nextStep;
   return [h('div',{class:'hunt-page'},title(t('title')),h('p',{class:'hunt-lead'},t('intro')),h('ol',{class:'hunt-steps'},t('steps').map(s=>h('li',{},s))),
    open?h('section',{class:'hunt-card hunt-open'},h('h3',{},t('unfinished')),h('p',{},t('unfinishedText',t('modeName',open),open.answers.length)),open.mode==='test'?h('p',{class:'hunt-note'},t('stopTest')):null,h('div',{class:'hunt-row'},h('button',{type:'button',class:'primary',id:'huntContinue',disabled:!entered,onclick:()=>{if(working||!entered)return;session=open;next()}},t('continue')),h('button',{type:'button',id:'huntDrop',onclick:()=>{if(working)return;if(open.answers.length)open.endedByStudent=true;else{removed.push(open.id);sessions=sessions.filter(s=>s!==open)}persist();render()}},t('close')))):null,
-   h('section',{class:'hunt-card'},h('fieldset',{},h('legend',{},t('choose')),radio('huntMode','practice',t('practice'),t('practiceText'),choice('practice'),pick('practice')),radio('huntMode','auto',t('testAuto'),t('testAutoText'),choice('test','auto'),pick('test','auto')),radio('huntMode','A',t('testName','A'),t('testAText'),choice('test','A'),pick('test','A')),radio('huntMode','B',t('testName','B'),t('testBText'),choice('test','B'),pick('test','B'))),
-    h('label',{for:'huntCode'},t('code')),h('input',{id:'huntCode',type:'text',maxlength:'24',autocomplete:'off',spellcheck:'false',value:setup.code,oninput:e=>{if(e.isComposing)return;const v=cleanCode(e.target.value),same=v===e.target.value;if(!same)e.target.value=v;setup.code=v;codeNote.textContent=same?'':t('codeCleaned')}}),codeNote,h('small',{},t('codeText')),
-    h('button',{type:'button',class:open?'wide':'primary',id:'huntStart',disabled:!entered,onclick:start},entered?t('start'):t('preparing'))),
+   nextStep?h('section',{class:'hunt-card hunt-open'},h('h3',{},t('stepsDone',nextStep.step-1)),h('p',{},t('nextIs',t('stepName',nextStep.step))),h('button',{type:'button',class:'primary',id:'huntContinuePath',disabled:!entered,onclick:continuePath},t('continue'))):null,
+   h('section',{class:'hunt-card'},busy?h('h3',{},t('startOver')):null,h('label',{for:'huntCode'},t('code')),h('input',{id:'huntCode',type:'text',maxlength:'24',autocomplete:'off',spellcheck:'false',value:setup.code,oninput:e=>{if(e.isComposing)return;const v=cleanCode(e.target.value),same=v===e.target.value;if(!same)e.target.value=v;setup.code=v;codeNote.textContent=same?'':t('codeCleaned')}}),codeNote,h('small',{},t('codeText')),
+    h('button',{type:'button',class:busy?'wide':'primary',id:'huntBegin',disabled:!entered||!!open,onclick:startPath},entered?t('start'):t('preparing')),h('p',{class:'hunt-note'},t('pathText'))),
    saveWarning()||h('p',{class:'hunt-note'},t('private')),
    done.length?h('section',{class:'hunt-card'},h('h3',{},t('saved')),h('p',{},t('savedText',done.length,done.reduce((n,s)=>n+s.answers.length,0))),h('div',{class:'hunt-row'},h('button',{type:'button',id:'huntAll',onclick:()=>{session=null;screen='result';render()}},t('viewAll')),removeButton())):null,
-   h('details',{class:'hunt-tool'},h('summary',{},t('more')),h('p',{class:'hunt-note'},t('moreText')),EXERCISES[lang].map(([a,b])=>h('p',{},h('b',{},a),h('br'),b))))]}
- function removeButton(){let armed=false;const b=h('button',{type:'button',class:'hunt-danger',id:'huntDelete',onclick:()=>{if(!armed){armed=true;b.textContent=t('confirmDelete');setTimeout(()=>{if(armed&&b.isConnected){armed=false;b.textContent=t('delete')}},6000);return}armed=false;removed.push(...[...sessions,...load(store())].map(s=>s.id));sessions=[];session=null;try{store()?.removeItem(STORAGE_KEY);store()?.removeItem(PREF)}catch{}setup.code='';goStart();message('')}},t('delete'));return b}
+   h('details',{class:'hunt-tool',id:'huntTeacher',open:teacherOpen,ontoggle:e=>{teacherOpen=e.target.open}},h('summary',{},t('teacher')),h('fieldset',{},h('legend',{},t('choose')),radio('huntMode','practice',t('practice'),t('practiceText'),choice('practice'),pick('practice')),radio('huntMode','auto',t('testAuto'),t('testAutoText'),choice('test','auto'),pick('test','auto')),radio('huntMode','A',t('testName','A'),t('testAText'),choice('test','A'),pick('test','A')),radio('huntMode','B',t('testName','B'),t('testBText'),choice('test','B'),pick('test','B'))),
+    h('button',{type:'button',class:'wide',id:'huntStart',disabled:!entered,onclick:start},t('startPart')),
+    h('h3',{},t('more')),h('p',{class:'hunt-note'},t('moreText')),EXERCISES[lang].map(([a,b])=>h('p',{},h('b',{},a),h('br'),b))))]}
+ function removeButton(){let armed=false;const b=h('button',{type:'button',class:'hunt-danger',id:'huntDelete',onclick:()=>{if(!armed){armed=true;b.textContent=t('confirmDelete');setTimeout(()=>{if(armed&&b.isConnected){armed=false;b.textContent=t('delete')}},6000);return}armed=false;removed.push(...[...sessions,...load(store())].map(s=>s.id));sessions=[];session=null;try{store()?.removeItem(STORAGE_KEY);store()?.removeItem(PREF)}catch{}setup.code='';teacherOpen=false;goStart();message('')}},t('delete'));return b}
  const saveWarning=()=>saveFailed?h('p',{class:'hunt-warn',role:'alert',id:'huntNotSaved'},t('notSaved')):null;
- const requirement=c=>[title(c.title[lang]),h('h3',{},t('requirement')),h('ul',{class:'hunt-req'},c.requirement[lang].map(l=>h('li',{},l)))];
- function progress(){const n=session.answers.length||0,total=session.mode==='test'?(session.order||session.cases||[]).length||null:null,i=Math.min(n+(screen==='case'?1:0),total||Infinity);return h('div',{class:'hunt-progress'},h('span',{},t('modeName',session)+' · '+(total?t('partOf',i,total):t('part',i))),total?h('progress',{max:String(total),value:String(n),'aria-label':t('partOf',i,total)}):null)}
+ const requirement=c=>[title(c.title[lang]),h('h3',{},t('stepRead')),h('ul',{class:'hunt-req'},c.requirement[lang].map(l=>h('li',{},l)))];
+ function progress(){const n=session.answers.length||0,total=session.mode==='test'?(session.order||session.cases||[]).length||null:null,i=Math.min(n+(screen==='case'?1:0),total||Infinity);return h('div',{class:'hunt-progress'},h('span',{},(session.step?t('stepOf',session.step)+' · ':'')+t('modeName',session)+' · '+(total?t('partOf',i,total):t('part',i))),total?h('progress',{max:String(total),value:String(n),'aria-label':t('partOf',i,total)}):null)}
  const failed=again=>note==='build'?h('div',{class:'hunt-warn',role:'alert'},h('p',{},t('buildFailed')),h('button',{type:'button',onclick:()=>{note='';again()}},t('again'))):note==='save'?h('p',{class:'hunt-warn',role:'alert'},t('answerFailed')):null;
  function caseScreen(){
-  const d=draft,set=(k,v)=>()=>{d[k]=v;updateCase()};
+  const d=draft,set=(k,v)=>()=>{d[k]=v;updateCase()},turn=ok=>()=>{if(d.seen&&d.ok!==ok)d.revised=true;stopMarking();inspect.marks.clear();d.ok=ok;if(!ok&&d.point)drawUserMark(d.point);updateCase()};
   return [progress(),saveWarning(),...requirement(current),failed(load3D),
    h('form',{id:'huntForm',onsubmit:e=>{e.preventDefault();submit()}},
-    h('fieldset',{},h('legend',{},t('verdict')),h('div',{class:'hunt-two'},radio('huntOk','yes',t('meets'),'',d.ok===true,()=>{stopMarking();inspect.marks.clear();d.ok=true;updateCase()}),radio('huntOk','no',t('hasError'),'',d.ok===false,()=>{d.ok=false;if(d.point)drawUserMark(d.point);updateCase()}))),
-    h('div',{id:'huntError',hidden:d.ok!==false},h('fieldset',{},h('legend',{},t('whichType')),h('small',{},t('reportOne')),ERROR_TYPES.map(k=>radio('huntType',k,typeName(k),TYPE_TEXT[k][lang][1],d.type===k,set('type',k)))),
-     h('h3',{},t('where')),h('button',{type:'button',id:'huntMark',class:'wide','aria-pressed':'false',onclick:e=>startMarking(e.detail===0)},t('mark')),h('p',{id:'huntPlace',class:'hunt-note',role:'status'})),
-    h('div',{id:'huntWhyBox',hidden:d.ok!==false},h('label',{for:'huntWhy'},t('why')),h('textarea',{id:'huntWhy',rows:'2',maxlength:'600',placeholder:t('whyPlaceholder'),value:d.explanation,oninput:e=>{d.explanation=e.target.value;updateCase()}})),
-    h('fieldset',{},h('legend',{},t('confidence')),h('div',{class:'hunt-levels'},LEVELS.map(v=>h('label',{},h('input',{type:'radio',name:'huntSure',id:'huntSure-'+v,value:String(v),checked:d.confidence===v,onchange:set('confidence',v)}),h('span',{},v+' %')))),h('small',{},t('confidenceText'))),
+    h('fieldset',{},h('legend',{},t('verdict')),h('small',{},t('verdictHint')),h('div',{class:'hunt-two'},radio('huntOk','yes',t('meets'),'',d.ok===true,turn(true)),radio('huntOk','no',t('hasError'),'',d.ok===false,turn(false)))),
+    h('div',{id:'huntError',hidden:true},h('h3',{},t('where')),h('button',{type:'button',id:'huntMark',class:'wide','aria-pressed':'false',onclick:e=>startMarking(e.detail===0)},t('mark')),h('p',{id:'huntPlace',class:'hunt-note',role:'status'})),
+    h('div',{id:'huntReasons',hidden:true},h('fieldset',{},h('legend',{},t('why')),reasonsFor(session,current).map((r,i)=>radio('huntReason',i,r[lang],'',d.why===r.en,set('why',r.en)))),
+     h('details',{class:'hunt-tool',open:!!d.explanation},h('summary',{},t('ownWords')),h('textarea',{id:'huntWhy',rows:'2',maxlength:'600','aria-label':t('ownWords'),placeholder:t('whyPlaceholder'),value:d.explanation,oninput:e=>{d.explanation=e.target.value}}))),
+    h('fieldset',{id:'huntSureBox',hidden:true},h('legend',{},t('confidence')),h('div',{class:'hunt-levels'},Object.entries(SURE).map(([k,v])=>h('label',{},h('input',{type:'radio',name:'huntSure',id:'huntSure-'+k,value:k,checked:d.confidence===v,onchange:set('confidence',v)}),h('span',{},t('sureNames')[k]))))),
     stress?strengthBox():null),
    session.mode==='practice'?h('button',{type:'button',class:'subtle',id:'huntEnd',onclick:endPractice},t('endPractice')):null,
    // Outside the form, so that it can stay at the bottom of the panel while the form is still below the fold.
    h('div',{class:'hunt-send'},h('p',{id:'huntNeed',role:'status'}),h('button',{class:'primary',id:'huntSubmit',form:'huntForm',disabled:true},t('submit')))]}
+ // One question at a time: the place after “wrong”, the reasons after the place, the confidence last. The reasons are never visible before a place is
+ // marked, because they could give the error away; a change after that is stored as `revised`.
  function updateCase(){
-  if(screen!=='case'||!$('huntForm'))return;const d=draft,need=working?t('building'):missing();$('huntError').hidden=$('huntWhyBox').hidden=d.ok!==false;
-  $('huntMark').textContent=marking?t('markCancel'):d.point?t('markAgain'):t('mark');$('huntMark').setAttribute('aria-pressed',String(marking));$('huntMark').disabled=working||!view.parts.length;$('huntPlace').textContent=marking?t('markHint'):d.point?t('marked'):t('notMarked');$('huntPlace').classList.toggle('done',!!d.point&&!marking);
+  if(screen!=='case'||!$('huntForm'))return;const d=draft,need=working?t('building'):missing(),reasons=d.ok===false&&!!d.point;if(reasons)d.seen=true;$('huntError').hidden=d.ok!==false;$('huntReasons').hidden=!reasons;$('huntSureBox').hidden=!(d.ok||reasons&&d.why);
+  $('huntMark').textContent=marking?t('markCancel'):d.point?t('markAgain'):t('mark');$('huntMark').setAttribute('aria-pressed',String(marking));$('huntMark').disabled=working||!view.parts.length;$('huntPlace').textContent=marking?t('markHint'):d.point?t('marked'):t('reportOne');$('huntPlace').classList.toggle('done',!!d.point&&!marking);
   const n=$('huntNeed');if(n.textContent!==need)n.textContent=need;$('huntSubmit').disabled=working||!!need||!view.parts.length}
  const line=(ok,name,text)=>h('li',{class:ok?'yes':'no'},h('b',{},name+': '),t(ok?'right':'wrong'),text?' — '+text:'');
  function feedbackScreen(){
-  const {c,given,res,back}=review,errs=errorsOf(c),verdictRight=given.ok===c.truth.ok,onFixed=shownId&&shownId!==c.id,fixed=c.fixed&&c.fixed!==c.id&&byId(c.fixed);
+  const {c,given,res,back}=review,errs=errorsOf(c),verdictRight=given.ok===c.truth.ok,full=res.correct&&res.whyRight!==false,said=REASONS[c.id]?.find(r=>r.en===given.why),because=REASONS[c.id]?.find(r=>r.error===(res.matched??0)),onFixed=shownId&&shownId!==c.id,fixed=c.fixed&&c.fixed!==c.id&&byId(c.fixed);
   const verdict=t(c.truth.ok?'meets':'hasError');
   return [back?null:progress(),saveWarning(),title(c.title[lang]),failed(()=>{working=false;shownId=null;openAgain()}),
-   h('section',{class:'hunt-card '+(res.correct?'good':'bad'),id:'huntFeedback'},h('h3',{},res.correct&&errs.length>1?t('foundOne',errs.length):t(res.correct?'allRight':verdictRight?'partlyRight':c.truth.ok?'falseAlarm':'missedError')),
-    h('ul',{class:'hunt-check'},line(verdictRight,t('verdictName'),verdictRight?verdict:t('youSaid',t(given.ok?'meets':'hasError'),verdict)),
-     !c.truth.ok&&!given.ok?line(!!res.typeRight,t('typeName'),res.typeRight?typeName(given.type)+(errs.length>1&&Number.isInteger(res.matched)?' ('+t('errorNumber',res.matched+1)+')':''):t('youSaid',typeName(given.type),typesOf(c))):null,
-     !c.truth.ok&&!given.ok?line(!!res.placeRight,t('placeName'),res.placeRight?'':t('placeWrong')):null)),
+   h('section',{class:'hunt-card '+(full?'good':'bad'),id:'huntFeedback'},h('h3',{},full&&errs.length>1?t('foundOne',errs.length):t(full?'allRight':res.correct?'placeOnly':verdictRight?'partlyRight':c.truth.ok?'falseAlarm':'missedError')),
+    h('ul',{class:'hunt-check'},line(verdictRight,t('verdictName'),verdictRight?t('itIs',c.truth.ok):t('youSaid',t(given.ok?'meets':'hasError'),verdict)),
+     !c.truth.ok&&!given.ok&&given.type?line(!!res.typeRight,t('typeName'),res.typeRight?typeName(given.type)+(errs.length>1&&Number.isInteger(res.matched)?' ('+t('errorNumber',res.matched+1)+')':''):t('youSaid',typeName(given.type),typesOf(c))):null,
+     !c.truth.ok&&!given.ok?line(!!res.placeRight,t('placeName'),res.placeRight?'':t('placeWrong')):null,
+     said?line(!!res.whyRight,t('whyName'),res.whyRight?said[lang]:c.truth.ok?t('notSo',said[lang]):t('youSaid',said[lang],because?.[lang]??'')):null)),
    errs.map((e,i)=>h('section',{class:'hunt-card'},h('h3',{},mainNumber(c,i)+typeName(e.type)),h('table',{class:'hunt-values'},h('tbody',{},h('tr',{},h('th',{scope:'row'},t('required')),h('td',{},local(e.required))),h('tr',{},h('th',{scope:'row'},t('actual')),h('td',{},local(e.actual))))),h('p',{},local(e.explain)))),
    c.remark?h('p',{class:'hunt-note',id:'huntRemark'},h('b',{},t('remark')+' '),c.remark[lang]):null,c.truth.ok?h('p',{},t('wasCorrect')):null,given.explanation?h('p',{class:'hunt-note'},t('yourWords',given.explanation)):null,
    h('p',{class:'hunt-origin',id:'huntOrigin'},t(c.origin==='ai'?'originAI':c.truth.ok?'originAuthorsOk':'originAuthors')),
@@ -200,27 +210,33 @@ export function setupHunt({THREE,view,inspect,stress,ready,build,clear,getCurren
    fixed?h('div',{},h('button',{type:'button',class:'wide',id:'huntVersion',disabled:working,onclick:toggleVersion},t(onFixed?'showOriginal':'showFixed')),h('p',{class:'hunt-note',role:'status',id:'huntShown'},t(onFixed?'nowFixed':'nowOriginal'))):null,
    c.load&&stress?h('section',{class:'hunt-card'},h('h3',{},t('loadTitle')),h('p',{class:'hunt-note'},t('loadText',num(c.load.force,0),MATERIAL_NAMES[c.load.material]?.[lang]||c.load.material)),h('button',{type:'button',class:'wide',id:'huntLoad',disabled:working,onclick:()=>{if(!working&&!stress.state().running)runLoad()}},t('showLoad')),h('div',{id:'huntLoadResult',class:'hunt-load',role:'status'})):null,
    h('details',{class:'hunt-tool'},h('summary',{},t('requirement')),h('ul',{class:'hunt-req'},c.requirement[lang].map(l=>h('li',{},l)))),
-   h('div',{class:'hunt-send'+(back||closed(session)?'':' hunt-pair')},back?h('button',{type:'button',class:'primary',id:'huntBack',onclick:()=>{if(!working||note)finishReview()}},t('back')):[h('button',{type:'button',class:'primary',id:'huntNext',disabled:working,onclick:()=>{if(!working)next()}},t(closed(session)?'seeResult':'next')),closed(session)?null:h('button',{type:'button',id:'huntEnd',disabled:working,onclick:endPractice},t('endPractice'))])]}
+   h('div',{class:'hunt-send'+(back||closed(session)?'':' hunt-pair')},back?h('button',{type:'button',class:'primary',id:'huntBack',onclick:()=>{if(!working||note)finishReview()}},t('back')):[h('button',{type:'button',class:'primary',id:'huntNext',disabled:working,onclick:()=>{if(!working)next()}},t(closed(session)?session.path?'continue':'seeResult':'next')),closed(session)?null:h('button',{type:'button',id:'huntEnd',disabled:working,onclick:endPractice},t('endPractice'))])]}
  async function openAgain(){working=true;note='';render(true);try{if(await showPart(review.c))drawTruth()}catch{note='build'}finally{working=false;if(isOpen)render(true)}}
  function finishReview(){finish()}
+ /** Between two steps of the path: no results, only what comes next. */
+ function stepScreen(n){return [h('div',{class:'hunt-page'},title(t('stepsDone',n.step-1)),h('p',{class:'hunt-lead'},t('stepText')[n.step]),h('div',{class:'hunt-row'},h('button',{type:'button',class:'primary',id:'huntContinuePath',onclick:continuePath},t('continueTo',t('stepName',n.step))),h('button',{type:'button',id:'huntHome',onclick:goStart},t('pause'))),saveWarning())]}
  function resultScreen(){
-  const list=session?[session]:sessions.filter(s=>s.answers.length),p=profile(list),n=p.answers,single=session&&hasResults(session)?session:null;
-  const time=ms=>{const s=Math.round(ms/1000);return s<60?s+' s':Math.floor(s/60)+' min '+(s%60)+' s'},rows=ERROR_TYPES.filter(k=>p.types[k].shown),known=n>=5&&p.overconfidence!==null,right=p.correctPartsShown-p.falseAlarms+Math.round((p.sensitivity||0)*p.faultyPartsShown);
+  const coming=session?.path?pathNext(sessions):null;if(coming&&coming.path===session.path)return stepScreen(coming);
+  const path=session?.path&&session.step===3?sessions.filter(s=>s.path===session.path):null,tests=path?[1,3].map(k=>path.find(s=>s.step===k)).filter(Boolean):[];
+  const list=path||(session?[session]:sessions.filter(s=>s.answers.length)),shown=path?tests:list,p=profile(shown),n=p.answers,singles=path?tests:session&&hasResults(session)?[session]:[];
+  const time=ms=>{const s=Math.round(ms/1000);return s<60?s+' s':Math.floor(s/60)+' min '+(s%60)+' s'},rows=ERROR_TYPES.filter(k=>p.types[k].shown),of=(a,b)=>b?a+' / '+b:'—',high=p.sure.high;
   const actions=[h('div',{class:'hunt-row'},h('button',{type:'button',class:'primary',id:'huntHome',onclick:goStart},t('toStart')),h('button',{type:'button',id:'huntCSV',onclick:()=>save2('csv',list)},t('downloadCSV')),h('button',{type:'button',id:'huntJSON',onclick:()=>save2('json',list)},t('downloadJSON')),removeButton()),saveWarning()||h('p',{class:'hunt-note'},t('private'))];
   if(!n)return [h('div',{class:'hunt-page'},title(t('result')),h('p',{},t('noAnswers')),actions)];
-  return [h('div',{class:'hunt-page'},title(session?t('resultOf',t('modeName',session)):t('resultAll',list.filter(hasResults).length)),
-   h('div',{class:'hunt-tiles'},h('div',{},h('b',{},right+' / '+n),h('span',{},t('verdictsRight'))),h('div',{},h('b',{},p.correct+' / '+n),h('span',{},t('fullyRight'))),h('div',{},h('b',{},p.correctPartsShown?p.falseAlarms+' / '+p.correctPartsShown:'—'),h('span',{},t('falseAlarms'))),h('div',{},h('b',{},time(p.medianMs)),h('span',{},t('medianTime')))),
-   p.confidence===null?null:h('p',{id:'huntSureText'},t('sureSentence',pct(p.confidence),pct(p.accuracy)),known?' '+t(p.overconfidence>.1?'sureOver':p.overconfidence<-.1?'sureUnder':'sureFair'):null),n<30?h('p',{class:'hunt-note',id:'huntFew'},t('few',n)):null,
-   rows.length?[h('h3',{},t('perType')),h('table',{class:'hunt-table'},h('thead',{},h('tr',{},['errorType','shown','noticed','found'].map(k=>h('th',{scope:'col'},t(k))))),h('tbody',{},rows.map(k=>h('tr',{},h('th',{scope:'row'},typeName(k)),['shown','noticed','found'].map(q=>h('td',{},String(p.types[k][q]))))))),h('p',{class:'hunt-note'},t('foundMeans'))]:null,
-   single?[h('h3',{},t('everyPart')),h('ul',{class:'hunt-list'},records(single).map((r,i)=>{const a=r.given;return h('li',{class:a.correct?'yes':a.verdictRight?'part':'no'},h('div',{},h('b',{},(i+1)+'. '+r.c.title[lang]),h('small',{},t('truthWas')+' '+(r.c.truth.ok?t('meets'):t('hasError')+' ('+typesOf(r.c).toLowerCase()+')')+' · '+t('youAnswered')+' '+t(a.ok?'meets':'hasError'))),h('button',{type:'button',id:'huntReview-'+i,'aria-label':t('look')+' '+(i+1),onclick:()=>openReview(i)},t('look')))}))]:null,actions)]}
+  const measures=q=>[['verdictsRight',of(q.verdictsRight,q.answers)],['errorsFound',of(q.found,q.faultyPartsShown)],['errorsUnderstood',of(q.understood,q.reasonsAsked)],['falseAlarms',of(q.falseAlarms,q.correctPartsShown)]],both=tests.length===2?tests.map(s=>measures(profile([s]))):null;
+  return [h('div',{class:'hunt-page'},title(path?t('pathResult'):session?t('resultOf',t('modeName',session)):t('resultAll',list.filter(hasResults).length)),
+   both?h('table',{class:'hunt-table',id:'huntCompare'},h('thead',{},h('tr',{},h('th',{scope:'col'},''),[1,3].map(k=>h('th',{scope:'col'},t('stepName',k))))),h('tbody',{},both[0].map(([k,v],i)=>h('tr',{},h('th',{scope:'row'},t(k)),h('td',{},v),h('td',{},both[1][i][1]))))):
+    h('div',{class:'hunt-tiles'},[...measures(p),['medianTime',time(p.medianMs)]].map(([k,v])=>h('div',{},h('b',{},v),h('span',{},t(k))))),
+   high.given?h('p',{id:'huntSureText'},t('sureSentence',high.given,high.right)):null,n<30?h('p',{class:'hunt-note',id:'huntFew'},t('few',n)):null,
+   rows.length?[h('h3',{},t('perType')),h('table',{class:'hunt-table'},h('thead',{},h('tr',{},['errorType','shown','noticed','found','understood'].map(k=>h('th',{scope:'col'},t(k))))),h('tbody',{},rows.map(k=>h('tr',{},h('th',{scope:'row'},typeName(k)),['shown','noticed','found','understood'].map(q=>h('td',{},String(p.types[k][q]))))))),h('p',{class:'hunt-note'},t('foundMeans'))]:null,
+   singles.map((s,q)=>[h('h3',{},singles.length>1?t('stepName',s.step):t('everyPart')),h('ul',{class:'hunt-list'},records(s).map((r,i)=>{const a=r.given,full=a.correct&&a.whyRight!==false;return h('li',{class:full?'yes':a.verdictRight?'part':'no'},h('div',{},h('b',{},(i+1)+'. '+r.c.title[lang]),h('small',{},t('truthWas')+' '+t(r.c.truth.ok?'meets':'hasError')+(r.c.truth.ok?'':' ('+typesOf(r.c).toLowerCase()+')')+' · '+t('youAnswered')+' '+t(a.ok?'meets':'hasError'))),h('button',{type:'button',id:'huntReview-'+(q?q+'-':'')+i,'aria-label':t('look')+' '+(i+1),onclick:()=>openReview(i,s)},t('look')))}))]),actions)]}
  function save2(kind,list){const r=report(list),body=kind==='csv'?'\ufeff'+r.csv:typeof r.json==='string'?r.json:JSON.stringify(r.json,null,2);download(new Blob([body],{type:kind==='csv'?'text/csv;charset=utf-8':'application/json'}),fileName(list)+'.'+kind)}
  // The name tells the files of a class apart: code, what it holds, date, session.
- function fileName(list){const codes=[...new Set(list.map(s=>s.code).filter(Boolean))],d=new Date(),two=v=>String(v).padStart(2,'0'),one=list.length===1?list[0]:null;return ['cad-student-lab',codes.length===1?codes[0]:codes.length?'several-codes':'no-code',one?one.mode==='test'?'test-'+one.form:'practice':list.length+'-sessions',d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate()),(one||list.at(-1))?.id].filter(Boolean).join('_')}
+ function fileName(list){const codes=[...new Set(list.map(s=>s.code).filter(Boolean))],d=new Date(),two=v=>String(v).padStart(2,'0'),one=list.length===1?list[0]:null;return ['cad-student-lab',codes.length===1?codes[0]:codes.length?'several-codes':'no-code',one?one.mode==='test'?'test-'+one.form:'practice':list.every(s=>s.path&&s.path===list[0].path)?'all-steps':list.length+'-sessions',d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate()),(one||list.at(-1))?.id].filter(Boolean).join('_')}
 
  // ---------- local automated checks only (?audit=1 on 127.0.0.1) ----------
  if(audit)Object.assign(audit,{
-  hunt:()=>({open:isOpen,entered,screen,working,lang,case:current?.id??null,shown:shownId,mode:session?.mode??null,form:session?.form??null,assigned:session?.assigned??null,ticking,seenMs:session?.seenMs??null,saveFailed,answers:session?.answers.length??0,draft:draft&&structuredClone(draft),tools:tools&&{...tools},marking,note,sessions:sessions.length,stress:stress?.state(),parts:view.parts.length}),
-  huntInspect:()=>inspect.state(),huntTruth:()=>current?structuredClone(current.truth):null,huntCases:()=>CASES.map(c=>({id:c.id,form:c.form,origin:c.origin,ok:c.truth.ok,fixed:c.fixed||null,load:!!c.load,types:errorsOf(c).map(e=>e.type),title:c.title[lang]})),
+  hunt:()=>({open:isOpen,entered,screen,working,lang,case:current?.id??null,shown:shownId,mode:session?.mode??null,form:session?.form??null,path:session?.path??null,step:session?.step??null,assigned:session?.assigned??null,ticking,seenMs:session?.seenMs??null,saveFailed,answers:session?.answers.length??0,draft:draft&&structuredClone(draft),tools:tools&&{...tools},marking,note,sessions:sessions.length,stress:stress?.state(),parts:view.parts.length}),
+  huntInspect:()=>inspect.state(),huntTruth:()=>current?structuredClone(current.truth):null,huntReasons:()=>current&&session?reasonsFor(session,current).map(r=>REASONS[current.id].find(q=>q.en===r.en).error):null,huntCases:()=>CASES.map(c=>({id:c.id,form:c.form,origin:c.origin,ok:c.truth.ok,fixed:c.fixed||null,load:!!c.load,types:errorsOf(c).map(e=>e.type),title:c.title[lang]})),
   /** Pixel of a program point in the present view. */
   huntPixel:p=>{const v=new THREE.Vector3(...p).project(view.camera),b=canvas.getBoundingClientRect();return {x:b.left+(v.x+1)*b.width/2,y:b.top+(1-v.y)*b.height/2}},
   /** Turns the camera until the wanted point lies on a visible surface; returns the pixel to click and how far (mm) that surface point is. */
