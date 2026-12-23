@@ -1,0 +1,5 @@
+// every asked case answered correctly by clicking the real model: tests A, B and the whole practice pool
+import {launch,built,hunt,ready,openLab,fill} from './hunt-smoke-lib-100.mjs';const L=await launch();
+await Promise.all([['A'],['B'],['practice']].map(async([m])=>{const p=await L.page();await p.goto(L.url);await built(p);await openLab(p);await p.check('#huntMode-'+m);await p.click('#huntStart');await ready(p);let n=0;const bad=[];const want=(await p.evaluate(()=>window.__cadAudit.huntCases())).filter(c=>c.form===(m==='practice'?null:m)&&!c.id.endsWith('-ref')).length;
+ while((await hunt(p)).screen==='case'&&n<20){const id=(await hunt(p)).case,r=await fill(p,true);await p.click('#huntSubmit');n++;if(m==='practice'){if(!await p.locator('#huntFeedback.good').count())bad.push(id+' far '+r.far);await p.click('#huntNext')}await ready(p)}
+ if(bad.length||!n||m!=='practice'&&n!==want)process.exitCode=1;console.log(m,n+' parts',(await p.locator('.hunt-tiles').innerText()).replace(/\s+/g,' '),bad);await p.close()}));if(L.problems.length)process.exitCode=1;console.log('page problems',L.problems);await L.close();
