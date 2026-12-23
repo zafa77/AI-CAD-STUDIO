@@ -64,11 +64,14 @@ function fillGrid(v,t,h,origin,nx,ny,nz,flip){const solid=new Uint8Array(nx*ny*n
 
 export const VOXEL_LIMITS={min:1000,max:120000};
 const clampVoxels=m=>{const n=Math.floor(Number(m));return Number.isFinite(n)?Math.min(VOXEL_LIMITS.max,Math.max(VOXEL_LIMITS.min,n)):NaN};
-export function voxelize(vertices,triangles,{maxVoxels=40000,maxCells=3e7}={}){maxVoxels=clampVoxels(maxVoxels);if(!(maxVoxels>0))throw new Error('maxVoxels must be a number.');const v=vertices,t=triangles,[a,b]=bbox(v),ext=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];
+export function voxelize(vertices,triangles,{maxVoxels=40000,maxCells=3e7,cell=0,align=null}={}){maxVoxels=clampVoxels(maxVoxels);if(!(maxVoxels>0))throw new Error('maxVoxels must be a number.');const v=vertices,t=triangles,[a,b]=bbox(v),ext=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];
   if(!(ext.every(Number.isFinite))||t.length<3)return {h:0,origin:a,nx:0,ny:0,nz:0,solid:new Uint8Array(0)};
   let V=signedVolume(v,t);const flip=V<0;V=Math.abs(V);const bv=Math.max(1e-12,ext[0]*ext[1]*ext[2]);if(!(V>0))V=bv;
   const minDim=Math.min(...ext.filter(e=>e>0)),snap=h=>{const n=Math.floor(minDim/h+1e-9);return n>=1?minDim/n:h};
   let h=snap(Math.cbrt(V/maxVoxels));
+  // RC46: a given voxel size (a whole part of the wall thickness) keeps thin plates exactly 1, 2, … voxels thick, as long as it stays within the limits.
+  // align: [x|null,y|null,z|null], coordinates that must lie on a grid plane, so that a plate face never runs through voxel centres.
+  if(cell>0){const back=[0,1,2].map(k=>{const q=align?.[k];if(!Number.isFinite(q))return 0;const m=(q-a[k])/cell,f=m-Math.floor(m+1e-6);return f<1e-6?0:(1-f)*cell}),lo=a.map((x,k)=>x-back[k]),n=ext.map((e,k)=>Math.max(1,Math.ceil((e+back[k])/cell-1e-6)));if((n[0]+1)*(n[1]+1)*(n[2]+1)<=maxCells){const g=fillGrid(v,t,cell,lo,...n,flip);if(g.count&&g.count<=VOXEL_LIMITS.max)return {h:cell,origin:lo,nx:n[0],ny:n[1],nz:n[2],...g}}}
   for(let it=0;it<12;it++){while((Math.floor(ext[0]/h)+1)*(Math.floor(ext[1]/h)+1)*(Math.floor(ext[2]/h)+1)>maxCells)h=snap(h*1.25)*1.0000001;
     const nx=Math.max(1,Math.ceil(ext[0]/h-1e-9)),ny=Math.max(1,Math.ceil(ext[1]/h-1e-9)),nz=Math.max(1,Math.ceil(ext[2]/h-1e-9)),{solid,count}=fillGrid(v,t,h,a,nx,ny,nz,flip);
     if(count<=maxVoxels||it===11)return {h,origin:[a[0],a[1],a[2]],nx,ny,nz,solid,count};
@@ -126,18 +129,19 @@ export function feaStresses(M,u,solid=M.solid){const {E,h,origin,nx,ny,nz,elems,
   return {vm,cen,maxVM,maxE}}
 // Shared set-up (RC41): voxelization, nodes, fixed/load node selection, held check, unit-cube element, load vector.
 // Used by solveStress and by topo-100.mjs (topology optimization). Returns {ok:false,error} or the model.
-export function feaModel({vertices,triangles,material,fixed,load,maxVoxels=40000}={}){
+export function feaModel({vertices,triangles,material,fixed,load,maxVoxels=40000,cell:size=0,align=null}={}){
   const warnings=[],v=vertices,t=triangles;
   const mv=clampVoxels(maxVoxels);if(!(mv>0))return {ok:false,error:'Detail (maxVoxels) must be a number between '+VOXEL_LIMITS.min+' and '+VOXEL_LIMITS.max+'.'};
   if(mv!==Number(maxVoxels))warnings.push('Detail limited to '+mv+' voxels (allowed range '+VOXEL_LIMITS.min+'–'+VOXEL_LIMITS.max+').');maxVoxels=mv;
   if(!v||!t||t.length<3)return {ok:false,error:'No mesh to analyse.'};
   const mat=material||MATERIALS.pla,E=+mat.E,nu=+mat.nu,Y=+mat.yield;if(!(E>0)||!(nu>-1&&nu<.5)||!(Y>0))return {ok:false,error:'Invalid material (E, nu, yield).'};
-  if(!fixed||!fixed.length)return {ok:false,error:'No fixed face selected: pick the face where the part is held.'};
-  if(!load||!load.triangles||!load.triangles.length)return {ok:false,error:'No load face selected: pick the face where the force acts.'};
+  // RC46: instead of triangles, a place can be given as a box, {within:[[x,y,z],[x,y,z]]}: all surface nodes inside it
+  if(!fixed||!fixed.length&&!fixed.within)return {ok:false,error:'No fixed face selected: pick the face where the part is held.'};
+  if(!load||!load.within&&(!load.triangles||!load.triangles.length))return {ok:false,error:'No load face selected: pick the face where the force acts.'};
   const F=(load.force||[]).map(Number);if(F.length!==3||!F.every(Number.isFinite)||!Math.hypot(...F))return {ok:false,error:'Force must be a non-zero vector [Fx,Fy,Fz] in N.'};
   if(!t.every(i=>Number.isInteger(+i)&&i>=0&&3*i+2<v.length))return {ok:false,error:'Mesh triangle indices are out of range.'};
   try{const {open}=adjacency(v,t);if(open)warnings.push(`The mesh is not closed (${open} edges not shared by exactly 2 triangles); the voxel shape may differ from the part.`)}catch{}
-  const vox=voxelize(v,t,{maxVoxels}),{h,origin,nx,ny,nz,solid}=vox;
+  const vox=voxelize(v,t,{maxVoxels,cell:size,align}),{h,origin,nx,ny,nz,solid}=vox;
   if(!vox.count)return {ok:false,error:'Empty voxelization: the mesh is not a closed solid or is too thin.'};
   const NX=nx+1,NY=ny+1,NZ=nz+1,cell=(i,j,k)=>i+nx*(j+ny*k),nid=(I,J,K)=>I+NX*(J+NY*K);
   // nodes used by solid voxels; mask bit (a+2b+4c) = voxel (I-1+a,J-1+b,K-1+c) is solid
@@ -153,9 +157,10 @@ export function feaModel({vertices,triangles,material,fixed,load,maxVoxels=40000
         for(let K=lo[2];K<=hi[2];K++)for(let J=lo[1];J<=hi[1];J++)for(let I=lo[0];I<=hi[0];I++){const g=nid(I,J,K);if(!used[g]||gmask[g]===255)continue;const n=gidx[g];if(sel.has(n))continue;
           if(ptTriDist2(origin[0]+I*h,origin[1]+J*h,origin[2]+K*h,v,A,B,C)<=r2)sel.add(n)}}
       if(sel.size>=4||f===1.5){if(sel.size&&sel.size<4)warnings.push(`The ${label} face touches only ${sel.size} grid nodes; the result near it is coarse.`);if(f>.55&&sel.size)warnings.push(`The ${label} face is not aligned with the voxel grid; nodes up to ${f.toFixed(2)}·h away were used.`);return [...sel]}}return []};
-  const fixedNodes=pick(fixed,'fixed');if(fixedNodes.length<3)return {ok:false,error:'The fixed face touches too few voxel nodes to hold the part; pick a larger face.'};
+  const inBox=([lo,hi])=>{const L=[],s=.55*h;for(let n=0;n<N;n++){if(mask[n]===255)continue;const g=gOf[n],I=g%NX,J=((g-I)/NX)%NY,K=(g-I-NX*J)/(NX*NY),p=[origin[0]+I*h,origin[1]+J*h,origin[2]+K*h];if(p.every((c,k)=>c>=lo[k]-s&&c<=hi[k]+s))L.push(n)}return L};
+  const fixedNodes=fixed.within?inBox(fixed.within):pick(fixed,'fixed');if(fixedNodes.length<3)return {ok:false,error:'The fixed face touches too few voxel nodes to hold the part; pick a larger face.'};
   const isFixed=new Uint8Array(N);for(const n of fixedNodes)isFixed[n]=1;
-  let loadNodes=pick(load.triangles,'load');const lost=loadNodes.filter(n=>isFixed[n]).length;loadNodes=loadNodes.filter(n=>!isFixed[n]);
+  let loadNodes=load.within?inBox(load.within):pick(load.triangles,'load');const lost=loadNodes.filter(n=>isFixed[n]).length;loadNodes=loadNodes.filter(n=>!isFixed[n]);
   if(!loadNodes.length)return {ok:false,error:'No load nodes: the load face is empty on the voxel grid or coincides with the fixed face.'};
   if(lost)warnings.push(`${lost} load nodes lie on the fixed face and were ignored.`);
   // held check: voxels connected by shared faces to a voxel that touches a fixed node
@@ -187,8 +192,8 @@ export function feaModel({vertices,triangles,material,fixed,load,maxVoxels=40000
   if(!(wsum>0)){for(const n of loadNodes)wt[n]=1;wsum=loadNodes.length}
   const n3=3*N,f=new Float64Array(n3),sc=1/(E*h);for(const n of loadNodes)for(let d=0;d<3;d++)f[3*n+d]=F[d]*wt[n]/wsum*sc;
   return {ok:true,warnings,v,t,E,nu,Y,F,h,origin,nx,ny,nz,solid,N,NX,NY,NZ,gidx,gOf,mask,nbr,isFixed,fixedNodes,loadNodes,elems,eOf,NE,eNodes,Ke,D,R,stencil,pre,nzList,matvec,precond,n3,f}}
-export function solveStress({vertices,triangles,material,fixed,load,maxVoxels=40000,tol=1e-6,maxIter=8000,onProgress}={}){
-  const T0=Date.now(),M=feaModel({vertices,triangles,material,fixed,load,maxVoxels});if(!M.ok)return M;
+export function solveStress({vertices,triangles,material,fixed,load,maxVoxels=40000,cell:size=0,align=null,tol=1e-6,maxIter=8000,onProgress}={}){
+  const T0=Date.now(),M=feaModel({vertices,triangles,material,fixed,load,maxVoxels,cell:size,align});if(!M.ok)return M;
   const {warnings,v,E,nu,Y,h,origin,nx,ny,nz,solid,N,elems,eOf,NE,fixedNodes,loadNodes,matvec,precond,n3,f}=M,cell=(i,j,k)=>i+nx*(j+ny*k);
   const u=new Float64Array(n3),r=Float64Array.from(f),z=new Float64Array(n3),p=new Float64Array(n3),Ap=new Float64Array(n3);
   let fn=0;for(let i=0;i<n3;i++)fn+=f[i]*f[i];fn=Math.sqrt(fn);precond(r,z);p.set(z);let rz=0;for(let i=0;i<n3;i++)rz+=r[i]*z[i];
@@ -214,4 +219,4 @@ export function solveStress({vertices,triangles,material,fixed,load,maxVoxels=40
   if(onProgress)onProgress(1);
   return {ok:true,maxVonMises:maxVM,safetyFactor:maxVM>0?Y/maxVM:Infinity,maxDisplacement:maxD,voxelCount:NE,h,iterations:it,converged,vertexStress,warnings,
     material:{E,nu,yield:Y},fixedNodes:fixedNodes.length,loadNodes:loadNodes.length,elapsedMs:Date.now()-T0,
-    elements:{centres:cen,vonMises:vm},grid:{origin,nx,ny,nz}}}
+    elements:{centres:cen,vonMises:vm},nodes:{index:Int32Array.from(M.gOf),disp},hottest:maxE<0?null:[cen[3*maxE],cen[3*maxE+1],cen[3*maxE+2]],grid:{origin,nx,ny,nz}}}

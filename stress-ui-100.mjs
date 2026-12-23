@@ -3,10 +3,10 @@
 // Simplified estimate for comparing designs, not a certified analysis.
 import {faceRegion,MATERIALS} from './fea-100.mjs';
 import {writeSTL} from './scan-mesh-100.mjs';
+import {STOPS,stressRGB,sampler,refined} from './stress-view-100.mjs';
+export {stressRGB};
 const $=id=>document.getElementById(id);
 const DIRS={down:[0,0,-1],up:[0,0,1],px:[1,0,0],nx:[-1,0,0],py:[0,1,0],ny:[0,-1,0]};
-const STOPS=[[0,[44,92,255]],[1/3,[47,211,90]],[2/3,[255,224,74]],[1,[255,59,48]]];
-export function stressRGB(t){t=Math.min(1,Math.max(0,Number.isFinite(t)?t:0));for(let i=1;i<STOPS.length;i++)if(t<=STOPS[i][0]){const [a,ca]=STOPS[i-1],[b,cb]=STOPS[i],u=(t-a)/(b-a);return ca.map((c,k)=>Math.round(c+(cb[k]-c)*u))}return STOPS[STOPS.length-1][1]}
 const fmt=(v,d=2)=>!Number.isFinite(v)?'—':Math.abs(v)>=1000?v.toFixed(0):Math.abs(v)>=1?v.toFixed(d):v.toPrecision(3);
 export function setupStress({THREE,view,message=()=>{}}){
  const canvas=view.renderer.domElement,ray=new THREE.Raycaster();
@@ -60,22 +60,7 @@ export function setupStress({THREE,view,message=()=>{}}){
  function legend(max,yieldMPa){const c=$('feaLegend'),w=c.width=280,h=c.height=42,x=c.getContext('2d');c.hidden=false;x.clearRect(0,0,w,h);const gr=x.createLinearGradient(8,0,w-8,0);for(const [t] of STOPS.concat([[.5],[.16],[.83]]).sort((a,b)=>a[0]-b[0]))gr.addColorStop(t,'rgb('+stressRGB(t).join(',')+')');x.fillStyle=gr;x.fillRect(8,4,w-16,14);x.fillStyle='#c9d6cf';x.font='11px system-ui,sans-serif';x.textBaseline='top';x.textAlign='left';x.fillText('0',8,24);x.textAlign='right';x.fillText(fmt(max)+' MPa',w-8,24);
   if(yieldMPa>0&&yieldMPa<=max){const px=8+(w-16)*yieldMPa/max;x.strokeStyle='#ffffff';x.lineWidth=2;x.beginPath();x.moveTo(px,1);x.lineTo(px,21);x.stroke();x.textAlign=px>w*.6?'right':'center';if(px<w-70)x.fillText('yield '+fmt(yieldMPa,0),px,24)}
   c.setAttribute('aria-label','Stress colour scale from 0 (blue) to '+fmt(max)+' MPa (red)'+(yieldMPa<=max?', yield '+yieldMPa+' MPa marked':''))}
- // Nearest-element stress lookup from the solver's voxel grid (optional extra output); null when absent.
- function sampler(r){const el=r.elements,gr=r.grid,h=r.h;if(!el?.centres||!el?.vonMises||!gr?.origin||!(h>0))return null;const {origin:o,nx,ny,nz}=gr,C=el.centres,V=el.vonMises,map=new Int32Array(nx*ny*nz).fill(-1),cl=(v,n)=>Math.min(n-1,Math.max(0,v));
-  for(let e=0;e<V.length;e++){const i=cl(Math.floor((C[3*e]-o[0])/h),nx),j=cl(Math.floor((C[3*e+1]-o[1])/h),ny),k=cl(Math.floor((C[3*e+2]-o[2])/h),nz);map[i+nx*(j+ny*k)]=e}
-  return (x,y,z)=>{const ci=cl(Math.floor((x-o[0])/h),nx),cj=cl(Math.floor((y-o[1])/h),ny),ck=cl(Math.floor((z-o[2])/h),nz);let best=-1,bd=Infinity;
-   for(let R=0;R<=3&&best<0;R++)for(let k=Math.max(0,ck-R);k<=Math.min(nz-1,ck+R);k++)for(let j=Math.max(0,cj-R);j<=Math.min(ny-1,cj+R);j++)for(let i=Math.max(0,ci-R);i<=Math.min(nx-1,ci+R);i++){const e=map[i+nx*(j+ny*k)];if(e<0)continue;const d=(C[3*e]-x)**2+(C[3*e+1]-y)**2+(C[3*e+2]-z)**2;if(d<bd){bd=d;best=e}}
-   return best>=0?V[best]:0}}
- // Display copy of the mesh with large triangles split to about the voxel size, so the colour field is not
- // limited to the CAD tessellation (a box face is only 2 triangles). Positions and normals are interpolated.
- function refined(geometry,h,budget=250000){const P=geometry.attributes.position.array,N=geometry.attributes.normal?.array,I=geometry.index?.array,T=I?I.length/3:P.length/9,id=(t,c)=>I?I[t*3+c]:t*3+c;
-  let area=0;for(let t=0;t<T;t++){const a=id(t,0)*3,b=id(t,1)*3,c=id(t,2)*3,u=[P[b]-P[a],P[b+1]-P[a+1],P[b+2]-P[a+2]],w=[P[c]-P[a],P[c+1]-P[a+1],P[c+2]-P[a+2]];area+=Math.hypot(u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0])/2}
-  const edge=Math.max(1.5*h,Math.sqrt(4*area/Math.max(1,budget-T))),pos=[],nor=[],L=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]),mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2,(p[2]+q[2])/2];
-  const split=(a,b,c,na,nb,nc,d)=>{const e=[L(a,b),L(b,c),L(c,a)],m=e.indexOf(Math.max(...e));if(e[m]<=edge||d>=14||pos.length/9>=budget){pos.push(...a,...b,...c);nor.push(...na,...nb,...nc);return}
-   if(m===0){const x=mid(a,b),nx=mid(na,nb);split(a,x,c,na,nx,nc,d+1);split(x,b,c,nx,nb,nc,d+1)}else if(m===1){const x=mid(b,c),nx=mid(nb,nc);split(a,b,x,na,nb,nx,d+1);split(a,x,c,na,nx,nc,d+1)}else{const x=mid(c,a),nx=mid(nc,na);split(a,b,x,na,nb,nx,d+1);split(x,b,c,nx,nb,nc,d+1)}};
-  for(let t=0;t<T;t++){const v=[0,1,2].map(c=>id(t,c)),p=v.map(i=>[P[i*3],P[i*3+1],P[i*3+2]]),n=v.map(i=>N?[N[i*3],N[i*3+1],N[i*3+2]]:[0,0,0]);split(...p,...n,0)}
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));if(N)g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));else g.computeVertexNormals();return g}
- function paint(mesh,r,max){const sample=sampler(r),g=sample?refined(mesh.geometry,r.h):mesh.geometry.clone(),n=g.attributes.position.count,P=g.attributes.position.array,col=new Float32Array(n*3),c=new THREE.Color();
+ function paint(mesh,r,max){const sample=sampler(r),g=sample?refined(THREE,mesh.geometry,r.h):mesh.geometry.clone(),n=g.attributes.position.count,P=g.attributes.position.array,col=new Float32Array(n*3),c=new THREE.Color();
   for(let i=0;i<n;i++){const v=sample?sample(P[i*3],P[i*3+1],P[i*3+2]):r.vertexStress[i]||0,[R,G,B]=stressRGB(max>0?v/max:0);c.setRGB(R/255,G/255,B/255,THREE.SRGBColorSpace);col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b}
   g.setAttribute('color',new THREE.BufferAttribute(col,3));const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,metalness:.05,roughness:.6}));o.userData.stressMark=true;
   // The stress view is a separate mesh: the body's own material (and its stored colour) is never modified.

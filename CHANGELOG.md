@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 1.0.0 RC46 — „Fă o piesă și încearc-o”
+- Buton nou, „Make & try”: scrii ce vrei („cârlig de perete care ține 5 kg”), vezi piesa, apeși „Încearcă”. Piesa se îndoaie pe ecran și se colorează; roșu înseamnă limita materialului. Totul în browser, fără cont și fără AI online.
+- Patru piese cu mărimi reglabile: cârlig, raft, consolă, suport de ghiveci (`try-parts-100.mjs`). Prinderea de perete și locul greutății se aleg singure. Prima variantă are mărimi obișnuite și nu este calculată pentru greutatea cerută: asta află studentul.
+- După încercare: rezultat (nu ține / la limită / se îndoaie prea mult / ține), explicația cu cifre, greutatea la care ar ceda, formula din manual (σ = M/W) lângă rezultatul aplicației. „Repar-o”: grosime, lungime, nervură, material; apoi înainte și acum, alăturate.
+- Pentru alte obiecte: cererea se copiază într-un chat AI gratuit și răspunsul se lipește înapoi; piesa se încearcă la fel, iar cererea de reparare conține cifrele găsite.
+- Calcul: locurile de prindere și de sarcină pot fi date ca zone, iar grila de voxeli se aliniază la fața brațului, ca plăcile subțiri să nu-și schimbe grosimea. Deplasarea se poate citi în orice punct (`stress-view-100.mjs`, comun cu Strength check).
+- Verificat față de formulă pe cele patru piese, fără nervură: diferență sub 5 % în browser la valorile inițiale, cu excepția raftului (8 %); la alte mărimi măsurate, până la ~20 %.
+- Limite: estimare liniar-elastică; nu verifică șuruburile, peretele sau lipirea dintre straturile printate; pragurile (rezervă de 2 ori, săgeată 1/50) sunt alese de noi; la capătul nervurii tensiunea depinde de finețea grilei; piesele sunt făcute cu reguli, nu de un AI; răspunsul AI din teste este scris de mână.
+
 ## 1.0.0 RC45 — Laborator mai simplu, cu „De ce este greșit?”
 - Fiecare piesă are patru pași, afișați pe rând: citești cerința, spui „Corectă” sau „Greșită”, apeși pe locul greșelii, alegi motivul din trei variante scurte (`hunt-reasons-100.mjs`, română și engleză). Tipul greșelii nu se mai alege: rezultă din locul marcat. Explicația cu cuvintele proprii este opțională, iar siguranța are trei trepte.
 - Motivele apar abia după ce locul este marcat, ca să nu dea greșeala de gol. Dacă studentul schimbă apoi locul sau răspunsul, raportul arată asta (`revised`). Piesele corecte au și ele trei motive, toate false.
