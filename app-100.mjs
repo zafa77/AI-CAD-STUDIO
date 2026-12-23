@@ -5,8 +5,8 @@ import {setupDrawing} from './drawing-ui-100.mjs'
 import {setupScan} from './scan-ui-100.mjs';
 import {setupStress} from './stress-ui-100.mjs';
 import {setupIsometric} from './isometric-ui-100.mjs';
-import {ensembleOrder,evaluateCandidate,rankCandidates} from './ensemble-097.mjs';
-import {decodeTextPlan,externalBrief} from './text-plan-096.mjs';
+import {ensembleOrder,evaluateCandidate,rankCandidates,modelDownloads} from './ensemble-097.mjs';
+import {decodePlan,checkPlan,planRequest,correctionRequest,suggestions,unknownName} from './plan-100.mjs';
 import {labels,opNames,specialFields,editSpecial} from './dimensions-095.mjs';
 import {componentsOf,stepsOf,componentLabel} from './components-100.mjs';
 import {removeSelected,projectSpec} from './delete-100.mjs';
@@ -16,11 +16,11 @@ import {TransformControls} from 'three/addons/controls/TransformControls.js';
 import {examples} from './program-090.mjs';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {schema,defaults,parseLocal,classifyIntent,validateIntent} from './spec-095.mjs';
+import {schema,defaults,parseLocal,classifyIntent,validateIntent,unknownMessage} from './spec-095.mjs';
 import {examplePrompts} from './industrial-100.mjs';
 const $=id=>document.getElementById(id);
 let current=defaults('gear'),history=[],cursor=-1,revision=null,busy=false,dirty=false,wire=false,mode='text',attached=null,logs=[],requestId=0,worker,pending=new Map(),model=null,view=null;
-let localWorker=null,localPending=null,localSeq=0,observation=null,proposal=null;let engineMode='auto',idleAI=null,forceAI=false,modelChoice='ensemble',cloud=null,cloudAbort=null;let aiCancelled=false,availablePlans=[];
+let localWorker=null,localPending=null,localSeq=0,observation=null,proposal=null;let engineMode='auto',idleAI=null,forceAI=false,modelChoice='ensemble',cloud=null,cloudAbort=null;let aiCancelled=false,availablePlans=[],aiChosen=false,hasGPU=null,unknownPrompt='',planProblem='';
 let scan=null,stress=null,scanSaved=null,drawingFields=null,liveTimer=null,editSeq=0,liveBuilding=false,liveAt=0,workerRestarts=0;
 function recordSpec(spec,source,startedAt=Date.now()){({history,cursor,liveAt}=recordRevision({history,cursor,liveAt},spec,source,startedAt));if(liveAt)liveAt=Date.now()}
 function cancelLive(){clearTimeout(liveTimer);liveTimer=null;}
@@ -32,7 +32,7 @@ const icon={program:'⎔',cube:'▣',egg:'◒',ellipsoid:'⬭',cone:'△',frustu
 let kernelNote='';
 function msg(s,err=false){$('message').textContent=s+(kernelNote&&!err?' '+kernelNote:'');$('message').classList.toggle('error',err)}
 function log(event,detail={}){logs.push({event,at:new Date().toISOString(),...detail});if(logs.length>500)logs.shift()}
-function controls(){const locked=busy||dragging;document.querySelectorAll('#parameters input,#parameters select,#parameters textarea').forEach(x=>x.disabled=locked&&!liveBuilding);$('liveDimensions').disabled=locked&&!liveBuilding;document.querySelectorAll('[data-type],#textMode,#imageMode,#image,#clearImage,#isoOpen,#settings,#open,#acceptProposal,#rejectProposal,#prompt,#tryAI,#externalPlan,#candidateSelect,#candidateApply,#drawingBuild,#drawingCalibrate,#drawingApplyScale,#drawingPrecision,#drawingInk,#drawingNativeSVG,#drawingContrast,#drawingThreshold,#drawingGap,#drawingAuto,#drawingSemantic,#drawingCurved,#drawingAddCircle,#drawingAddSlot,#drawingCancelEdit,#drawingVariants,#drawingWidth,#drawingThickness,#drawingUnit,#drawingRefLength,#traceHoles input,#nestedContours select,#examples button').forEach(x=>x.disabled=locked);const disabled=locked||!revision||dirty;document.querySelectorAll('[data-format]').forEach(x=>x.disabled=disabled);['apply','generate'].forEach(x=>$(x).disabled=locked);$('apply').disabled=locked||!current;$('drawingBuild').disabled=locked||!drawing.hasTrace();$('deleteBody').disabled=locked||!current||selection<0||dirty;$('cancelAI').disabled=!busy;$('redo').disabled=locked||cursor>=history.length-1;$('undo').disabled=locked||cursor<1;$('save').disabled=locked;for(const id of ['selectTool','moveTool','rotateTool','snapTool','bodySelect','pieceColor','resetPose','poseApply'])$(id).disabled=locked||dirty||!revision||(id!=='bodySelect'&&id!=='selectTool'&&id!=='moveTool'&&id!=='rotateTool'&&id!=='snapTool'&&selection<0);if(view?.gizmo){view.gizmo.enabled=!busy&&!dirty;view.gizmo.getHelper().visible=!busy&&!dirty&&selection>=0&&toolMode!=='select';}}
+function controls(){const locked=busy||dragging;document.querySelectorAll('#parameters input,#parameters select,#parameters textarea').forEach(x=>x.disabled=locked&&!liveBuilding);$('liveDimensions').disabled=locked&&!liveBuilding;document.querySelectorAll('[data-type],#textMode,#imageMode,#image,#clearImage,#isoOpen,#settings,#open,#acceptProposal,#rejectProposal,#prompt,#unknownCard button,#unknownCard textarea,#externalPlan,#candidateSelect,#candidateApply,#drawingBuild,#drawingCalibrate,#drawingApplyScale,#drawingPrecision,#drawingInk,#drawingNativeSVG,#drawingContrast,#drawingThreshold,#drawingGap,#drawingAuto,#drawingSemantic,#drawingCurved,#drawingAddCircle,#drawingAddSlot,#drawingCancelEdit,#drawingVariants,#drawingWidth,#drawingThickness,#drawingUnit,#drawingRefLength,#traceHoles input,#nestedContours select,#examples button').forEach(x=>x.disabled=locked);$('tryAI').disabled=locked||engineMode!=='cloud'&&!hasGPU;const disabled=locked||!revision||dirty;document.querySelectorAll('[data-format]').forEach(x=>x.disabled=disabled);['apply','generate'].forEach(x=>$(x).disabled=locked);$('apply').disabled=locked||!current;$('drawingBuild').disabled=locked||!drawing.hasTrace();$('deleteBody').disabled=locked||!current||selection<0||dirty;$('cancelAI').disabled=!busy;$('redo').disabled=locked||cursor>=history.length-1;$('undo').disabled=locked||cursor<1;$('save').disabled=locked;for(const id of ['selectTool','moveTool','rotateTool','snapTool','bodySelect','pieceColor','resetPose','poseApply'])$(id).disabled=locked||dirty||!revision||(id!=='bodySelect'&&id!=='selectTool'&&id!=='moveTool'&&id!=='rotateTool'&&id!=='snapTool'&&selection<0);if(view?.gizmo){view.gizmo.enabled=!busy&&!dirty;view.gizmo.getHelper().visible=!busy&&!dirty&&selection>=0&&toolMode!=='select';}}
 function info(){const p=current.params;let t='Parametric dimensions · mm';if(current.type==='gear')t='Pitch Ø = m × z = '+(p.module*p.teeth).toFixed(2)+' mm\nOutside Ø = m × (z + 2) = '+(p.module*(p.teeth+2)).toFixed(2)+' mm\nRoot Ø = '+(p.module*(p.teeth-2.5)).toFixed(2)+' mm\nSampled involute; approximate root/tip. Educational use.';if(current.type==='custom'&&current.ops.some(o=>o.op==='body'))t=current.ops.length+' independent bodies · edit dimensions and XYZ position for each body below. Rebuild to apply.';if(current.type==='program')t=current.steps.length+' ordered CAD operations. Edit arguments, references and sketch coordinates in the plan. Engineering intent still requires review.';if(current.type==='cube')t='Equal edges: '+p.side+' mm · Volume: '+(p.side**3).toLocaleString()+' mm³';if(current.type==='egg'||current.type==='ellipsoid')t='Smooth revolved Bézier profile · approximate organic geometry. Height and maximum diameter are editable.';if(current.type==='plate')t=p.hole?'4 through-holes · centre inset '+p.margin+' mm':'Solid plate, no holes';if(current.type==='washer')t='Radial wall = '+((p.diameter-p.bore)/2).toFixed(2)+' mm';if(current.type==='flange')t=p.holes+' holes on Ø '+p.pcd+' mm pitch circle';if(current.drawing)t='Raster reconstruction · '+current.drawing.holes.filter(h=>h.enabled&&h.mode!=='pocket').length+' through cuts · '+current.drawing.holes.filter(h=>h.enabled&&h.mode==='pocket').length+' pockets · '+current.drawing.holes.filter(h=>!h.enabled&&h.nested).length+' reference contours. '+(current.drawing.scaleVerified?'Scale calibrated by user.':'Demonstration / user-entered scale. Verify before manufacture.');$('insight').textContent=t;$('insight').style.whiteSpace='pre-line'}
 async function cloudRequest(payload){if(!cloud)throw Error('Cloud AI is not configured. Open AI setup.');cloudAbort=new AbortController();const timeout=setTimeout(()=>cloudAbort?.abort(),60000);try{const r=await fetch(cloud.url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cloud.token},body:JSON.stringify(payload),signal:cloudAbort.signal});if(!r.ok)throw Error('Cloud AI HTTP '+r.status+(r.status===429?' · quota exhausted':''));return await r.json()}finally{clearTimeout(timeout);cloudAbort=null}}
 function aiRequest(payload){return engineMode==='cloud'?cloudRequest(payload):localRequest(payload)}
@@ -198,9 +198,46 @@ function renderCandidates(){
 }
 $('candidateApply').onclick=async()=>{if(busy||dragging)return;const p=availablePlans[Number($('candidateSelect').value)];if(p&&await build(p.spec,true,null,'ensemble-alternative',{model:p.model,notes:p.notes,preflight:p.preflight,evaluation:p.evaluation})){msg(p.model+' · '+p.evaluation.checked+'. '+p.notes)}};
 function generationState(text,warning=false){const el=$('generationState');el.hidden=!text;el.textContent=text;el.classList.toggle('warn',warning);}
-function resetProposal(){proposal=null;$('proposalPanel').hidden=true;$('proposalText').textContent=''}
+function resetProposal(){hideUnknown();proposal=null;$('proposalPanel').hidden=true;$('proposalText').textContent=''}
+// RC43: nothing recognises the brief. The card under the Build button gives three ways on; none of them starts by itself.
+function hideUnknown(){$('unknownCard').hidden=true;$('tryAI').hidden=true}
+function planStatus(text,kind=''){const el=$('unknownError');el.textContent=text;el.className=kind}
+async function showUnknown(prompt,why){
+ const name=unknownName(prompt),near=suggestions(prompt);
+ if(prompt!==unknownPrompt){$('unknownAnswer').value='';unknownPrompt=prompt}planStatus('');$('unknownFix').hidden=true;$('unknownRequestBox').open=false;
+ $('unknownTitle').textContent='I don\'t have “'+name+'” yet';$('unknownWhy').textContent=why||'Nothing was built: the 3D view still shows the previous model. Pick a way to get it, all free:';
+ $('unknownRequest').value=planRequest(prompt);
+ $('closestTitle').textContent=near.similar?'Closest models I have':'Nothing similar in the library. Models I do have:';$('closestWay').hidden=!near.items.length;
+ $('closest').replaceChildren(...near.items.map(({title,brief})=>{const b=document.createElement('button');b.type='button';b.textContent=title;b.title='Build: '+brief;b.onclick=()=>{if(busy||dragging)return;$('prompt').value=brief;generate().then(showModel)};return b}));
+ $('unknownCard').hidden=false;$('tryAI').hidden=false;localNote();controls();$('unknownCard').scrollIntoView({block:'start'});log('unknown_object',{prompt,suggestions:near.items.map(x=>x.title)});
+ if(hasGPU===null){hasGPU=false;try{hasGPU=!!await navigator.gpu?.requestAdapter()}catch{}localNote();controls()}
+}
+function localNote(){
+ if(engineMode==='cloud'){$('localTitle').textContent=$('tryAI').textContent='Use the configured Cloud AI';$('localNote').textContent='Sends this brief to the endpoint set in AI setup.';return}
+ $('localTitle').textContent=$('tryAI').textContent='Use AI on this computer';const all=aiChosen&&modelChoice==='ensemble',gb=all?Object.values(modelDownloads).reduce((a,b)=>a+b):modelDownloads[aiChosen?modelChoice:'coder'];
+ $('localNote').textContent=hasGPU?'Downloads '+(all?'three models, ':'')+'about '+gb.toFixed(1).replace('.0','')+' GB the first time, then runs on your graphics card (it needs roughly 2–4 GB of free video memory). Small models: slower and less precise than a chat. Other models are in AI setup.':'Not available here: this browser or device has no WebGPU graphics. It needs a computer with a recent Chrome or Edge and a graphics card.';
+}
+function showModel(ok=true){if(ok&&innerWidth<=850)$('viewport').scrollIntoView({block:'center'})}
+async function copyText(text,box){try{await navigator.clipboard.writeText(text);return true}catch{box.closest('details')?.setAttribute('open','');box.value=text;box.focus();box.select();try{return document.execCommand('copy')}catch{return false}}}
+/** Errors of the CAD kernel name steps; a person or an AI chat needs the name of the part. */
+function nameSteps(text,spec){return String(text).replace(/\bs(\d{1,2})\b/g,(m,n)=>{const at=spec?.steps?.findIndex(x=>x.id===m)??-1,named=at<0?null:spec.steps.slice(at).find(x=>x.name);return named?'part “'+named.name+'”':m})}
+/** Builds a pasted AI answer; used by the card and by the “Import AI plan” dialog. ui: {say(text,kind), fix(bool), done()} */
+async function buildFromAnswer(raw,prompt,ui){
+ if(busy||dragging)return false;let p=null;ui.fix(false);
+ try{
+  p=decodePlan(raw);const spec=p.format==='parts'?validate(p.spec):validateIntent(prompt,p.spec,current);
+  ui.say('Checking CAD geometry…');busy=true;controls();const q=(await rpc('validate',{spec})).quality;if(q)evaluateCandidate('',q);busy=false;controls();ui.done();
+  if(!await build(spec,true,null,'external-ai-plan',{prompt,notes:p.notes}))return false;
+  const problems=p.parts?checkPlan(prompt,p.parts):[],title=p.title||unknownName(prompt);
+  $('aiStatus').textContent='Imported AI plan · CAD built locally';msg('New model built from imported AI plan: '+title+'. '+p.notes+(problems.length?' Check: '+problems.join('. ')+'.':''));
+  if(problems.length){planProblem=problems;ui.review(title,problems)}else hideUnknown();
+  return true;
+ }catch(e){const text=nameSteps(e.message,p?.spec);planProblem=text;ui.say(text,'error');ui.fix(!/^Paste the|^This is the request|^No plan found/.test(text));msg(text,true);log('failure',{source:'external-ai-plan',error:text});return false}
+ finally{busy=false;controls()}
+}
+const cardUI={say:planStatus,fix:on=>$('unknownFix').hidden=!on,done(){planStatus('')},review(title,problems){$('unknownCard').hidden=false;$('unknownTitle').textContent='“'+title+'” is built';$('unknownWhy').textContent='Look at it in the 3D view. A check found something the AI chat can improve:';planStatus(problems.join('. ')+'.');$('unknownFix').hidden=false}};
 async function generate(){
- if(busy||dragging)return;cancelLive();if(mode==='image'){if(!attached){msg('Attach a reference image first.',true);return}busy=true;controls();generationState('Tracing image locally…');try{const ok=await drawing.analyze(attached);generationState(ok?'2D trace ready — review then build':'Drawing trace failed',!ok);if(ok){$('aiStatus').textContent='Drawing vectorizer · local CPU';msg('Review green outline, red openings and blue interior contours. Choose feature operations, set width / thickness, then Build 3D. No text prompt required.')}}finally{busy=false;controls()}return}aiCancelled=false;availablePlans=[];$('candidatePanel').hidden=true;const useAI=forceAI;forceAI=false;$('tryAI').hidden=true;resetProposal();const prompt=$('prompt').value.trim(),inputMode=mode;
+ if(busy||dragging)return;cancelLive();if(mode==='image'){if(!attached){msg('Attach a reference image first.',true);return}busy=true;controls();generationState('Tracing image locally…');try{const ok=await drawing.analyze(attached);generationState(ok?'2D trace ready — review then build':'Drawing trace failed',!ok);if(ok){$('aiStatus').textContent='Drawing vectorizer · local CPU';msg('Review green outline, red openings and blue interior contours. Choose feature operations, set width / thickness, then Build 3D. No text prompt required.')}}finally{busy=false;controls()}return}aiCancelled=false;availablePlans=[];$('candidatePanel').hidden=true;const useAI=forceAI;forceAI=false;resetProposal();const prompt=$('prompt').value.trim(),inputMode=mode;
  if(!prompt&&!(mode==='image'&&attached)){msg('Enter a design brief or attach an image.',true);return}
  if(mode==='image'&&!attached){msg('Attach a reference image first.',true);return}
  const began=performance.now();generationState('Generating new model… previous geometry shown');busy=true;controls();let source='rule-parser';
@@ -210,7 +247,10 @@ async function generate(){
    try{response=useAI?{}:parseLocal(prompt,current,lastBounds)}catch(e){response={question:e.message,blocked:true}}
    // Fast deterministic commands do not need a neural model. Missing known dimensions remain visible.
    if(response.spec){$('aiStatus').textContent=response.route==='smart'?'Smart CAD · no AI download':'Fast CAD · no AI download';busy=false;await build(response.spec,true,null,response.route==='smart'?'smart-cad':source,{prompt,inputType:mode,totalBeforeKernelMs:Math.round(performance.now()-began),notes:response.notes||''});if(response.notes&&revision)msg(response.notes);return}
-   if(response.blocked){generationState('Input needed — previous model shown',true);msg(response.question,true);if(response.offerAI)$('tryAI').hidden=false;return}if(engineMode==='auto'){ $('aiStatus').textContent='Complex request · local AI (first use downloads model)'; }
+   // RC43: an unknown object never starts a download by itself, unless a local mode was chosen in AI setup
+   const unknown=!useAI&&!classifyIntent(prompt).edit&&(!response.blocked||response.offerAI);
+   if(unknown&&!(engineMode==='local'||!response.offerAI&&(engineMode==='cloud'||aiChosen))){generationState('“'+unknownName(prompt)+'” not built · choice needed — the model shown is the previous one',true);$('aiStatus').textContent='No ready model · see the three ways below';msg(response.offerAI?response.question:unknownMessage(unknownName(prompt)),true);showUnknown(prompt);return}
+   if(response.blocked&&!response.offerAI){generationState('Input needed — previous model shown',true);msg(response.question,true);return}if(engineMode==='auto'){ $('aiStatus').textContent='Complex request · local AI (first use downloads model)'; }
   }
   source=engineMode==='cloud'?'cloud-ai':'local-ai';
   if(mode==='image'&&!observation){
@@ -220,28 +260,32 @@ async function generate(){
    log('image_observation',{model:r.model});return;
   }
   if(mode==='image'&&!prompt){generationState('Measurements needed — previous model shown',true);msg('Add known dimensions or scale in Design brief before creating a CAD proposal.');return}
-  const payload={prompt,demo:inputMode==='text',current:classifyIntent(prompt).edit?current:null,confirmDescription:mode==='image'?$('observationText').value:null};
-  if(inputMode==='text'&&engineMode!=='cloud'&&modelChoice==='ensemble'){
+  const editing=classifyIntent(prompt).edit,choice1=aiChosen?modelChoice:'coder';   // one model unless “compare 3” was chosen in AI setup
+  const payload={prompt,demo:inputMode==='text',...(inputMode==='text'&&!editing?{format:'parts'}:{}),current:editing?current:null,confirmDescription:mode==='image'?$('observationText').value:null};
+  if(inputMode==='text'&&engineMode!=='cloud'&&choice1==='ensemble'){
    const failures=[];const accepted=[];
    for(let i=0;i<ensembleOrder.length;i++){
     if(aiCancelled)throw Error('AI cancelled');
-    const choice=ensembleOrder[i];let repair=null;
+    const choice=ensembleOrder[i];let repair=null,held=null;
     for(let retry=0;retry<2;retry++){
      if(aiCancelled)throw Error('AI cancelled');
      try{
       generationState('Local AI '+(i+1)+' / '+ensembleOrder.length+' · previous geometry shown');$('aiStatus').textContent='Local ensemble · '+choice+' ('+(i+1)+'/3)';
       const candidate=await localRequest({...payload,modelChoice:choice,repair});
       if(aiCancelled)throw Error('AI cancelled');
-      const spec=validateIntent(prompt,candidate.spec,current);const preflight=await rpc('validate',{spec});
+      const spec=candidate.parts?validate(candidate.spec):validateIntent(prompt,candidate.spec,current);const preflight=await rpc('validate',{spec});
       if(aiCancelled)throw Error('AI cancelled');
-      const evaluation=evaluateCandidate(prompt,preflight.quality);
-      accepted.push({spec,model:candidate.model||choice,notes:candidate.notes||'',preflight:preflight.quality,evaluation,order:i,attempts:retry+1});
+      const problems=candidate.parts?checkPlan(prompt,candidate.parts):[],evaluation=evaluateCandidate(prompt,preflight.quality,problems);
+      const entry={spec,model:candidate.model||choice,notes:(candidate.notes||'')+(problems.length?' Check: '+problems.join('. ')+'.':''),preflight:preflight.quality,evaluation,order:i,attempts:retry+1,problems};
+      if(problems.length&&!retry){held=entry;throw Error(problems.join('. '))}
+      if(held&&held.problems.length<problems.length)accepted.push(held);else accepted.push(entry);held=null;
       log('candidate',{model:candidate.model,accepted:true,evaluation,quality:preflight.quality});break;
      }catch(e){
       if(aiCancelled||/cancel/i.test(e.message))throw e;repair=String(e.message).slice(0,500);failures.push(choice+': '+repair);log('candidate',{model:choice,accepted:false,error:repair});
-      if(/WebGPU|not available|timed out|GPU|memory|worker/i.test(repair))break;
+      if(!held&&/WebGPU|not available|timed out|GPU|memory|worker/i.test(repair))break;
      }
     }
+    if(held)accepted.push(held);   // the repair round failed: keep the first plan, with what the check found
    }
    if(!accepted.length)throw Error('No valid local candidate. '+failures.at(-1));
    availablePlans=rankCandidates(accepted);
@@ -249,37 +293,44 @@ async function generate(){
    if(ok){$('aiStatus').textContent='Local ensemble · '+accepted.length+'/3 valid';renderCandidates();msg('Selected '+p.model+'. '+p.evaluation.checked+'. '+p.notes+' Compare other valid designs in Candidates.');}
    return;
   }
-  let checked,lastError=null;
+  let checked,lastError=null,held=null;
   for(let attempt=0;attempt<3;attempt++){
    try{
-    response=await aiRequest({...payload,repair:lastError,modelChoice:modelChoice==='ensemble'?'coder':modelChoice});if(aiCancelled)throw Error('AI cancelled');
+    response=await aiRequest({...payload,repair:lastError,modelChoice:choice1==='ensemble'?'coder':choice1});if(aiCancelled)throw Error('AI cancelled');
+    if(typeof response.plan==='string')response={...response,...decodePlan(response.plan)};   // an endpoint may return the raw answer
     $('aiStatus').textContent=(engineMode==='cloud'?'Cloud AI · ':'Local AI · ')+(response.model||'ready');
     if(response.question){if(inputMode==='text')throw Error('CAD_OUTPUT_QUESTION: Return a nonempty CAD operation list, not a question.');if(!meaningfulQuestion(response.question))throw Error('CAD_OUTPUT_QUESTION: Ask a specific answerable question or return a model using declared demo dimensions. Do not restate the request.');generationState('Answer needed — previous model shown',true);msg(response.question);log('clarification',{source,prompt,question:response.question,inputType:mode});return}
-    const spec=validateIntent(prompt,response.spec,current);
+    const spec=response.parts?validate(response.spec):validateIntent(prompt,response.spec,current);
     msg('Checking real CAD geometry (attempt '+(attempt+1)+'/3)…');
     checked=await rpc('validate',{spec});if(inputMode==='text')evaluateCandidate(prompt,checked.quality);
     proposal={spec,context:{source,prompt,inputType:inputMode,model:response.model,totalBeforeKernelMs:Math.round(performance.now()-began),notes:response.notes||'',preflight:checked.quality,attempts:attempt+1}};
+    const problems=response.parts?checkPlan(prompt,response.parts):[];if(problems.length){proposal.context.notes+=' Check: '+problems.join('. ')+'.';if(!held&&attempt<2){held=proposal;proposal=null;throw Error(problems.join('. '))}}
     break;
-   }catch(e){lastError=e.message;log('repair_attempt',{attempt:attempt+1,error:lastError});if(/cancel|WebGPU|not available|timed out|model not available|GPU|memory|worker/i.test(lastError)||attempt===2)throw e;msg(/^CAD_OUTPUT_/.test(lastError)?'AI response was incomplete. Retrying with a compact plan…':'Validation failed; repairing plan…')}
+   }catch(e){lastError=nameSteps(e.message,response?.spec);if(held&&(aiCancelled===false)&&(attempt===2||/WebGPU|timed out|HTTP/i.test(lastError))){proposal=held;break}log('repair_attempt',{attempt:attempt+1,error:lastError});if(/cancel|WebGPU|not available|timed out|model not available|GPU|memory|worker/i.test(lastError)||attempt===2)throw e;msg(/^CAD_OUTPUT_/.test(lastError)?'AI response was incomplete. Retrying with a compact plan…':'Validation failed; repairing plan…')}
   }
   if(!proposal)throw Error(lastError||'No validated plan');
   if(inputMode==='text'){
    const p=proposal;resetProposal();busy=false;
    const built=await build(p.spec,true,null,source,p.context);
-   if(built){$('aiStatus').textContent='New model built · '+(response.model||'AI');msg('New model generated and displayed. '+(response.notes||'Review dimensions before use.'));}
+   if(built){$('aiStatus').textContent='New model built · '+(response.model||'AI');msg('New model generated and displayed. '+(p.context.notes||'Review dimensions before use.'));}
    return;
   }
   generationState('Review image proposal — previous model shown',true);
   $('proposalText').textContent=JSON.stringify(proposal.spec,null,2);$('proposalPanel').hidden=false;
   const q=checked.quality;msg('CAD preflight passed. Extents: '+q.bounds.map(x=>x.toFixed(2)).join(' × ')+' mm. '+(q.volume===null?'':'Volume: '+q.volume.toFixed(2)+' mm³. ')+(q.topology==='passed'?'Topology passed. ':'Topology unavailable. ')+'Check the design against your brief before accepting.');
 
- }catch(e){generationState('Generation failed — previous model shown',true);msg('Generation failed: '+e.message+' Previous model unchanged. For a novel design, use a configured stronger AI or Import AI plan.',true);$('aiStatus').textContent='Generation failed · showing previous model';log('failure',{source,inputType:inputMode,error:e.message})}
+ }catch(e){generationState('Generation failed — previous model shown',true);msg('Generation failed: '+e.message+' Previous model unchanged. For a novel design, use a configured stronger AI or Import AI plan.',true);$('aiStatus').textContent='Generation failed · showing previous model';log('failure',{source,inputType:inputMode,error:e.message});if(inputMode==='text'&&!classifyIntent(prompt).edit)showUnknown(prompt,aiCancelled?'Cancelled. The 3D view still shows the previous model. Other ways:':'The AI did not produce a usable model: '+nameSteps(e.message).slice(0,300)+' The 3D view still shows the previous model. Other ways:')}
  finally{busy=false;controls()}
 }
-$('externalPlan').onclick=()=>{try{$('externalBrief').value=externalBrief($('prompt').value);$('externalJSON').value='';$('externalError').textContent='';$('externalDialog').showModal()}catch(e){msg(e.message,true)}};
-$('copyExternal').onclick=async()=>{try{await navigator.clipboard.writeText($('externalBrief').value);$('externalError').textContent='Prompt copied.'}catch{$('externalBrief').select();$('externalError').textContent='Copy the selected prompt manually.'}};
-$('buildExternal').onclick=async()=>{if(busy||dragging)return;let p;try{p=decodeTextPlan($('externalJSON').value);const text=$('prompt').value.trim();const spec=validateIntent(text,p.spec,current);$('externalError').textContent='Checking CAD geometry…';busy=true;controls();await rpc('validate',{spec});busy=false;$('externalDialog').close();const ok=await build(spec,true,null,'external-ai-plan',{prompt:text,notes:p.notes});if(ok){$('aiStatus').textContent='Imported AI plan · CAD built locally';msg('New model built from imported AI plan. '+p.notes)}}catch(e){$('externalError').textContent=e.message;msg(e.message,true)}finally{busy=false;controls()}};
-$('prompt').addEventListener('input',()=>{resetProposal();$('tryAI').hidden=true});$('tryAI').onclick=()=>{forceAI=true;generate()};
+$('externalPlan').onclick=()=>{try{$('externalBrief').value=planRequest($('prompt').value);$('externalJSON').value='';$('externalError').textContent='';$('fixExternal').hidden=true;$('externalDialog').showModal()}catch(e){msg(e.message,true)}};
+const dialogUI={say(text,kind=''){$('externalError').textContent=text;$('externalError').className=kind},fix:on=>$('fixExternal').hidden=!on,done(){$('externalDialog').close()},review(title,problems){const p=$('prompt').value.trim();if(p){unknownPrompt=p;$('unknownRequest').value=planRequest(p)}$('unknownAnswer').value='';$('closestWay').hidden=true;cardUI.review(title,problems)}};   // the card stays open beside the model, with the correction request
+$('copyExternal').onclick=async()=>dialogUI.say(await copyText($('externalBrief').value,$('externalBrief'))?'Prompt copied.':'Copy the selected prompt manually.');
+$('fixExternal').onclick=async()=>{const text=correctionRequest($('prompt').value,planProblem);dialogUI.say(await copyText(text,$('externalBrief'))?'Correction request copied. Send it in the same chat, then paste the new answer.':'Copy the selected text manually.')};
+$('buildExternal').onclick=()=>buildFromAnswer($('externalJSON').value,$('prompt').value.trim(),dialogUI);
+$('unknownCopy').onclick=async()=>{const ok=await copyText(planRequest(unknownPrompt),$('unknownRequest'));planStatus(ok?'Request copied. Open a chat, paste it and send; then copy the whole answer.':'Copy the selected text by hand.',ok?'ok':'')};
+$('unknownFix').onclick=async()=>{const ok=await copyText(correctionRequest(unknownPrompt,planProblem),$('unknownRequest'));if(ok)$('unknownAnswer').value='';planStatus(ok?'Correction request copied. Send it in the same chat, then paste the new answer here.':'Copy the selected text by hand.',ok?'ok':'')};
+$('unknownBuild').onclick=()=>buildFromAnswer($('unknownAnswer').value,unknownPrompt,cardUI).then(showModel);
+$('prompt').addEventListener('input',resetProposal);$('tryAI').onclick=()=>{forceAI=true;generate()};
 $('acceptProposal').onclick=async()=>{if(!proposal||busy)return;const p=proposal;try{validateIntent($('prompt').value,p.spec,current)}catch(e){resetProposal();msg(e.message,true);return}resetProposal();await build(p.spec,true,null,p.context.source||'local-ai',p.context)};
 $('rejectProposal').onclick=()=>{resetProposal();generationState('Proposal rejected — previous model shown',true);msg('Proposal rejected. Refine the brief and try again.')};
 for(const [id,example] of Object.entries(examples)){const b=document.createElement('button');b.textContent=example.title;b.title=example.brief;b.onclick=()=>{resetProposal();build(example.spec,true,null,'reference-example',{example:id})};$('examples').append(b)}
@@ -288,12 +339,12 @@ $('parameters').onsubmit=e=>{e.preventDefault();$('apply').click()};$('apply').o
 // RC36: example parts picker under the brief box: writes the brief and builds it
 for(const [group,list] of examplePrompts){const g=document.createElement('optgroup');g.label=group;for(const p of list){const o=document.createElement('option');o.value=p;o.textContent=p;g.append(o)}$('promptExamples').append(g)}
 $('promptExamples').onchange=()=>{const v=$('promptExamples').value;if(!v)return;$('promptExamples').value='';if(busy||dragging)return;$('prompt').value=v;generate()};
-$('undo').onclick=()=>cursor>0&&build(history[cursor-1],false,cursor-1,'undo');$('redo').onclick=()=>cursor<history.length-1&&build(history[cursor+1],false,cursor+1,'redo');
+$('undo').onclick=()=>{if(cursor>0){hideUnknown();build(history[cursor-1],false,cursor-1,'undo')}};$('redo').onclick=()=>{if(cursor<history.length-1){hideUnknown();build(history[cursor+1],false,cursor+1,'redo')}};
 $('iso').onclick=()=>fit();$('fit').onclick=()=>fit();$('resetView').onclick=()=>{compActive=null;compSeq++;clearStepHighlight();filterSteps();if($('wire').getAttribute('aria-pressed')==='true')$('wire').click();fit();msg('View reset.')};$('top').onclick=()=>fit([0,0,1]);$('front').onclick=()=>fit([0,-1,0]);$('wire').onclick=()=>{wire=!wire;$('wire').setAttribute('aria-pressed',String(wire));if(model){for(const g of view.parts)g.children[0].material.wireframe=wire;view?.invalidate()}};
-function setMode(m){if(m!=='scan'&&mode==='scan')scan?.deactivate();$('tryAI').hidden=true;resetProposal();mode=m;$('textMode').classList.toggle('active',m==='text');$('imageMode').classList.toggle('active',m==='image');$('imagePanel').hidden=m!=='image';$('scanMode').classList.toggle('active',m==='scan');$('scanPanel').hidden=m!=='scan';document.body.classList.toggle('scan-mode',m==='scan');if(m==='scan'&&scan&&!scan.active)scan.activate();$('generate').textContent=m==='image'?'Trace 2D drawing':'Interpret & build ↗';$('observationPanel').hidden=true;}$('textMode').onclick=()=>setMode('text');$('imageMode').onclick=()=>setMode('image');{const q=new URLSearchParams(location.search);if(q.has('scan')||q.has('allscans'))$('scanMode').hidden=false}// RC28: the browser 3D scan is hidden (unreliable on real photos; the scan is the native iPhone app); ?scan shows it
+function setMode(m){if(m!=='scan'&&mode==='scan')scan?.deactivate();resetProposal();if(m!==mode&&!busy)generationState('');mode=m;$('textMode').classList.toggle('active',m==='text');$('imageMode').classList.toggle('active',m==='image');$('imagePanel').hidden=m!=='image';$('scanMode').classList.toggle('active',m==='scan');$('scanPanel').hidden=m!=='scan';document.body.classList.toggle('scan-mode',m==='scan');if(m==='scan'&&scan&&!scan.active)scan.activate();$('generate').textContent=m==='image'?'Trace 2D drawing':'Interpret & build ↗';$('observationPanel').hidden=true;}$('textMode').onclick=()=>setMode('text');$('imageMode').onclick=()=>setMode('image');{const q=new URLSearchParams(location.search);if(q.has('scan')||q.has('allscans'))$('scanMode').hidden=false}// RC28: the browser 3D scan is hidden (unreliable on real photos; the scan is the native iPhone app); ?scan shows it
 $('scanMode').onclick=()=>{if(!scan){msg('3D viewer unavailable.',true);return}setMode('scan')};
 let imageLoadId=0;$('image').onchange=()=>{const loadId=++imageLoadId;drawing.reset();const f=$('image').files[0];attached=null;observation=null;$('observationPanel').hidden=true;resetProposal();$('preview').hidden=true;$('preview').removeAttribute('src');if(!f)return;const type=imageType(f.name,f.type);if(!type||f.size>MAX_IMAGE_BYTES){msg('Use PNG, JPEG/JFIF, WebP, BMP or SVG under 20 MB.',true);$('image').value='';return}const reader=new FileReader();reader.onload=()=>{if(loadId!==imageLoadId)return;attached=reader.result;$('preview').src=attached;$('preview').hidden=false;msg('Reference ready. Click Trace 2D drawing; no prompt required.')};reader.onerror=()=>msg('Could not read the image.',true);reader.readAsDataURL(new Blob([f],{type}))};$('clearImage').onclick=()=>{imageLoadId++;drawing.reset();attached=null;observation=null;$('observationPanel').hidden=true;resetProposal();$('image').value='';$('preview').removeAttribute('src');$('preview').hidden=true};
-$('settings').onclick=()=>{$('engineMode').value=engineMode;$('modelChoice').value=modelChoice;$('cloudURL').value=cloud?.url||'';$('cloudToken').value='';$('aiDialog').showModal()};$('aiDialog').addEventListener('close',()=>{if($('aiDialog').returnValue!=='connect')return;const selectedMode=$('engineMode').value;if(selectedMode==='cloud'){try{const url=new URL($('cloudURL').value);if(url.protocol!=='https:'||url.username||url.password)throw Error('HTTPS endpoint required');const token=$('cloudToken').value||cloud?.token;if(!token)throw Error('Tester token required');cloud={url:url.href,token};$('cloudToken').value=''}catch(e){msg(e.message,true);return}}engineMode=selectedMode;if(modelChoice!==$('modelChoice').value){clearTimeout(idleAI);localWorker?.terminate();localWorker=null;modelChoice=$('modelChoice').value;}$('aiStatus').textContent=engineMode==='auto'?'Verified CAD · AI on request':'Verified CAD · AI for complex requests';msg(engineMode==='cloud'?'Cloud endpoint configured; requests may leave your device. Free quota must be configured by administrator.':'Mode updated. AI weights download only when requested.')});$('cancelAI').onclick=()=>{aiCancelled=true;cloudAbort?.abort();clearTimeout(idleAI);if(localPending){const p=localPending;localPending=null;clearTimeout(p.timer);localWorker?.terminate();localWorker=null;p.reject(Error('AI cancelled'));}};$('learn').onclick=()=>$('learnDialog').showModal();
+$('settings').onclick=()=>{$('engineMode').value=engineMode;$('modelChoice').value=modelChoice;$('cloudURL').value=cloud?.url||'';$('cloudToken').value='';$('aiDialog').showModal()};$('aiDialog').addEventListener('close',()=>{if($('aiDialog').returnValue!=='connect')return;const selectedMode=$('engineMode').value;if(selectedMode==='cloud'){try{const url=new URL($('cloudURL').value);if(url.protocol!=='https:'||url.username||url.password)throw Error('HTTPS endpoint required');const token=$('cloudToken').value||cloud?.token;if(!token)throw Error('Tester token required');cloud={url:url.href,token};$('cloudToken').value=''}catch(e){msg(e.message,true);return}}engineMode=selectedMode;aiChosen=selectedMode!=='cloud'||aiChosen;if(modelChoice!==$('modelChoice').value){clearTimeout(idleAI);localWorker?.terminate();localWorker=null;modelChoice=$('modelChoice').value;}$('aiStatus').textContent=engineMode==='auto'?'Verified CAD · AI on request':'Verified CAD · AI for complex requests';msg(engineMode==='cloud'?'Cloud endpoint configured; requests may leave your device. Free quota must be configured by administrator.':'Mode updated. A request without a ready model now starts the local AI; the first one downloads the weights.')});$('cancelAI').onclick=()=>{aiCancelled=true;cloudAbort?.abort();clearTimeout(idleAI);if(localPending){const p=localPending;localPending=null;clearTimeout(p.timer);localWorker?.terminate();localWorker=null;p.reject(Error('AI cancelled'));}};$('learn').onclick=()=>$('learnDialog').showModal();
 document.querySelectorAll('[data-format]').forEach(b=>b.onclick=async()=>{if(busy||dragging||dirty||!revision)return;busy=true;controls();const format=b.dataset.format;try{const r=await rpc('export',{format,rev:revision});download(r.blob,current.type+'.'+(format==='step'?'stp':format));log('export',{format,bytes:r.blob.size,spec:current});msg('Exported '+format.toUpperCase()+' · '+r.blob.size+' bytes')}catch(e){msg(e.message,true);log('export_failure',{format,error:e.message})}finally{busy=false;controls()}});
 $('save').onclick=()=>{if(dirty||busy||dragging){msg('Rebuild before saving parameter changes.',true);return}let out;try{out=serializeProject(current,history,cursor)}catch(e){msg(e.message,true);return}download(new Blob([out.text],{type:'application/json'}),'cad-studio-project.json');if(out.dropped)msg('Project saved; '+out.dropped+' oldest revisions omitted to stay within the reopen limit.')};$('open').onclick=()=>$('projectFile').click();$('projectFile').onchange=async()=>{const f=$('projectFile').files[0];if(!f||busy)return;try{if(f.size>PROJECT_MAX_BYTES)throw Error('Project too large');const p=JSON.parse(await f.text());if(p.version!==1)throw Error('Unsupported project version');const s=projectSpec(p.spec);const h=Array.isArray(p.history)?p.history.slice(-HISTORY_LIMIT).map(projectSpec):[];const idx=p.cursor-(Array.isArray(p.history)?Math.max(0,p.history.length-HISTORY_LIMIT):0);const usable=Number.isInteger(idx)&&idx>=0&&idx<h.length&&JSON.stringify(h[idx])===JSON.stringify(s);if(await build(s,false,null,'project import')){history=usable?h:[s];cursor=usable?idx:0;liveAt=0;timeline();controls()}}catch(e){msg(e.message,true)}finally{$('projectFile').value=''}};$('report').onclick=()=>json({version:RELEASE+'-preview',unit:'mm',events:logs},'cad-research-log.json');
 document.querySelector('header .version').textContent=LABEL;{const fv=document.getElementById('footVersion');if(fv)fv.textContent=LABEL}renderForm();controls();try{initViewer();setupIsometric({message:msg,image:()=>attached,commit:spec=>{resetProposal();return build(spec,true,null,'isometric-drawing',{inputType:'image'})}});scan=setupScan({THREE,view,message:msg,enter:()=>{view.gizmo?.detach();if(model)model.visible=false;scanSaved=[$('partTitle').textContent,$('stats').textContent];$('partTitle').textContent='Scan to print';$('stats').textContent='Mesh units: mm'},leave:()=>{if(model)model.visible=true;if(scanSaved){$('partTitle').textContent=scanSaved[0];$('stats').textContent=scanSaved[1]}}});stress=setupStress({THREE,view,message:msg});if(window.__cadAudit)Object.assign(window.__cadAudit,{stressPick:(kind,i,normal)=>stress.pick(kind,i,normal),stressState:()=>{const s=stress.state();return {fixed:s.fixed,load:s.load,result:s.result,colored:s.colored}},topoState:()=>stress.topoState()});startWorker();build(current)}catch(e){$('loading').textContent='WebGL or worker unavailable: '+e.message;msg(e.message,true)}

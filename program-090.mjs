@@ -17,7 +17,7 @@ function polygon(points,radial){
  return points.map(p=>[...p]);
 }
 export function validateProgram(p){
- if(!p||p.type!=='program'||!Array.isArray(p.steps)||p.steps.length<1||p.steps.length>40||typeof p.result!=='string')throw Error('A program needs 1–40 steps and a result ID');
+ if(!p||p.type!=='program'||!Array.isArray(p.steps)||p.steps.length<1||p.steps.length>99||typeof p.result!=='string')throw Error('A program needs 1–99 steps and a result ID');
  const ids=new Map();const complexity=new Map();let workload=0;
  const steps=p.steps.map((s,i)=>{
   if(!s||typeof s.id!=='string'||!/^s[1-9][0-9]?$/.test(s.id)||ids.has(s.id)||!Object.hasOwn(OPS,s.op)||Object.keys(s).some(k=>!['id','op','args','refs','points','name'].includes(k))||s.name!==undefined&&(typeof s.name!=='string'||s.name.length<1||s.name.length>60||/[<>\n\r]/.test(s.name)))throw Error('Invalid operation or duplicate ID at step '+(i+1));
@@ -39,7 +39,7 @@ export function validateProgram(p){
   // RC39 helixPattern[count,angle per copy,rise per copy]: copies along a helix (balls in a ball nut), joined as a compound
   if(s.op==='helixPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>60||!finite(a[1],-360,360)||!finite(a[2],-1000,1000)||Math.abs(a[1])+Math.abs(a[2])<1e-6))throw Error(s.id+': helical pattern needs 2–60 copies and a non-zero step');
   if(s.op==='circularPattern'&&(!Number.isInteger(a[0])||a[0]<2||a[0]>12||a[1]<=0||a[1]>360))throw Error(s.id+': invalid circular pattern');
-  const inherited=r.reduce((sum,id)=>sum+complexity.get(id),0);const cost=['linearPattern','circularPattern','helixPattern'].includes(s.op)?a[0]*inherited:['spring','thread'].includes(s.op)?10:Math.max(1,inherited);if(cost>120)throw Error('Expanded CAD program exceeds complexity budget');complexity.set(s.id,cost);workload+=['linearPattern','circularPattern','helixPattern'].includes(s.op)?a[0]:1;if(workload>100)throw Error('Program exceeds operation budget');
+  const inherited=r.reduce((sum,id)=>sum+complexity.get(id),0);const cost=['linearPattern','circularPattern','helixPattern'].includes(s.op)?a[0]*inherited:['spring','thread'].includes(s.op)?10:Math.max(1,inherited);if(cost>(['linearPattern','circularPattern','helixPattern'].includes(s.op)?120:240))throw Error('Expanded CAD program exceeds complexity budget');complexity.set(s.id,cost);workload+=['linearPattern','circularPattern','helixPattern'].includes(s.op)?a[0]:1;if(workload>240)throw Error('Program exceeds operation budget');
   const clean={id:s.id,op:s.op,args:[...a],refs:[...r],points};if(s.name)clean.name=s.name;ids.set(s.id,clean);return clean;
  });
  if(!ids.has(p.result))throw Error('Result ID does not exist');

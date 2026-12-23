@@ -13,4 +13,5 @@ export function decodeTextPlan(raw){
  return {spec:validateProgram({type:'program',params:{},steps,result:steps.at(-1).id}),notes:p.n.slice(0,1000)};
 }
 export function decodeTextCompletion(choice){if(choice?.finish_reason==='length')throw Error('CAD_OUTPUT_LIMIT: shorten the complete plan or reuse operations');return decodeTextPlan(choice?.message?.content)}
-export function externalBrief(prompt){if(!String(prompt).trim())throw Error('Enter a design brief first.');return textGuide+'\n\nDesign request: '+String(prompt).trim()}
+// RC43: the request for an external chat uses the parts language; decodePlan (plan-100.mjs) still reads this older format.
+export {planRequest as externalBrief} from './plan-100.mjs';

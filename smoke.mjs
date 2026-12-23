@@ -352,5 +352,16 @@ try{
  {await page.locator('#feaClear').click().catch(()=>{});await page.locator('#prompt').fill('vreau un sertar de 2000mm lugime si 1000mm latime');await page.locator('#generate').click();
   await page.waitForFunction(()=>/^1020\.00 × 2053\.00 × 160\.00 mm/.test(document.querySelector('#stats').textContent),null,{timeout:125000});assert.match(await page.locator('#message').textContent(),/Drawer/);
   console.log('Drawer: '+(await page.locator('#stats').textContent())+' from „vreau un sertar de 2000mm lugime si 1000mm latime”.')}
+ // RC43: library objects in the real kernel, and the unknown-object card with a pasted chat answer (fresh page, no AI mock).
+ {const q=await browser.newPage({viewport:{width:1280,height:850}});q.on('pageerror',e=>errors.push(e.message));await q.goto(page.url());await q.waitForFunction(()=>/Solid built/.test(document.querySelector('#kernelStatus').textContent),null,{timeout:125000});
+  const ask=async t=>{await q.evaluate(()=>{document.querySelector('#stats').textContent=''});await q.locator('#prompt').fill(t);await q.locator('#generate').click()};
+  for(const [brief,title,size] of [['vreau un dulap 1800x600x2000 cu 3 uși și 5 polițe',/Wardrobe/,/^1800\.00 × \d+\.\d+ × 2000\.00 mm/],['comodă cu 3 sertare',/3 drawers/,/mm/],['o bicicletă',/Bicycle/,/mm/],['vază înaltă de 30 cm',/Vase/,/× 300\.00 mm/],['chitară',/guitar/i,/mm/]]){
+   await ask(brief);await q.waitForFunction(()=>/mm/.test(document.querySelector('#stats').textContent)&&/Solid built/.test(document.querySelector('#kernelStatus').textContent),null,{timeout:125000});
+   assert.match(await q.locator('#stats').textContent(),size,brief);assert.match(await q.locator('#message').textContent(),title,brief);console.log('Library: „'+brief+'” -> '+(await q.locator('#stats').textContent()))}
+  await ask('un gramofon vechi');await q.locator('#unknownCard').waitFor({state:'visible',timeout:15000});assert.match(await q.locator('#unknownTitle').textContent(),/gramofon/);await q.screenshot({path:'audit-artifacts/unknown-card.png'});
+  await q.locator('#unknownAnswer').fill('Nu știu.');await q.locator('#unknownBuild').click();await q.waitForFunction(()=>document.querySelector('#unknownError').textContent.length>5);
+  await q.locator('#unknownAnswer').fill('Sigur! ```json\n{"title":"Gramophone","parts":[{"n":"Base","s":"box","d":[300,300,120],"at":[0,0,0]},{"n":"Disc","s":"cyl","d":[250,6],"at":[0,0,120]},]}\n```');await q.locator('#unknownBuild').click();
+  await q.waitForFunction(()=>/^300\.00 × 300\.00 × 126\.00 mm/.test(document.querySelector('#stats').textContent),null,{timeout:125000});assert.equal(await q.locator('#unknownCard').isVisible(),false);
+  console.log('Unknown object: card shown, bad answer refused, pasted chat answer built at 300 × 300 × 126 mm (answer written by hand, no AI service called).');await q.close()}
  assert.deepEqual(errors,[]);console.log('Browser smoke passed: real Chromium CAD geometry, templates, cone, custom boolean features, independent bodies, gear routing, program parts, exact measured extents, edits, STEP/OBJ/STL downloads, image mode checks.');
 }finally{await browser?.close();server.close()}

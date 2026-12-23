@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 1.0.0 RC43 — Biblioteca de obiecte și cardul pentru obiecte necunoscute
+- Cerința autorului: „vreau ca el să știe când eu îi zic”. Din 99 de obiecte obișnuite încercate pe RC42, erau recunoscute 20.
+- Bibliotecă nouă de 552 de obiecte (mobilă, bucătărie, baie, birou, vehicule, jucării, clădiri, unelte, instrumente, animale etc.), cu nume în română și engleză. Mărimile și numerele se citesc din text („dulap 1800x600x2000 cu 3 uși și 5 polițe”); ce lipsește ia valori uzuale, spuse în notă. Fiecare parte este o componentă selectabilă.
+- Limbajul de piese (`parts-100.mjs`): obiectul este o listă scurtă de forme (cutie, cilindru, con, sferă, profil rotit, profil extrudat) cu poziție, rotire, oglindire și repetare, compilată în pași CAD validați.
+- Mărimi în text: „AxBxC cm”, „A cm x B cm”, „120 cu 80”, „doi metri”, „metru și jumătate”, L= l= h=. Greșelile simple de scriere („dulp”) sunt înțelese, iar nota spune ce s-a citit.
+- Obiect necunoscut: apare un card vizibil („I don't have “X” yet”) și o notă pe vederea 3D că modelul afișat este cel vechi. Trei căi: cererea gata de copiat într-un chat AI gratuit și câmp pentru răspuns („Build from answer”), AI-ul local (doar cu WebGPU, cu mărimea descărcării afișată, pornit numai la cerere) și cele mai apropiate modele din bibliotecă.
+- Planurile AI pentru obiecte noi folosesc limbajul de piese; cititorul acceptă text în jurul planului, blocuri de cod, virgule în plus; `checkPlan` semnalează mărimi greșite și părți care plutesc și pregătește o cerere de corecție.
+- Validator: până la 99 de pași (înainte 40) și buget de complexitate 240 pentru pașii obișnuiți; multiplicările (pattern) păstrează limita de 120.
+- Verificare: 188 de cereri scrise de un agent înainte să vadă biblioteca — prima rulare 163 bune (87 %); după corecții toate 188 se construiesc. Al doilea set, mai greu (151 de cereri): 142 se construiesc, 9 dau cardul „necunoscut”.
+- Limite: modelele sunt simplificate și bazate pe reguli, nu AI; clădirile și vehiculele mari sunt machete; maximum 3000 mm pe latură; „minge 3 m” durează ~18 s. AI-ul local nu a putut fi rulat în mediul de test (fără GPU), iar răspunsurile de chat din teste sunt scrise de mână, nu primite de la un serviciu real.
+
 ## 1.0.0 RC42 — Sertar din text și piese mari (până la 3 m)
 - Piesă nouă din text: sertar („sertar”, „drawer”). Lățimea este fața, lungimea (sau adâncimea) este din față în spate, înălțimea implicită ~15 % din latura mică (100–250 mm).
   - Peste 300 mm: sertar de mobilă din panouri de 18 mm, fund de 8 mm, front aplicat de 18 mm care depășește cu 10 mm, mâner bară cu distanța standard între găuri (64–640 mm, cea mai mare până la 40 % din lățime).

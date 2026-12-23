@@ -22,6 +22,8 @@ Strengthen (RC41): `stress-ui-100.mjs` → `topo-worker-100.mjs` → `topo-100.m
 
 Text → CAD (RC28/RC30): `app-100.mjs` → `spec-095.mjs` (`parseLocal`) → `profiles-095.mjs`, `industrial-100.mjs` (piese standard și compunere de operații din text, inclusiv sertarul din RC42), `concept-100.mjs` (modele conceptuale din forme simple: robot, braț robotic, gripper, figurină, mașină etc.), apoi parserul de piese. Tabul Scan 3D e ascuns implicit (`?scan` / `?allscans`).
 
+Biblioteca de obiecte (RC43): `spec-095.mjs` → `objects-100.mjs` (potrivirea numelui, mărimi, numere) → `objects-home-100.mjs`, `objects-kitchen-100.mjs`, `objects-vehicles-100.mjs`, `objects-misc-100.mjs`, `objects-more-100.mjs` (intrări) → `parts-100.mjs` (limbajul de piese → pași CAD). Obiect nou = o intrare nouă, cu `id` unic; formatul este descris în antetele `objects-100.mjs` și `parts-100.mjs`. `plan-100.mjs`: cererea pentru AI, citirea și verificarea răspunsului, cardul „I don't have … yet” din `app-100.mjs`. Biblioteca este bazată pe reguli, nu o numi AI.
+
 ## Versiunea
 Se schimbă DOAR în `version-100.mjs` (RELEASE, LABEL), plus `package.json` și eticheta din `index.html`.
 Testul „one release identifier everywhere” pică dacă cele trei nu concordă sau dacă reapare o versiune
