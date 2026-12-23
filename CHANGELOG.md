@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 1.0.0 RC44 — Laborator pentru studenți: „Prinde greșeala”, plus Măsoară și Secțiune
+- „Student lab” este acum un exercițiu real: studentul primește o cerință și o piesă 3D, decide dacă piesa o respectă, alege tipul greșelii (dimensiune, element lipsă, prea aproape de margine, perete prea subțire, nu se potrivește), marchează locul pe model, explică și spune cât de sigur este. Română și engleză.
+- 22 de piese: Test A (7), Test B (7), exersare (8). La fiecare greșeală se poate vedea varianta corectă, cu valoarea cerută și cea reală. Cotele, istoricul și notele sunt ascunse în laborator.
+- 8 piese au exact geometria returnată de modele AI la cererea platformei (24 de răspunsuri strânse pe 2026-12-23, păstrate neschimbate în `hunt-ai-raw-100.json`; 18 corecte, 6 greșite). Restul sunt scrise de autori și sunt etichetate așa după răspuns.
+- Exersare: răspuns imediat, iar piesele următoare favorizează tipurile de greșeli ratate. Teste: niciun răspuns până la final. O greșeală este „găsită” doar dacă verdictul, tipul și locul sunt corecte; explicația se salvează, dar nu se notează automat.
+- Rezultat: profil pe tipuri de greșeli, alarme false, siguranță față de corectitudine, timp; raport CSV și JSON cu un cod anonim. Datele rămân în browser și se pot șterge.
+- Unelte noi pentru orice piesă: „Measure” (distanțe, grosimi, diametre, axe) și „Section” (tăietură pe X, Y sau Z cu fața hașurată). 53 de măsurători de control în limita de 0,05 mm.
+- Verificare: `hunt-check-100.mjs` măsoară fiecare piesă din programul CAD (348 de verificări) și arată că exact greșelile listate încalcă cerința.
+- Limite: dificultatea testelor A și B nu a fost calibrată pe studenți; fiecare test are câte o piesă pentru fiecare tip de greșeală și o singură greșeală reală de la AI; telefonul a fost verificat doar emulat.
+
 ## 1.0.0 RC43 — Biblioteca de obiecte și cardul pentru obiecte necunoscute
 - Cerința autorului: „vreau ca el să știe când eu îi zic”. Din 99 de obiecte obișnuite încercate pe RC42, erau recunoscute 20.
 - Bibliotecă nouă de 552 de obiecte (mobilă, bucătărie, baie, birou, vehicule, jucării, clădiri, unelte, instrumente, animale etc.), cu nume în română și engleză. Mărimile și numerele se citesc din text („dulap 1800x600x2000 cu 3 uși și 5 polițe”); ce lipsește ia valori uzuale, spuse în notă. Fiecare parte este o componentă selectabilă.

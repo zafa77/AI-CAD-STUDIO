@@ -363,5 +363,11 @@ try{
   await q.locator('#unknownAnswer').fill('Sigur! ```json\n{"title":"Gramophone","parts":[{"n":"Base","s":"box","d":[300,300,120],"at":[0,0,0]},{"n":"Disc","s":"cyl","d":[250,6],"at":[0,0,120]},]}\n```');await q.locator('#unknownBuild').click();
   await q.waitForFunction(()=>/^300\.00 × 300\.00 × 126\.00 mm/.test(document.querySelector('#stats').textContent),null,{timeout:125000});assert.equal(await q.locator('#unknownCard').isVisible(),false);
   console.log('Unknown object: card shown, bad answer refused, pasted chat answer built at 300 × 300 × 126 mm (answer written by hand, no AI service called).');await q.close()}
+ // RC44: Measure and Section on any model, then the student lab (its own scripts, separate browsers).
+ {const q=await browser.newPage({viewport:{width:1280,height:850}});q.on('pageerror',e=>errors.push(e.message));await q.goto(page.url());await q.waitForFunction(()=>/Solid built/.test(document.querySelector('#kernelStatus').textContent),null,{timeout:125000});
+  const at=await q.evaluate(()=>window.__cadAudit.screen(0,[0,0,0]));await q.locator('#selectTool').click();await q.getByRole('button',{name:'Section',exact:true}).click();await q.getByRole('button',{name:'Measure',exact:true}).click();await q.mouse.click(at[0]+60,at[1]+20);await q.screenshot({path:'audit-artifacts/measure-section.png'});
+  await q.keyboard.press('Escape');await q.keyboard.press('Escape');assert.equal(await q.getByRole('button',{name:'Measure',exact:true}).getAttribute('aria-pressed'),'false');await q.close();
+  const {execFile}=await import('node:child_process'),run=f=>new Promise((ok,no)=>execFile(process.execPath,[f],{timeout:400000,maxBuffer:1e7},(e,out,err)=>e?no(Error(f+' failed\n'+out+err)):ok(out)));
+  const [u,w]=await Promise.all([run('hunt-smoke-100.mjs'),run('hunt-answers-100.mjs')]);assert.match(u,/ALL OK/);console.log('Student lab: practice, load demonstration and full Test A in Romanian and English passed; every part answered correctly by clicking the model:\n'+w.trim())}
  assert.deepEqual(errors,[]);console.log('Browser smoke passed: real Chromium CAD geometry, templates, cone, custom boolean features, independent bodies, gear routing, program parts, exact measured extents, edits, STEP/OBJ/STL downloads, image mode checks.');
 }finally{await browser?.close();server.close()}

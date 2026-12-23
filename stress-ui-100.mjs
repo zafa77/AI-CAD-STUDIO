@@ -12,7 +12,9 @@ export function setupStress({THREE,view,message=()=>{}}){
  const canvas=view.renderer.domElement,ray=new THREE.Raycaster();
  let body=-1,mode=null,down=null,worker=null,job=0,running=false,colored=null,summary=null;const picks={fixed:null,load:null};
  const sel=$('feaMaterial');if(sel&&!sel.options.length)for(const [k,m] of Object.entries(MATERIALS)){const o=document.createElement('option');o.value=k;o.textContent=m.name+' · yield '+m.yield+' MPa';o.title='E '+m.E.toLocaleString('en-US')+' MPa, ν '+m.nu;sel.append(o)}
- const status=(t,bad=false)=>{const s=$('feaStatus');s.textContent=t;s.classList.toggle('error',bad)};
+ // RC44: `note` and `changed` let another panel (the student lab) show the same state in its own words.
+ let note={text:'',bad:false,code:''},progress=0,changed=null,dirVector=null,scale=0;
+ const status=(t,bad=false,code='')=>{const s=$('feaStatus');s.textContent=t;s.classList.toggle('error',bad);note={text:t,bad,code};changed?.()};
  // On a phone the panel sits far below the 3D view: bring the view up for picking and echo the pick in the main message line.
  const offscreen=el=>{const r=el.getBoundingClientRect();return r.bottom<0||r.top>innerHeight};
  // Hint shown inside the 3D view while picking (on a phone the panel's status line is far below the view).
@@ -24,7 +26,7 @@ export function setupStress({THREE,view,message=()=>{}}){
  // While picking, the move/rotate gizmo is disabled so a drag that starts on the part orbits instead of moving it
  // (a move would rebuild the model and wipe the picks).
  const gizmoLock=()=>{if(view.gizmo)view.gizmo.enabled=!mode};
- const controls=()=>{gizmoLock();for(const [k,id] of [['fixed','feaPickFixed'],['load','feaPickLoad']])$(id).setAttribute('aria-pressed',String(mode===k));const busy=running||topo.running,ready=!!(picks.fixed&&picks.load&&meshOf(body));$('feaRun').disabled=busy||!ready;$('feaPickFixed').disabled=$('feaPickLoad').disabled=busy;if($('topoRun'))$('topoRun').disabled=busy||!ready};
+ const controls=()=>{gizmoLock();for(const [k,id] of [['fixed','feaPickFixed'],['load','feaPickLoad']])$(id).setAttribute('aria-pressed',String(mode===k));const busy=running||topo.running,ready=!!(picks.fixed&&picks.load&&meshOf(body));$('feaRun').disabled=busy||!ready;$('feaPickFixed').disabled=$('feaPickLoad').disabled=busy;if($('topoRun'))$('topoRun').disabled=busy||!ready;changed?.()};
  function dropOverlay(o){if(!o)return;o.parent?.remove(o);o.geometry.dispose();o.material.dispose()}
  function clearColors(){if(!colored)return;dropOverlay(colored.overlay);if(colored.mesh)colored.mesh.material.visible=true;colored=null;for(const p of Object.values(picks))if(p)p.overlay.visible=true;const r=$('feaResult');r.hidden=true;r.replaceChildren();$('feaLegend').hidden=true;view.invalidate()}
  function clearPick(k){if(picks[k]){dropOverlay(picks[k].overlay);picks[k]=null}}
@@ -37,9 +39,9 @@ export function setupStress({THREE,view,message=()=>{}}){
  function faceNormal(geometry,tris){const P=geometry.attributes.position.array,I=geometry.index?.array,n=[0,0,0];let area=0;const v=t=>{const a=[0,1,2].map(c=>{const i=I?I[t*3+c]:t*3+c;return [P[i*3],P[i*3+1],P[i*3+2]]});return a};for(const t of tris){const [a,b,c]=v(t),u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[c[0]-a[0],c[1]-a[1],c[2]-a[2]];const x=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];n[0]+=x[0];n[1]+=x[1];n[2]+=x[2];area+=Math.hypot(...x)}const l=Math.hypot(...n);return l>0?{n:n.map(x=>x/l),coherence:area>0?l/area:0}:null}
  function choose(kind,index,seed){
   const mesh=meshOf(index);if(!mesh)return false;const geometry=mesh.geometry,P=geometry.attributes.position.array,I=geometry.index?Array.from(geometry.index.array):Array.from({length:P.length/3},(_,i)=>i);
-  let tris;try{tris=faceRegion(P,I,seed,10)}catch(e){status('Face could not be read: '+e.message,true);return false}if(!tris?.length){status('No face found at that point.',true);return false}
+  let tris;try{tris=faceRegion(P,I,seed,10)}catch(e){status('Face could not be read: '+e.message,true,'face');return false}if(!tris?.length){status('No face found at that point.',true,'face');return false}
   clearTopo();clearColors();if(body!==index){clearPick('fixed');clearPick('load');body=index}
-  const other=picks[kind==='fixed'?'load':'fixed'];if(other){const s=new Set(other.tris);if(tris.some(t=>s.has(t))){status('The held face and the load face must be different faces.',true);return false}}
+  const other=picks[kind==='fixed'?'load':'fixed'];if(other){const s=new Set(other.tris);if(tris.some(t=>s.has(t))){status('The held face and the load face must be different faces.',true,'same');return false}}
   clearPick(kind);const o=overlay(geometry,tris,kind==='fixed'?0x39d36b:0xff9a2e);view.parts[index].add(o);picks[kind]={tris,overlay:o};mode=null;summary=null;
   const txt=((picks.fixed?'Held face: '+picks.fixed.tris.length+' triangles':'Held face: not picked')+' · '+(picks.load?'Load face: '+picks.load.tris.length+' triangles':'Load face: not picked')+' · Body '+(body+1)+'.');status(txt);showHint(offscreen($('feaStatus'))?txt+' Continue in the Strength check panel.':'');if(hint.textContent)setTimeout(()=>{if(!mode&&hint.textContent.endsWith('panel.'))showHint('')},6000);controls();view.invalidate();return true}
  // Deterministic pick for the local audit: the triangle whose world normal best matches `normal`.
@@ -85,21 +87,21 @@ export function setupStress({THREE,view,message=()=>{}}){
   for(const w of r.warnings||[]){const s=document.createElement('small');s.textContent='⚠ '+w;box.append(s)}const s=document.createElement('small');s.textContent='Linear-elastic voxel estimate ('+mat.name+', '+fmt(F,1)+' N). Not a certified analysis; verify before use.';box.append(s)}
  // Shared by the strength check and the shape optimisation: material, force vector in the body's local frame, mesh arrays.
  function loadSetup(){const mesh=meshOf(body);if(!mesh||!picks.fixed||!picks.load)return null;const mat=MATERIALS[sel.value]||MATERIALS.pla,val=$('feaForce').valueAsNumber,F=val*($('feaUnit').value==='kg'?9.81:1);
-  if(!Number.isFinite(F)||F<=0||F>1e7)return {error:'Enter a positive force (up to 10 000 000 N).'};
-  const geometry=mesh.geometry,dirKey=$('feaDir').value;let dir;if(dirKey==='into'){const fn=faceNormal(geometry,picks.load.tris);if(!fn)return {error:'The load face has no area.'};
-   if(fn.coherence<.3)return {error:'The load face curves all the way round (for example a whole cylinder side), so "Into the face" has no single direction. Choose an axis direction (Down, ±X, ±Y, Up).'};dir=fn.n.map(x=>-x)}
+  if(!Number.isFinite(F)||F<=0||F>1e7)return {code:'force',error:'Enter a positive force (up to 10 000 000 N).'};
+  const geometry=mesh.geometry,dirKey=$('feaDir').value;let dir;if(dirVector)dir=new THREE.Vector3(...dirVector).normalize().applyQuaternion(view.parts[body].quaternion.clone().invert()).toArray();else if(dirKey==='into'){const fn=faceNormal(geometry,picks.load.tris);if(!fn)return {error:'The load face has no area.'};
+   if(fn.coherence<.3)return {code:'curved',error:'The load face curves all the way round (for example a whole cylinder side), so "Into the face" has no single direction. Choose an axis direction (Down, ±X, ±Y, Up).'};dir=fn.n.map(x=>-x)}
   else dir=new THREE.Vector3(...(DIRS[dirKey]||DIRS.down)).applyQuaternion(view.parts[body].quaternion.clone().invert()).toArray();
   const vertices=new Float32Array(geometry.attributes.position.array),triangles=geometry.index?Uint32Array.from(geometry.index.array):Uint32Array.from({length:vertices.length/3},(_,i)=>i);
   return {mesh,mat,F,dir,vertices,triangles,material:{name:mat.name,E:mat.E,nu:mat.nu,yield:mat.yield,density:mat.density},fixed:picks.fixed.tris.slice(),load:{triangles:picks.load.tris.slice(),force:dir.map(x=>x*F)}}}
- $('feaRun').onclick=()=>{if(running||topo.running)return;const L=loadSetup();if(!L)return;if(L.error){status(L.error,true);return}const {mesh,mat,F,vertices,triangles}=L,maxVoxels=Number($('feaDetail').value)||40000;
-  clearTopo();clearColors();stop();summary=null;const id=++job,t0=performance.now();running=true;mode=null;controls();status('Voxelizing and solving… 0 %');
-  try{worker=new Worker(new URL('./fea-worker-100.mjs',import.meta.url),{type:'module'})}catch(e){running=false;controls();status('Strength worker unavailable: '+e.message,true);return}
-  const fail=t=>{if(id!==job)return;stop();controls();status(t,true)};
+ $('feaRun').onclick=()=>{if(running||topo.running)return;const L=loadSetup();if(!L)return;if(L.error){status(L.error,true,L.code);return}const {mesh,mat,F,vertices,triangles}=L,maxVoxels=Number($('feaDetail').value)||40000;
+  clearTopo();clearColors();stop();summary=null;const id=++job,t0=performance.now();running=true;progress=0;mode=null;controls();status('Voxelizing and solving… 0 %');
+  try{worker=new Worker(new URL('./fea-worker-100.mjs',import.meta.url),{type:'module'})}catch(e){running=false;controls();status('Strength worker unavailable: '+e.message,true,'failed');return}
+  const fail=(t,code='failed')=>{if(id!==job)return;stop();controls();status(t,true,code)};
   worker.onerror=e=>{e.preventDefault?.();fail('Strength worker crashed: '+(e.message||'unknown error'))};
-  worker.onmessage=e=>{const d=e.data;if(d?.id!==id||id!==job)return;if(d.progress!==undefined&&d.ok===undefined){status('Voxelizing and solving… '+Math.round(Math.min(1,Math.max(0,d.progress))*100)+' %');return}
-   if(!d.ok||!d.result?.ok){fail('Strength check failed: '+(d.error||d.result?.error||'unknown error'));return}
+  worker.onmessage=e=>{const d=e.data;if(d?.id!==id||id!==job)return;if(d.progress!==undefined&&d.ok===undefined){progress=Math.min(1,Math.max(0,d.progress));status('Voxelizing and solving… '+Math.round(Math.min(1,Math.max(0,d.progress))*100)+' %');return}
+   if(!d.ok||!d.result?.ok){const why=d.error||d.result?.error||'unknown error';fail('Strength check failed: '+why,/not connected/.test(why)?'apart':'failed');return}
    const r=d.result,ms=performance.now()-t0;worker.terminate();worker=null;running=false;if(!meshOf(body)||meshOf(body)!==mesh){controls();return}
-   const max=r.maxVonMises>0?r.maxVonMises:Math.max(0,...r.vertexStress);paint(mesh,r,max);legend(max,mat.yield);report(r,mat,F,ms);controls();
+   const max=r.maxVonMises>0?r.maxVonMises:Math.max(0,...r.vertexStress);paint(mesh,r,scale||max);legend(scale||max,mat.yield);report(r,mat,F,ms);controls();
    status('Done: safety factor '+fmt(r.safetyFactor)+' ('+verdict(r.safetyFactor)+').');message('Strength check: max von Mises '+fmt(r.maxVonMises)+' MPa, safety factor '+fmt(r.safetyFactor)+'. Simplified estimate.');view.invalidate()};
   worker.postMessage({id,vertices,triangles,material:L.material,fixed:L.fixed,load:L.load,maxVoxels},[vertices.buffer,triangles.buffer])};
 
@@ -151,8 +153,26 @@ export function setupStress({THREE,view,message=()=>{}}){
   for(let i=0;i<T.length;i++){v.set(V[3*T[i]],V[3*T[i]+1],V[3*T[i]+2]).applyMatrix4(g.matrixWorld);P[3*i]=v.x;P[3*i+1]=v.y;P[3*i+2]=v.z}
   const url=URL.createObjectURL(new Blob([writeSTL(P,'AI CAD Studio optimized shape '+topo.keep+'pct')],{type:'model/stl'})),a=document.createElement('a');a.href=url;a.download='optimized-'+topo.keep+'pct.stl';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);message('Optimized shape exported as STL (mm, world position). Mesh only, not an editable CAD solid.')}
  if($('topoRun')){$('topoRun').onclick=runTopo;$('topoCancel').onclick=()=>{showHint('');clearTopo();controls();tStatus('Optimisation cancelled.')};$('topoView').onclick=()=>show(topo.shown==='optimized'?'original':'optimized');$('topoSTL').onclick=topoSTL}
+ // ---------- Student lab (RC44): put the user's own check aside untouched, use the tool on another part, put it back ----------
+ const PANEL=['feaStatus','feaResult','topoStatus','topoResult','topoView','topoSTL','topoCancel'],INPUTS=['feaMaterial','feaForce','feaUnit','feaDir','feaDetail','topoKeep','topoDetail'],CANVAS=['feaLegend','topoChart'];
+ function suspend(){
+  if(running){stop();status('The strength check was interrupted. Run it again.')}if(topo.running)clearTopo();mode=null;showHint('');
+  const snap={body,picks:{...picks},colored,summary,note,topo:Object.fromEntries(['iteration','total','mesh','ghost','result','summary','shown','history','keep','meshTris'].map(k=>[k,topo[k]])),
+   panel:PANEL.filter($).map(id=>{const e=$(id);return [id,[...e.childNodes].map(n=>n.cloneNode(true)),e.hidden,e.className,e.dataset.verdict]}),inputs:INPUTS.filter($).map(id=>[id,$(id).value]),
+   canvas:CANVAS.filter($).map(id=>{const c=$(id);return [id,c.hidden,c.width,c.height,c.getAttribute('aria-label'),c.getContext('2d').getImageData(0,0,c.width,c.height)]})};
+  picks.fixed=picks.load=colored=summary=null;body=-1;Object.assign(topo,{mesh:null,ghost:null,result:null,summary:null,shown:null,history:[],meshTris:0});reset();return snap}
+ function resume(snap){
+  reset();dirVector=null;scale=0;if(!snap)return;Object.assign(picks,snap.picks);({body,colored,summary,note}=snap);Object.assign(topo,snap.topo);
+  for(const [id,nodes,hidden,cls,verdict] of snap.panel){const e=$(id);e.replaceChildren(...nodes);e.hidden=hidden;if(cls)e.className=cls;else e.removeAttribute('class');if(verdict===undefined)delete e.dataset.verdict;else e.dataset.verdict=verdict}
+  for(const [id,v] of snap.inputs)$(id).value=v;
+  for(const [id,hidden,w,h,label,data] of snap.canvas){const c=$(id);c.width=w;c.height=h;c.getContext('2d').putImageData(data,0,0);c.hidden=hidden;if(label)c.setAttribute('aria-label',label)}
+  controls();view.invalidate()}
+ /** Runs the strength check on the picked faces with given values; `scaleMax` (MPa) sets the red end of the colours, to compare two parts; `dir` is a key of the direction list or a world vector. */
+ function run({material,force,dir='into',maxVoxels=15000,scaleMax=0}={}){
+  if(running||topo.running||!picks.fixed||!picks.load)return false;const old=INPUTS.map(id=>$(id)?.value);if(material)sel.value=material;$('feaForce').value=String(force);$('feaUnit').value='N';
+  scale=scaleMax>0?scaleMax:0;dirVector=Array.isArray(dir)?dir:null;$('feaDir').value=dirVector?'into':dir;$('feaDetail').value=String(maxVoxels);$('feaRun').onclick();dirVector=null;INPUTS.forEach((id,i)=>{if($(id))$(id).value=old[i]});return running}
  reset();
- return {reset,pick:(kind,index,normal)=>{if(kind!=='fixed'&&kind!=='load')throw Error('kind must be fixed or load');return pickByNormal(kind,index,normal)},
-  state:()=>({fixed:picks.fixed?.tris.length||0,load:picks.load?.tris.length||0,body,running,result:summary,colored:!!colored}),
+ return {reset,suspend,resume,run,startPick:k=>{if(k&&mode!==k||!k&&mode)toggle(k||mode)},onChange:fn=>{changed=fn},pick:(kind,index,normal)=>{if(kind!=='fixed'&&kind!=='load')throw Error('kind must be fixed or load');return pickByNormal(kind,index,normal)},
+  state:()=>({fixed:picks.fixed?.tris.length||0,load:picks.load?.tris.length||0,body,running,result:summary,colored:!!colored,mode,progress,issue:note.bad?note.code||'failed':''}),
   topoState:()=>({running:topo.running,iteration:topo.iteration,result:topo.summary?{...topo.summary}:null,shown:topo.mesh?topo.shown:null,meshTriangles:topo.mesh?topo.meshTris:0})};
 }
