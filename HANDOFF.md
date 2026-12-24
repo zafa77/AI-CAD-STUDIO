@@ -1,6 +1,6 @@
 # HANDOFF — ultimul stadiu verificat
 
-Actualizat: 2026-12-24 (RC47).
+Actualizat: 2026-12-24 (RC48).
 
 ## Publicat
 - Live pe https://zafa77.github.io/AI-CAD-STUDIO/: RC39 piese realiste, RC40 Strength check, RC41 Strengthen / lighten,
@@ -13,6 +13,7 @@ Actualizat: 2026-12-24 (RC47).
   în locul testelor lungi. Fără AI online deocamdată; „AI direct în aplicație” rămâne o decizie a autorului.
 - RC47 (`v100-rc47-predict`): „Ghicește: câte kg ține?” (estimare înainte de calcul, 6 piese) și cele 8 cereri pentru studiu.
   Lipsesc răspunsurile de la ChatGPT și Gemini: autorul le strânge din ecranul „Pentru studiu” și trimite fișierele.
+- RC48 (`v100-rc48-worker-fallback`): calculul are cale de rezervă când fișierul worker nu se încarcă (BUG-028).
   Stadiul (commit / audit / publicat) se vede în `git log origin/main` și în `version-100.mjs` de pe site.
 - Direcția disertației, aleasă cu autorul: ce greșeli ale AI-ului în CAD nu observă studenții și dacă exersarea ajută
   (Test A, exersare, Test B). „Primul studiu” se poate afirma doar după o căutare în Scopus / Google Scholar.

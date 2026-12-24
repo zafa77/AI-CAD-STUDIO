@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## 1.0.0 RC48 — „Încearcă” merge și când browserul nu poate încărca fișierul de calcul
+- Raportat de autor: „raft de perete 400x200 care ține 20 kg” → „Nu a mers: worker” (BUG-028). Pe site, într-un browser curat, aceeași cerere mergea: calculul nu greșea, ci fișierul lui nu se încărca.
+- Acum fișierul se cere încă o dată, cu altă adresă; dacă nici atunci nu se încarcă, calculul rulează direct în pagină (`solver-100.mjs`). Rezultatul este același, dar pagina poate îngheța câteva secunde. La fel în Strength check, la detaliul „Fast” și „Normal”; la „Fine” și la Strengthen se face doar a doua încercare, apoi apare un mesaj care spune ce să verifici.
+- Verificat în browser cu fișierul blocat o dată și mereu: aceeași tensiune ca în mod normal. O greșeală reală de calcul se arată ca înainte și nu se repetă.
+- Limită: de ce nu s-a încărcat fișierul la autor nu se știe (rețea, extensie sau antivirus); nu am putut reproduce cauza, doar efectul.
+
 ## 1.0.0 RC47 — „Ghicește: câte kg ține?” și cererile pentru studiu
 - În „Make & try” studentul spune înainte de calcul câte kg crede că ține piesa. În jocul de 6 piese (4 făcute de un AI, 2 scrise de noi) spune și cât de sigur este; apoi vede calculul, de câte ori a greșit, de ce, și de la cine este piesa. Pentru o piesă proprie estimarea este opțională.
 - La final: de câte ori a crezut prea mult sau prea puțin, primele 3 piese față de ultimele 3, la câte piese a avut încredere degeaba. Rezultatele rămân în browser și se descarcă drept CSV.

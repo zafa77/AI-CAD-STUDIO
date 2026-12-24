@@ -30,6 +30,8 @@ Laborator studenți (RC44): `app-100.mjs` (`labStage`, `openLab`) → `hunt-ui-1
 
 Ghicirea greutății (RC47): `try-ui-100.mjs` (`startGame`, `piece`, `endPage`) → `predict-100.mjs` (cele 8 cereri, piesele scrise de noi, seria de 6, rezumat, CSV), `predict-ui-100.mjs` (strângerea răspunsurilor de la alte AI-uri), `try-ai-raw-100.json` (răspunsuri păstrate neschimbate). Textul cererilor nu se mai schimbă: a fost trimis unui AI, iar toate AI-urile trebuie să primească același text. Un AI nou = încă un obiect în `try-ai-raw-100.json`, cu `series:'light'`; atunci se actualizează și suma de control din `test.mjs`. `node try-smoke-100.mjs game` rulează doar jocul.
 
+Pornirea calculelor (RC48): `solver-100.mjs` (`startSolver`), folosit de `try-ui-100.mjs` și `stress-ui-100.mjs`; nu porni `fea-worker-100.mjs` sau `topo-worker-100.mjs` direct cu `new Worker`. Test în browser: `node try-smoke-100.mjs blocked`.
+
 ## Versiunea
 Se schimbă DOAR în `version-100.mjs` (RELEASE, LABEL), plus `package.json` și eticheta din `index.html`.
 Testul „one release identifier everywhere” pică dacă cele trei nu concordă sau dacă reapare o versiune

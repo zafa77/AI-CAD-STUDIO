@@ -337,6 +337,10 @@ try{
   await page.waitForFunction(()=>window.__cadAudit.stressState().colored||document.querySelector('#feaStatus').classList.contains('error'),null,{timeout:240000});
   const st=await page.evaluate(()=>window.__cadAudit.stressState());assert.ok(st.colored,await page.locator('#feaStatus').textContent());assert.ok(Number.isFinite(st.result.safetyFactor)&&st.result.safetyFactor>0,JSON.stringify(st.result));
   assert.ok(await page.locator('#feaResult').isVisible());assert.match(await page.locator('#feaResult').textContent(),/Safety factor/);await page.screenshot({path:'audit-artifacts/strength.png'});
+  // RC48: the same check while the browser cannot load the calculation file; Strengthen then says what to do
+  {let asked=0;const re=/(fea|topo)-worker-100\.mjs/,block=r=>{asked++;return r.abort()};await page.route(re,block);await page.locator('#feaRun').click();await page.waitForFunction(()=>/^Done|failed|stopped|could not/.test(document.querySelector('#feaStatus').textContent),null,{timeout:240000});
+   const again=await page.evaluate(()=>window.__cadAudit.stressState());assert.ok(again.colored,await page.locator('#feaStatus').textContent());assert.equal(asked,2);assert.ok(Math.abs(again.result.maxVonMises/st.result.maxVonMises-1)<1e-9);
+   await page.locator('#topoRun').click();await page.waitForFunction(()=>/could not load/.test(document.querySelector('#topoStatus').textContent),null,{timeout:30000});await page.unroute(re,block);console.log('Strength check with its file blocked: same result on the page; Strengthen shows a clear message.')}
   await page.locator('#feaClear').click();const cl=await page.evaluate(()=>window.__cadAudit.stressState());assert.equal(cl.colored,false);assert.equal(cl.fixed+cl.load,0);
   console.log('Strength check: plate held at -X, 50 N down at +X -> max von Mises '+st.result.maxVonMises.toFixed(2)+' MPa, safety factor '+st.result.safetyFactor.toFixed(2)+', '+st.result.voxelCount+' voxels; Clear removes the colours.')}
  // RC41 strengthen / lighten: same plate setup, SIMP topology optimisation keeps 50 % of the voxels, live preview, STL download.
