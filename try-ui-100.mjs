@@ -7,16 +7,20 @@ import {MATERIAL_NAMES} from './hunt-text-100.mjs';
 import {MATERIALS} from './fea-100.mjs';
 import {stressRGB,sampler,refined,bender} from './stress-view-100.mjs';
 import {planRequest,decodePlan} from './plan-100.mjs';
+import * as P from './predict-100.mjs';
+import {collector} from './predict-ui-100.mjs';
 const PREF='cadLabLanguage',$=id=>document.getElementById(id);
 function h(tag,attrs={},...kids){const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{})){if(v===undefined||v===null||v===false)continue;if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(['checked','value','hidden','disabled','open'].includes(k))e[k]=v;else e.setAttribute(k,v===true?'':String(v))}for(const c of kids.flat(3))if(c!==null&&c!==undefined&&c!==false)e.append(c);return e}
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function setupTry({THREE,view,inspect,ready,build,enter,restore,use,copyText,audit}){
+export function setupTry({THREE,view,inspect,ready,build,clear,enter,restore,use,copyText,download,audit}){
  const panel=$('huntPanel'),viewport=$('viewport'),busyBox=h('div',{id:'tryLoading',role:'status',hidden:true});viewport.append(busyBox);
  let isOpen=false,entered=false,openSeq=0,seq=0,lang='en',t=TRY_TEXT.en,worker=null,timer=0,anim=0,solving=false,making=false;
  let brief='',kg=5,material='pla',part=null,mesh=null,tried=null,before=null,note=null,extras=null,shape=null,answerText='',aiOpen=false,progress=0;
  // part: {type,values,...buildTry()} · tried: the last finished attempt, for exactly the part on screen when `fresh`
  let fresh=false;
+ // RC47 the guess before the calculation. game: {series, piece, done} while the six-part game runs; pool: its pieces
+ let guess=null,sure=null,game=null,pool=null,collect=null;
  const F=(v,d)=>t.f(v,d),say=x=>{busyBox.textContent=x||'';busyBox.hidden=!x},matName=()=>MATERIAL_NAMES[material]?.[lang]||MATERIALS[material].name;
  const store=()=>{try{return window.localStorage}catch{return null}};
 
@@ -27,7 +31,7 @@ export function setupTry({THREE,view,inspect,ready,build,enter,restore,use,copyT
   document.body.classList.add('hunt-mode','try-mode');panel.hidden=false;panel.setAttribute('aria-label',t.title);render();say(t.opening);$('tryBrief')?.focus({preventScroll:true});
   (async()=>{while(isOpen&&me===openSeq&&!ready())await new Promise(r=>setTimeout(r,80));if(!isOpen||me!==openSeq||entered)return;enter();entered=true;say('');render();if(part)showPart(false)})()}
  async function leave(){
-  if(!isOpen)return;isOpen=false;openSeq++;seq++;halt();undress();document.body.classList.remove('hunt-mode','try-mode');panel.hidden=true;panel.replaceChildren();panel.setAttribute('aria-label','Student lab');say('');mesh=null;fresh=false;
+  if(!isOpen)return;isOpen=false;openSeq++;seq++;halt();undress();document.body.classList.remove('hunt-mode','try-mode','try-measure');panel.hidden=true;panel.replaceChildren();panel.setAttribute('aria-label','Student lab');say('');mesh=null;fresh=false;if(game){game=null;part=tried=before=null}
   if(entered){entered=false;await restore()}$('tryIt')?.focus()}
  function halt(){clearTimeout(timer);cancelAnimationFrame(anim);anim=0;if(worker){worker.terminate();worker=null}solving=false;making=false}
 
@@ -45,6 +49,24 @@ export function setupTry({THREE,view,inspect,ready,build,enter,restore,use,copyT
   if(me!==seq||!isOpen)return;making=false;say('');const g=view.parts[0],G=g.children[0].geometry,P=G.attributes.position.array,c=g.userData.center,v=new Float32Array(P.length);for(let i=0;i<P.length;i+=3){v[i]=P[i]+c.x;v[i+1]=P[i+1]+c.y;v[i+2]=P[i+2]+c.z}
   const tri=G.index?Uint32Array.from(G.index.array):Uint32Array.from({length:v.length/3},(_,i)=>i);mesh={v,tri,cm3:T.volume(v,tri)};dress();update()}
 
+ // ---------- the game: say how many kg, then see ----------
+ async function startGame(){
+  try{pool||=P.poolOf(await (await fetch(new URL('./try-ai-raw-100.json',import.meta.url))).json())}catch(e){note={bad:true,text:t.loadFail};render();return}
+  if(!isOpen||!entered)return;brief=$('tryBrief')?.value??brief;const old=P.loadSeries(store());game={series:P.newSeries(pool,{lang,previous:old}),piece:null,done:false};piece()}
+ function piece(){
+  const p=game.piece=P.pieceOf(game.series,pool);tried=before=note=guess=sure=null;material='pla';
+  if(!p){game.done=true;part=null;seq++;halt();undress();mesh=null;clear();say('');render();panel.scrollTop=0;return}
+  kg=p.kg;if(p.ai){const d=decodePlan(p.answer);part={type:'plan',title:p[lang],...T.tryPlan(d.parts,d.spec)}}else part={type:p.type,...T.buildTry(p.type,p.values)};render();panel.scrollTop=0;showPart(false)}
+ function quit(){game=null;part=tried=before=note=guess=sure=null;kg=5;seq++;halt();undress();mesh=null;clear();say('');render();panel.scrollTop=0}
+ function askBox(){return h('section',{class:'hunt-card',id:'tryAsk'},h('label',{for:'tryGuess'},game?t.guess:t.guessFree),h('input',{type:'number',id:'tryGuess',min:.1,max:100000,step:'any',inputmode:'decimal',value:guess??'',oninput:e=>{const v=e.target.valueAsNumber;guess=v>0&&v<=1e5?v:null}}),
+  game&&h('fieldset',{},h('legend',{},t.sure),h('div',{class:'hunt-levels'},['low','mid','high'].map(k=>h('label',{},h('input',{type:'radio',name:'trySure',id:'trySure-'+k,checked:sure===k,onchange:()=>{sure=k}}),h('span',{},t.levels[k]))))))}
+ const size=p=>p.s==='box'||p.s==='frustum'?p.d.map(v=>F(v)).join(' × '):p.s==='prism'?t.thick+' '+F(p.d[0]):p.d.length?'Ø '+p.d.map(v=>F(v)).join(' × '):'';
+ function sizes(){return h('details',{class:'hunt-tool',open:true},h('summary',{},t.sizes),h('small',{},t.sizeKey),h('table',{class:'hunt-table'},h('tbody',{},P.sizesOf(part.parts).map(p=>h('tr',{},h('th',{scope:'row'},p.n+(p.copies>1?' (×'+p.copies+')':'')),h('td',{},(p.cut?t.cut+' ':'')+size(p)))))))}
+ const guessed=a=>{if(!a.guess)return null;const c=P.compareGuess(a.guess,a.kg*a.safety);return h('p',{id:'trySaid',class:'try-said','data-kind':c.kind},h('b',{},t.said(F(a.guess),F(a.kg*a.safety,a.kg*a.safety<10?1:0))),' ',t.kind[c.kind](F(c.kind==='under'?1/c.x:c.x)))};
+ function endPage(){const s=P.summary(game.series.answers);return [h('h2',{id:'tryEnd'},t.end),h('div',{class:'hunt-tiles'},['near','over','under'].map(k=>h('div',{},h('b',{},s[k]+' / '+s.n),h('span',{},t.tiles[k])))),h('p',{},t.off(F(s.off))),h('p',{},t.halves(F(s.first),F(s.last))),h('p',{},s.trusted?t.trusted(s.trusted):t.noTrust),
+  h('table',{class:'hunt-table'},h('thead',{},h('tr',{},t.head.map(x=>h('th',{scope:'col'},x)))),h('tbody',{},game.series.answers.map(a=>h('tr',{},h('th',{scope:'row'},pool.find(p=>p.id===a.id)?.[lang]),h('td',{},F(a.guess)+' kg'),h('td',{},F(a.real,a.real<10?1:0)+' kg'),h('td',{},a.source==='own'?t.own:a.source))))),
+  h('p',{class:'hunt-note'},t.few+' '+t.note),h('div',{class:'hunt-row'},h('button',{id:'tryMore',class:'primary',onclick:startGame},t.more),h('button',{id:'tryCsv',onclick:()=>download(new Blob(['\ufeff'+P.csv(P.loadSeries(store()).length?P.loadSeries(store()):[game.series])],{type:'text/csv;charset=utf-8'}),'cad-guess-results.csv')},t.csv),h('button',{id:'tryQuit',onclick:quit},t.quit)),h('p',{class:'hunt-note'},t.privacy)]}
+
  // ---------- the four steps ----------
  function make(text){
   brief=String(text??$('tryBrief')?.value??'').trim();if(!brief){note={bad:true,text:t.empty};render();$('tryBrief')?.focus();return}
@@ -61,7 +83,8 @@ export function setupTry({THREE,view,inspect,ready,build,enter,restore,use,copyT
  function halfHalt(){if(worker){worker.terminate();worker=null}solving=false;say('')}
  function stale(){fresh=false;update()}
  function run(){
-  if(solving){halfHalt();update();return}if(!mesh||making||!part)return;const value=$('tryKg').valueAsNumber;if(!(value>=.1&&value<=200)){$('tryState').textContent=t.badKg;return}kg=value;
+  if(solving){halfHalt();update();return}if(!mesh||making||!part)return;const value=game?game.piece.kg:$('tryKg').valueAsNumber;if(!(value>=.1&&value<=200)){$('tryState').textContent=t.badKg;return}kg=value;
+  if(game&&!(guess&&sure)){$('tryState').textContent=t.missing;$(guess?'trySure-low':'tryGuess')?.focus();$('tryAsk')?.scrollIntoView({block:'nearest'});return}inspect.reset();
   const me=++seq,m=MATERIALS[material],own=part,cell=own.type==='plan'?0:T.cellOf(own.type,own.values,mesh.cm3),v=mesh.v.slice(),tri=mesh.tri.slice();undress();dress();solving=true;fresh=false;progress=0;say(t.solving(0));update();
   const fail=e=>{if(me!==seq)return;halfHalt();$('tryState').textContent=/not connected/.test(e)?t.apart:t.failed(e);updateRun()};
   try{worker=new Worker(new URL('./fea-worker-100.mjs',import.meta.url),{type:'module'})}catch(e){fail(e.message);return}
@@ -70,8 +93,8 @@ export function setupTry({THREE,view,inspect,ready,build,enter,restore,use,copyT
    if(!d.ok){fail(d.error);return}worker.terminate();worker=null;solving=false;say('');finish(own,d.result,m)};
   worker.postMessage({id:me,vertices:v,triangles:tri,material:{E:m.E,nu:m.nu,yield:m.yield,density:m.density},fixed:{within:own.held},load:{within:own.load,force:[0,0,-kg*9.81]},maxVoxels:12000,cell,align:own.align||null,tol:1e-4},[v.buffer,tri.buffer])}
  function finish(own,r,m){
-  const plan=own.type==='plan',next={type:own.type,values:own.values,material,kg,mass:mesh.cm3*m.density,yield:m.yield,stress:r.maxVonMises,safety:r.safetyFactor,sag:r.maxDisplacement,reach:own.reach,verdict:T.judge(r,own.reach),zone:plan?'plan':T.zoneOf(own.type,own.values,r.hottest),place:plan?T.partAt(own.parts,r.hottest)||'?':null,hot:r.hottest,formula:plan?null:T.formula(own.type,own.values,kg),converged:r.converged,picture:null};
-  if(tried)before=tried;tried=next;fresh=true;bend(r,m);render();$('tryResult')?.scrollIntoView({block:'start'})}
+  const plan=own.type==='plan',next={type:own.type,values:own.values,material,kg,mass:mesh.cm3*m.density,yield:m.yield,stress:r.maxVonMises,safety:r.safetyFactor,sag:r.maxDisplacement,reach:own.reach,verdict:T.judge(r,own.reach),zone:plan?'plan':T.zoneOf(own.type,own.values,r.hottest),place:plan?T.partAt(own.parts,r.hottest)||'?':null,hot:r.hottest,formula:plan?null:T.formula(own.type,own.values,kg),converged:r.converged,picture:null,guess,sure};
+  if(tried)before=tried;tried=next;if(game){P.record(game.series,game.piece,{guess,sure,real:kg*r.safetyFactor,mass:next.mass});P.saveSeries(store(),game.series)}guess=null;fresh=true;bend(r,m);render();$('tryResult')?.scrollIntoView({block:'start'})}
  /** The shape on screen: colours = stress as a share of the material limit, so red always means “at the limit”. */
  function bend(r,m){
   const g=view.parts[0],base=g.children[0],c=g.userData.center,geo=refined(THREE,base.geometry,r.h,80000),P=geo.attributes.position.array,n=P.length/3,rest=P.slice(),D=new Float32Array(P.length),col=new Float32Array(P.length),stress=sampler(r),move=bender(r),d=[0,0,0],C=new THREE.Color();
@@ -90,7 +113,7 @@ export function setupTry({THREE,view,inspect,ready,build,enter,restore,use,copyT
  function setLang(l){lang=l;t=TRY_TEXT[l];try{store()?.setItem(PREF,l)}catch{}brief=$('tryBrief')?.value??brief;answerText=$('tryAnswer')?.value??answerText;note=null;panel.setAttribute('aria-label',t.title);render();if(shape&&!anim)play()}
  const updateRun=()=>{const b=$('tryRun');if(!b)return;b.textContent=solving?t.stop:tried?t.again:t.run;b.disabled=!solving&&(!mesh||making);b.classList.toggle('primary',!solving)};
  /** Light refresh while sliders are being dragged: never rebuilds the controls under the finger. */
- function update(){updateRun();const r=$('tryResult');if(r)r.classList.toggle('stale',!fresh);const s=$('tryState');if(s)s.textContent=tried&&!fresh&&!solving&&!making?t.changed:'';
+ function update(){updateRun();const r=$('tryResult');if(r)r.classList.toggle('stale',!fresh);const s=$('tryState');if(s)s.textContent=tried&&!game&&!fresh&&!solving&&!making?t.changed:'';
   if(part?.type!=='plan')for(const k of T.TRY[part?.type]?.knobs||[]){const o=$('tryKnob-'+k.key),v=$('tryVal-'+k.key);if(o&&document.activeElement!==o)o.value=part.values[k.key];if(v)v.textContent=k.key==='r'&&!part.values.r?t.none:part.values[k.key]+' mm'}
   const m=$('tryMass');if(m)m.textContent=mesh?t.rows.mass+': '+F(mesh.cm3*MATERIALS[material].density)+' g':''}
  const why=a=>{const x=[t.zone[a.zone](a.zone==='plan'?a.place:F(a.formula?.a??0,0)),t.stress(F(a.stress),F(a.yield,0),MATERIAL_NAMES[a.material]?.[lang]||a.material)+' '+(a.safety<1?t.over(F(1/a.safety)):t.under(F(a.safety)))+(a.verdict==='risky'?' '+t.need:'')];if(a.sag>a.reach/T.SAG)x.push(t.sag(F(a.sag),F(a.reach,0),F(a.reach/T.SAG)));return x};
@@ -102,7 +125,7 @@ export function setupTry({THREE,view,inspect,ready,build,enter,restore,use,copyT
  function result(){
   const a=tried,f=a.formula,good=a.verdict==='holds',scale=t.scale(F(a.yield,0));
   return h('section',{class:'hunt-card try-result '+(good?'good':a.verdict==='breaks'?'bad':'hunt-open'),id:'tryResult','aria-live':'polite','data-verdict':a.verdict},
-   h('h3',{class:'try-verdict'},t.verdict[a.verdict]),h('div',{class:'hunt-scale'}),h('div',{class:'hunt-scale-text'},h('span',{},scale[0]),h('span',{},scale[1])),
+   h('h3',{class:'try-verdict'},t.verdict[a.verdict]),guessed(a),game&&h('p',{id:'trySource'},t.source(game.piece.ai)),game?.piece.grams&&a.mass>game.piece.grams&&h('p',{id:'tryHeavy',class:'hunt-warn'},t.heavy(F(a.mass,0),game.piece.grams)),h('div',{class:'hunt-scale'}),h('div',{class:'hunt-scale-text'},h('span',{},scale[0]),h('span',{},scale[1])),
    h('h3',{},t.why),why(a).map(x=>h('p',{},x)),!a.converged&&h('p',{class:'hunt-warn'},t.rough),h('small',{},a.drawn>=1?t.drawn(F(a.drawn)):t.drawnLess),h('div',{class:'hunt-row'},h('button',{id:'tryReplay',onclick:()=>play()},t.replay)),
    before&&h('h3',{},t.compare),before&&h('div',{class:'try-pair'},[[before,t.before,'tryBefore'],[a,t.now,'tryNow']].map(([x,n,id])=>h('figure',{},h('img',{id,src:x.picture||undefined,hidden:!x.picture,alt:n+': '+t.verdict[x.verdict]}),h('figcaption',{},n+': '+t.verdict[x.verdict])))),table(),
    f&&h('details',{class:'hunt-tool'},h('summary',{},t.formula),h('p',{},t.formulaText(F(f.a,0))),h('p',{class:'try-formula'},'M = F · a = '+F(f.F)+' N · '+F(f.a,0)+' mm = '+F(f.M,0)+' N·mm'),h('p',{class:'try-formula'},(f.round?'W = π · d³ / 32':'W = b · h² / 6')+' = '+F(f.W)+' mm³'),h('p',{class:'try-formula'},'σ = M / W = '+F(f.stress)+' MPa'),h('p',{},t.diff(F(f.stress),F(a.stress)))),
@@ -119,15 +142,22 @@ export function setupTry({THREE,view,inspect,ready,build,enter,restore,use,copyT
   return h('details',{class:'hunt-tool',id:'tryAi',open:aiOpen,ontoggle:e=>{aiOpen=e.target.open}},h('summary',{},t.ai),h('p',{},t.aiSteps),h('button',{id:'tryCopy',class:'wide',onclick:e=>copy(e.target,'tryRequest',request(),t.copy)},t.copy),
    h('div',{class:'chat-links'},h('span',{},t.open),link('ChatGPT','https://chatgpt.com/'),link('Gemini','https://gemini.google.com/app'),link('Claude','https://claude.ai/new')),h('textarea',{id:'tryRequest',readonly:true,rows:2,'aria-label':t.copy}),
    h('label',{for:'tryAnswer'},t.answer),h('textarea',{id:'tryAnswer',rows:4,value:answerText}),h('button',{id:'tryLoad',class:'wide',disabled:!entered,onclick:fromAnswer},t.load),h('p',{id:'tryAiStatus',role:'status'}))}
+ // Measuring helps to judge a part before the answer; afterwards the bent shape is on screen and the tool is put away.
+ const measuring=()=>document.body.classList.toggle('try-measure',!!game&&!game.done&&!tried);
  function render(){
   if(!isOpen)return;const focus=document.activeElement?.id,top=panel.scrollTop,langs=h('div',{class:'hunt-lang',role:'group','aria-label':'Language'},['ro','en'].map(l=>h('button',{id:'tryLang-'+l,'aria-pressed':String(l===lang),onclick:()=>setLang(l)},l.toUpperCase())));
   const kgBox=h('input',{type:'number',id:'tryKg',min:.1,max:200,step:'any',value:kg,oninput:e=>{const v=e.target.valueAsNumber;if(v>=.1&&v<=200){kg=v;halfHalt();stale()}}}),mat=h('select',{id:'tryMaterial',onchange:e=>{material=e.target.value;halfHalt();stale()}},Object.keys(MATERIALS).map(k=>h('option',{value:k,selected:k===material},MATERIAL_NAMES[k]?.[lang]||MATERIALS[k].name)));mat.value=material;
-  panel.replaceChildren(h('div',{class:'hunt-bar'},h('b',{},t.title),langs,h('button',{id:'tryBack',onclick:leave},t.back)),h('div',{class:'hunt-body'},
+  const bar=h('div',{class:'hunt-bar'},h('b',{},t.title),langs,h('button',{id:'tryBack',onclick:leave},t.back));
+  if(game){panel.replaceChildren(bar,h('div',{class:'hunt-body'},game.done?endPage():[note&&h('p',{id:'tryNote',class:'hunt-warn',role:'alert'},note.text),h('div',{class:'hunt-progress'},h('span',{id:'tryPiece'},t.piece(Math.min(P.SERIES,game.series.answers.length+(tried?0:1)),game.series.items.length)),h('button',{id:'tryQuit',onclick:quit},t.quit)),
+    h('section',{class:'hunt-card'},h('h3',{},game.piece[lang]),h('p',{},t.asked(F(game.piece.kg),game.piece.reach,game.piece.grams)),!tried&&h('p',{class:'hunt-note'},t.lookAt),h('small',{id:'tryMass'}),h('input',{type:'hidden',id:'tryKg'})),tried?result():[askBox(),sizes()],
+    h('div',{class:'hunt-send'},h('p',{id:'tryState',role:'status'}),tried?h('button',{id:'tryNext',class:'primary',onclick:piece},game.series.answers.length<game.series.items.length?t.next:t.finish):h('button',{id:'tryRun',class:'primary',onclick:run},t.run))]));
+   measuring();update();panel.scrollTop=top;if(focus&&$(focus)&&panel.contains($(focus)))$(focus).focus({preventScroll:true});return}
+  panel.replaceChildren(bar,h('div',{class:'hunt-body'},
    h('form',{onsubmit:e=>{e.preventDefault();make()}},h('label',{for:'tryBrief'},t.brief),h('input',{type:'text',id:'tryBrief',maxlength:300,autocomplete:'off',placeholder:t.hint,value:brief}),h('div',{class:'try-chips'},t.examples.map(([n,x],i)=>h('button',{type:'button',id:'tryExample-'+i,onclick:()=>make(x)},n))),h('button',{type:'submit',id:'tryMake',class:part?'wide':'primary',disabled:!entered},t.make)),
    note&&h('p',{id:'tryNote',class:note.bad?'hunt-warn':'hunt-note',role:note.bad?'alert':undefined},note.text),
    part&&h('section',{class:'hunt-card'},h('h3',{},part.type==='plan'?part.title||t.types.plan:t.types[part.type]),!tried&&h('p',{},part.type==='plan'?t.aiMade:t.made),h('div',{class:'hunt-two'},h('div',{},h('label',{for:'tryKg'},t.weight),kgBox),h('div',{},h('label',{for:'tryMaterial'},t.material),mat)),h('small',{id:'tryMass'})),
-   tried&&result(),part&&repair(),aiBox(),part&&h('button',{id:'tryEditor',class:'wide',onclick:async()=>{const s=part.spec;await leave();use(s)}},t.editor),h('p',{class:'hunt-note'},t.rules),part&&h('div',{class:'hunt-send'},h('p',{id:'tryState',role:'status'}),h('button',{id:'tryRun',class:'primary',onclick:run},t.run))));
-  update();panel.scrollTop=top;if(focus&&$(focus)&&panel.contains($(focus)))$(focus).focus({preventScroll:true})}
- if(audit)audit.tryIt=()=>({open:isOpen,entered,solving,making,ready:!!mesh,fresh,animating:!!anim,colored:!!shape,part:part&&{type:part.type,values:part.values},tried,before,marks:inspect.state().marks});
+   part&&askBox(),tried&&result(),part&&repair(),!part&&h('section',{class:'hunt-card'},h('h3',{},t.game),h('p',{},t.gameHint),h('button',{id:'tryGame',class:'wide',disabled:!entered,onclick:startGame},t.game)),aiBox(),part&&h('button',{id:'tryEditor',class:'wide',onclick:async()=>{const s=part.spec;await leave();use(s)}},t.editor),h('p',{class:'hunt-note'},t.rules),(collect||=collector({h,store,copyText,download,text:()=>t})).element(),part&&h('div',{class:'hunt-send'},h('p',{id:'tryState',role:'status'}),h('button',{id:'tryRun',class:'primary',onclick:run},t.run))));
+  measuring();update();panel.scrollTop=top;if(focus&&$(focus)&&panel.contains($(focus)))$(focus).focus({preventScroll:true})}
+ if(audit)audit.tryIt=()=>({open:isOpen,entered,solving,making,ready:!!mesh,fresh,animating:!!anim,colored:!!shape,part:part&&{type:part.type,values:part.values},tried,before,game:game&&{done:game.done,piece:game.piece?.id,answers:game.series.answers,items:game.series.items},marks:inspect.state().marks});
  return {open,leave,get isOpen(){return isOpen}};
 }

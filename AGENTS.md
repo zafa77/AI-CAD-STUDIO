@@ -28,6 +28,8 @@ Laborator studenți (RC44): `app-100.mjs` (`labStage`, `openLab`) → `hunt-ui-1
 
 „Fă o piesă și încearc-o” (RC46): `app-100.mjs` (`openTry`, aceeași scenă `labStage` și același panou ca laboratorul) → `try-ui-100.mjs` (ecran) → `try-parts-100.mjs` (piese, citirea textului, prindere, sarcină, verdict, formulă), `try-text-100.mjs` (texte RO/EN), `stress-view-100.mjs` (culori și deplasări, comun cu `stress-ui-100.mjs`), `fea-worker-100.mjs`. Verificare în browser: `try-smoke-100.mjs`. Un voxel nu are voie să fie mai mare decât `fine` (cel mai subțire perete al piesei).
 
+Ghicirea greutății (RC47): `try-ui-100.mjs` (`startGame`, `piece`, `endPage`) → `predict-100.mjs` (cele 8 cereri, piesele scrise de noi, seria de 6, rezumat, CSV), `predict-ui-100.mjs` (strângerea răspunsurilor de la alte AI-uri), `try-ai-raw-100.json` (răspunsuri păstrate neschimbate). Textul cererilor nu se mai schimbă: a fost trimis unui AI, iar toate AI-urile trebuie să primească același text. Un AI nou = încă un obiect în `try-ai-raw-100.json`, cu `series:'light'`; atunci se actualizează și suma de control din `test.mjs`. `node try-smoke-100.mjs game` rulează doar jocul.
+
 ## Versiunea
 Se schimbă DOAR în `version-100.mjs` (RELEASE, LABEL), plus `package.json` și eticheta din `index.html`.
 Testul „one release identifier everywhere” pică dacă cele trei nu concordă sau dacă reapare o versiune

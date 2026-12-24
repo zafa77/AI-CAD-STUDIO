@@ -390,7 +390,7 @@ async function openLab(){
 // “Make a part and try it” (RC46, try-ui-100.mjs) uses the same stage as the lab.
 async function openTry(){
  try{
-  tryLoad??=import('./try-ui-100.mjs').then(ui=>ui.setupTry({THREE,view,inspect,ready:labStage.ready,build:(...a)=>labStage.build(...a),enter:()=>labStage.enter(),restore:()=>labStage.restore(),use:spec=>build(spec,true,null,'try-it'),copyText,audit:window.__cadAudit}));
+  tryLoad??=import('./try-ui-100.mjs').then(ui=>ui.setupTry({THREE,view,inspect,ready:labStage.ready,build:(...a)=>labStage.build(...a),enter:()=>labStage.enter(),restore:()=>labStage.restore(),clear:()=>labStage.clear(),use:spec=>build(spec,true,null,'try-it'),copyText,download,audit:window.__cadAudit}));
   (await tryLoad).open();
  }catch(e){tryLoad=null;msg('“Make & try” could not be loaded: '+(e.message||e),true)}
 }
