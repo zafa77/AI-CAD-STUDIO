@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 1.0.0 RC47 — „Ghicește: câte kg ține?” și cererile pentru studiu
+- În „Make & try” studentul spune înainte de calcul câte kg crede că ține piesa. În jocul de 6 piese (4 făcute de un AI, 2 scrise de noi) spune și cât de sigur este; apoi vede calculul, de câte ori a greșit, de ce, și de la cine este piesa. Pentru o piesă proprie estimarea este opțională.
+- La final: de câte ori a crezut prea mult sau prea puțin, primele 3 piese față de ultimele 3, la câte piese a avut încredere degeaba. Rezultatele rămân în browser și se descarcă drept CSV.
+- 8 cereri fixe pentru orice AI (`predict-100.mjs`), cu greutate, distanță și masă maximă. Limitele de masă au fost stabilite înainte de a vedea răspunsurile, dintr-un calcul cu o bară simplă. Un test pică dacă textul cererilor sau răspunsurile păstrate se schimbă.
+- 16 răspunsuri reale ale unui model Claude, păstrate neschimbate în `try-ai-raw-100.json`: 8 fără limită de masă, 8 cu limită. În joc intră doar cele cu limită.
+- Ce a ieșit: toate cele 16 piese țin greutatea cerută în calcul (fără limită de masă de cel puțin 30 de ori mai mult, cu limită de aproximativ 4,5 până la 29 de ori). O piesă din cele 8 cu limită nu respectă masa: suportul de bicicletă are 249 g, cerința era 230 g, iar AI-ul scrisese „circa 220 g”.
+- „Pentru studiu: strânge piese de la alte AI-uri”: copiezi cererea, lipești răspunsul, aplicația spune dacă se poate citi și descarcă un fișier. Fișierul se adaugă de mână în proiect; nu se trimite nimic nicăieri.
+- Limite: un singur AI până acum, câte un răspuns la fiecare cerere, obținut prin Claude Code, nu din chat; toate piesele care cedează sunt scrise de noi. Greutatea calculată depinde de finețea grilei (până la ~20 % pe aceste piese) și nu verifică peretele, șuruburile sau straturile printate. „Aproape” înseamnă de cel mult 1,5 ori, prag ales de noi. Șase piese nu sunt o notă.
+
 ## 1.0.0 RC46 — „Fă o piesă și încearc-o”
 - Buton nou, „Make & try”: scrii ce vrei („cârlig de perete care ține 5 kg”), vezi piesa, apeși „Încearcă”. Piesa se îndoaie pe ecran și se colorează; roșu înseamnă limita materialului. Totul în browser, fără cont și fără AI online.
 - Patru piese cu mărimi reglabile: cârlig, raft, consolă, suport de ghiveci (`try-parts-100.mjs`). Prinderea de perete și locul greutății se aleg singure. Prima variantă are mărimi obișnuite și nu este calculată pentru greutatea cerută: asta află studentul.

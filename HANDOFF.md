@@ -1,6 +1,6 @@
 # HANDOFF — ultimul stadiu verificat
 
-Actualizat: 2026-12-23 (RC46).
+Actualizat: 2026-12-24 (RC47).
 
 ## Publicat
 - Live pe https://zafa77.github.io/AI-CAD-STUDIO/: RC39 piese realiste, RC40 Strength check, RC41 Strengthen / lighten,
@@ -11,6 +11,8 @@ Actualizat: 2026-12-23 (RC46).
   `checkPlan` fără alarme false pe răspunsurile AI păstrate (BUG-027). Verificarea automată nu înlocuiește omul: nu găsește greșelile reale.
 - RC46 (`v100-rc46-try-it`): „Make & try” (scrie → încearcă → vezi de ce → repară → compară), cerut de autor ca utilizare practică
   în locul testelor lungi. Fără AI online deocamdată; „AI direct în aplicație” rămâne o decizie a autorului.
+- RC47 (`v100-rc47-predict`): „Ghicește: câte kg ține?” (estimare înainte de calcul, 6 piese) și cele 8 cereri pentru studiu.
+  Lipsesc răspunsurile de la ChatGPT și Gemini: autorul le strânge din ecranul „Pentru studiu” și trimite fișierele.
   Stadiul (commit / audit / publicat) se vede în `git log origin/main` și în `version-100.mjs` de pe site.
 - Direcția disertației, aleasă cu autorul: ce greșeli ale AI-ului în CAD nu observă studenții și dacă exersarea ajută
   (Test A, exersare, Test B). „Primul studiu” se poate afirma doar după o căutare în Scopus / Google Scholar.
@@ -37,6 +39,7 @@ Actualizat: 2026-12-23 (RC46).
   se fac din segmente; o extrudare doar îngustată primește o răsucire de 0,01° (BUG-020).
 
 ## Pașii următori (prioritate)
+-3. RC47: adaugă răspunsurile ChatGPT / Gemini în `try-ai-raw-100.json`, calculează fiecare piesă, compară AI-urile.
 -2. „Make & try”: probă cu autorul și 2–3 colegi, răspunsuri reale de la ChatGPT / Gemini, apoi eventual lemn, alte piese și proba cu piese printate.
 -1. Laborator: autorul și profesoara verifică cele 22 de piese și motivele lor; probă cu 2–3 colegi, greșeli reale de la ChatGPT și Gemini, apoi studiul pilot; prinderea pe mai multe fețe și lemn în Strength check.
 0. RC43 de încercat pe un calculator cu WebGPU: calitatea planurilor de la modelele locale; plus răspunsuri reale de la ChatGPT / Gemini / Claude.

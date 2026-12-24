@@ -122,6 +122,8 @@ function exampleOf(e){
  const parts=o.build({W:o.size[0],D:o.size[1],H:o.size[2],...n,given:[],has:()=>false}).map(p=>{const q={...p},l=(p.rep?Array.isArray(p.rep[0])?p.rep:[p.rep]:[]).filter(v=>v[0]>1);delete q.rep;if(l.length)q.rep=l.length===1?l[0]:l;return q});compileParts(parts);
  return 'Request: '+o.title.toLowerCase()+' '+o.size.join(' x ')+' mm (width x depth x height)\n{"title":'+JSON.stringify(o.title)+',"parts":['+parts.map(compact).join(',')+'],"notes":""}'}
 const TEACH=['mushroom','flower','tulip'];   // shown when nothing is similar: turned, tilted and ring-copied parts, which plain boxes do not teach
+/** The parts language and one unrelated worked example, without library objects: for requests whose sizes must be the AI's own choice (RC47). */
+export const plainGuide=()=>GUIDE+'\nEXAMPLE. Request: '+WORKED.ask+'\n{"title":"'+WORKED.plan.title+'","parts":['+WORKED.plan.parts.map(compact).join(',')+'],"notes":"'+WORKED.plan.notes+'"}';
 /** System text for a language model. budget = most tokens it may take (the local models have a 4096-token window for request and answer). */
 export function planGuide(prompt,{budget=2400,examples=2}={}){
  let text=GUIDE+'\nEXAMPLE. Request: '+WORKED.ask+'\n{"title":"'+WORKED.plan.title+'","parts":['+WORKED.plan.parts.map(compact).join(',')+'],"notes":"'+WORKED.plan.notes+'"}',n=0;

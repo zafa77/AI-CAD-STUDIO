@@ -84,9 +84,11 @@ body:not(.hunt-mode) #huntSize,body:not(.hunt-mode) #huntLoading,body:not(.hunt-
 
 /* RC46 “Make a part and try it” (try-ui-100.mjs), in the lab's panel */
 #tryLoading{position:absolute;z-index:6;top:46%;left:50%;transform:translate(-50%,-50%);white-space:nowrap;pointer-events:none;border-radius:8px;background:#101b1ef0;border:1px solid #6c9989;padding:9px 13px;font-size:13px;color:#e8f3ee}
-body:not(.try-mode) #tryLoading,.try-mode .insp-bar,.try-mode #wire,.try-mode #huntLoading,.try-mode #huntAim,.try-mode #huntSize{display:none!important}
+body:not(.try-mode) #tryLoading,.try-mode:not(.try-measure) .insp-bar,.try-mode .insp-bar .insp-section,.try-mode #wire,.try-mode #huntLoading,.try-mode #huntAim,.try-mode #huntSize{display:none!important}
 .try-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#huntPanel .try-chips button{font-size:12.5px;padding:6px 11px;border-radius:20px}
 #huntPanel .try-verdict{font-size:20px;line-height:1.25}.try-result.good .try-verdict{color:#a7e07e}.try-result.bad .try-verdict{color:#ff9b8f}.try-result.hunt-open .try-verdict{color:var(--amber)}.try-result.stale{opacity:.55}
 #huntPanel .try-knob label{display:flex;justify-content:space-between;margin-bottom:0}.try-knob output{color:var(--ink);font-weight:600}.try-knob input{width:100%;min-height:32px;margin:0;accent-color:var(--mint)}
 .try-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}.try-pair figure{margin:0}.try-pair img{width:100%;border-radius:7px;border:1px solid var(--line);display:block}.try-pair img[hidden]{display:none}.try-pair figcaption{font-size:12px;color:var(--muted);margin-top:3px}
 #huntPanel .try-formula{font:12.5px ui-monospace,monospace;overflow-wrap:anywhere}#tryState:empty,#tryAiStatus:empty,#tryMass:empty{display:none}#tryAiStatus.error{color:#ffb1ab}#tryEditor{margin-top:10px}
+.try-said{border-left:3px solid var(--amber);padding-left:10px}.try-said[data-kind=near]{border-color:var(--mint)}
+.col-row{border-top:1px solid var(--line);padding:10px 0}.col-row>div{display:flex;justify-content:space-between;align-items:center;gap:8px}.col-row .good{color:var(--mint)}.col-row .bad{color:#ffb1ab}
