@@ -4,7 +4,8 @@
 import * as T from './try-parts-100.mjs';
 import {TRY_TEXT} from './try-text-100.mjs';
 import {MATERIAL_NAMES} from './hunt-text-100.mjs';
-import {MATERIALS} from './fea-100.mjs';
+import {MATERIALS,solveStress} from './fea-100.mjs';
+import {startSolver} from './solver-100.mjs';
 import {stressRGB,sampler,refined,bender} from './stress-view-100.mjs';
 import {planRequest,decodePlan} from './plan-100.mjs';
 import * as P from './predict-100.mjs';
@@ -20,7 +21,7 @@ export function setupTry({THREE,view,inspect,ready,build,clear,enter,restore,use
  // part: {type,values,...buildTry()} · tried: the last finished attempt, for exactly the part on screen when `fresh`
  let fresh=false;
  // RC47 the guess before the calculation. game: {series, piece, done} while the six-part game runs; pool: its pieces
- let guess=null,sure=null,game=null,pool=null,collect=null;
+ let guess=null,sure=null,game=null,pool=null,collect=null,ranIn=null;
  const F=(v,d)=>t.f(v,d),say=x=>{busyBox.textContent=x||'';busyBox.hidden=!x},matName=()=>MATERIAL_NAMES[material]?.[lang]||MATERIALS[material].name;
  const store=()=>{try{return window.localStorage}catch{return null}};
 
@@ -87,11 +88,11 @@ export function setupTry({THREE,view,inspect,ready,build,clear,enter,restore,use
   if(game&&!(guess&&sure)){$('tryState').textContent=t.missing;$(guess?'trySure-low':'tryGuess')?.focus();$('tryAsk')?.scrollIntoView({block:'nearest'});return}inspect.reset();
   const me=++seq,m=MATERIALS[material],own=part,cell=own.type==='plan'?0:T.cellOf(own.type,own.values,mesh.cm3),v=mesh.v.slice(),tri=mesh.tri.slice();undress();dress();solving=true;fresh=false;progress=0;say(t.solving(0));update();
   const fail=e=>{if(me!==seq)return;halfHalt();$('tryState').textContent=/not connected/.test(e)?t.apart:t.failed(e);updateRun()};
-  try{worker=new Worker(new URL('./fea-worker-100.mjs',import.meta.url),{type:'module'})}catch(e){fail(e.message);return}
-  worker.onerror=e=>{e.preventDefault?.();fail(e.message||'worker')};
+  worker=startSolver(new URL('./fea-worker-100.mjs',import.meta.url),{solve:solveStress});
+  worker.onerror=e=>fail(e.message||t.noFile);
   worker.onmessage=e=>{if(me!==seq)return;const d=e.data;if(d.ok===undefined){progress=Math.round(Math.min(1,Math.max(0,d.progress))*100);say(t.solving(progress));return}
-   if(!d.ok){fail(d.error);return}worker.terminate();worker=null;solving=false;say('');finish(own,d.result,m)};
-  worker.postMessage({id:me,vertices:v,triangles:tri,material:{E:m.E,nu:m.nu,yield:m.yield,density:m.density},fixed:{within:own.held},load:{within:own.load,force:[0,0,-kg*9.81]},maxVoxels:12000,cell,align:own.align||null,tol:1e-4},[v.buffer,tri.buffer])}
+   if(!d.ok){fail(d.error);return}ranIn=worker.mode;worker.terminate();worker=null;solving=false;say('');finish(own,d.result,m)};
+  worker.postMessage({id:me,vertices:v,triangles:tri,material:{E:m.E,nu:m.nu,yield:m.yield,density:m.density},fixed:{within:own.held},load:{within:own.load,force:[0,0,-kg*9.81]},maxVoxels:12000,cell,align:own.align||null,tol:1e-4})}
  function finish(own,r,m){
   const plan=own.type==='plan',next={type:own.type,values:own.values,material,kg,mass:mesh.cm3*m.density,yield:m.yield,stress:r.maxVonMises,safety:r.safetyFactor,sag:r.maxDisplacement,reach:own.reach,verdict:T.judge(r,own.reach),zone:plan?'plan':T.zoneOf(own.type,own.values,r.hottest),place:plan?T.partAt(own.parts,r.hottest)||'?':null,hot:r.hottest,formula:plan?null:T.formula(own.type,own.values,kg),converged:r.converged,picture:null,guess,sure};
   if(tried)before=tried;tried=next;if(game){P.record(game.series,game.piece,{guess,sure,real:kg*r.safetyFactor,mass:next.mass});P.saveSeries(store(),game.series)}guess=null;fresh=true;bend(r,m);render();$('tryResult')?.scrollIntoView({block:'start'})}
@@ -158,6 +159,6 @@ export function setupTry({THREE,view,inspect,ready,build,clear,enter,restore,use
    part&&h('section',{class:'hunt-card'},h('h3',{},part.type==='plan'?part.title||t.types.plan:t.types[part.type]),!tried&&h('p',{},part.type==='plan'?t.aiMade:t.made),h('div',{class:'hunt-two'},h('div',{},h('label',{for:'tryKg'},t.weight),kgBox),h('div',{},h('label',{for:'tryMaterial'},t.material),mat)),h('small',{id:'tryMass'})),
    part&&askBox(),tried&&result(),part&&repair(),!part&&h('section',{class:'hunt-card'},h('h3',{},t.game),h('p',{},t.gameHint),h('button',{id:'tryGame',class:'wide',disabled:!entered,onclick:startGame},t.game)),aiBox(),part&&h('button',{id:'tryEditor',class:'wide',onclick:async()=>{const s=part.spec;await leave();use(s)}},t.editor),h('p',{class:'hunt-note'},t.rules),(collect||=collector({h,store,copyText,download,text:()=>t})).element(),part&&h('div',{class:'hunt-send'},h('p',{id:'tryState',role:'status'}),h('button',{id:'tryRun',class:'primary',onclick:run},t.run))));
   measuring();update();panel.scrollTop=top;if(focus&&$(focus)&&panel.contains($(focus)))$(focus).focus({preventScroll:true})}
- if(audit)audit.tryIt=()=>({open:isOpen,entered,solving,making,ready:!!mesh,fresh,animating:!!anim,colored:!!shape,part:part&&{type:part.type,values:part.values},tried,before,game:game&&{done:game.done,piece:game.piece?.id,answers:game.series.answers,items:game.series.items},marks:inspect.state().marks});
+ if(audit)audit.tryIt=()=>({open:isOpen,entered,solving,making,ready:!!mesh,fresh,animating:!!anim,colored:!!shape,part:part&&{type:part.type,values:part.values},tried,before,ranIn,game:game&&{done:game.done,piece:game.piece?.id,answers:game.series.answers,items:game.series.items},marks:inspect.state().marks});
  return {open,leave,get isOpen(){return isOpen}};
 }

@@ -1,13 +1,15 @@
 // Strength check panel (RC40): pick the held face and the load face on one body, run a linear-elastic
 // voxel FEA estimate in a worker (fea-worker-100.mjs) and colour the body by von Mises stress.
 // Simplified estimate for comparing designs, not a certified analysis.
-import {faceRegion,MATERIALS} from './fea-100.mjs';
+import {faceRegion,MATERIALS,solveStress} from './fea-100.mjs';
+import {startSolver} from './solver-100.mjs';
 import {writeSTL} from './scan-mesh-100.mjs';
 import {STOPS,stressRGB,sampler,refined} from './stress-view-100.mjs';
 export {stressRGB};
 const $=id=>document.getElementById(id);
 const DIRS={down:[0,0,-1],up:[0,0,1],px:[1,0,0],nx:[-1,0,0],py:[0,1,0],ny:[0,-1,0]};
 const fmt=(v,d=2)=>!Number.isFinite(v)?'—':Math.abs(v)>=1000?v.toFixed(0):Math.abs(v)>=1?v.toFixed(d):v.toPrecision(3);
+const NO_FILE='The browser could not load the calculation file. Check the connection or an ad blocker, then reload the page.';
 export function setupStress({THREE,view,message=()=>{}}){
  const canvas=view.renderer.domElement,ray=new THREE.Raycaster();
  let body=-1,mode=null,down=null,worker=null,job=0,running=false,colored=null,summary=null;const picks={fixed:null,load:null};
@@ -80,15 +82,15 @@ export function setupStress({THREE,view,message=()=>{}}){
   return {mesh,mat,F,dir,vertices,triangles,material:{name:mat.name,E:mat.E,nu:mat.nu,yield:mat.yield,density:mat.density},fixed:picks.fixed.tris.slice(),load:{triangles:picks.load.tris.slice(),force:dir.map(x=>x*F)}}}
  $('feaRun').onclick=()=>{if(running||topo.running)return;const L=loadSetup();if(!L)return;if(L.error){status(L.error,true,L.code);return}const {mesh,mat,F,vertices,triangles}=L,maxVoxels=Number($('feaDetail').value)||40000;
   clearTopo();clearColors();stop();summary=null;const id=++job,t0=performance.now();running=true;progress=0;mode=null;controls();status('Voxelizing and solving… 0 %');
-  try{worker=new Worker(new URL('./fea-worker-100.mjs',import.meta.url),{type:'module'})}catch(e){running=false;controls();status('Strength worker unavailable: '+e.message,true,'failed');return}
+  worker=startSolver(new URL('./fea-worker-100.mjs',import.meta.url),{solve:maxVoxels<=40000?solveStress:null});
   const fail=(t,code='failed')=>{if(id!==job)return;stop();controls();status(t,true,code)};
-  worker.onerror=e=>{e.preventDefault?.();fail('Strength worker crashed: '+(e.message||'unknown error'))};
+  worker.onerror=e=>fail(e.message?'Strength check stopped: '+e.message:NO_FILE+' Or choose a lower detail.');
   worker.onmessage=e=>{const d=e.data;if(d?.id!==id||id!==job)return;if(d.progress!==undefined&&d.ok===undefined){progress=Math.min(1,Math.max(0,d.progress));status('Voxelizing and solving… '+Math.round(Math.min(1,Math.max(0,d.progress))*100)+' %');return}
    if(!d.ok||!d.result?.ok){const why=d.error||d.result?.error||'unknown error';fail('Strength check failed: '+why,/not connected/.test(why)?'apart':'failed');return}
    const r=d.result,ms=performance.now()-t0;worker.terminate();worker=null;running=false;if(!meshOf(body)||meshOf(body)!==mesh){controls();return}
    const max=r.maxVonMises>0?r.maxVonMises:Math.max(0,...r.vertexStress);paint(mesh,r,scale||max);legend(scale||max,mat.yield);report(r,mat,F,ms);controls();
    status('Done: safety factor '+fmt(r.safetyFactor)+' ('+verdict(r.safetyFactor)+').');message('Strength check: max von Mises '+fmt(r.maxVonMises)+' MPa, safety factor '+fmt(r.safetyFactor)+'. Simplified estimate.');view.invalidate()};
-  worker.postMessage({id,vertices,triangles,material:L.material,fixed:L.fixed,load:L.load,maxVoxels},[vertices.buffer,triangles.buffer])};
+  worker.postMessage({id,vertices,triangles,material:L.material,fixed:L.fixed,load:L.load,maxVoxels})};
 
  // ---------- Strengthen / lighten (RC41): SIMP topology optimisation in topo-worker-100.mjs ----------
  // The original body becomes a faint ghost and the worker's preview mesh (body-local frame, so the part pose applies)
@@ -122,9 +124,9 @@ export function setupStress({THREE,view,message=()=>{}}){
   if(!(r.warnings||[]).some(w=>/editable CAD solid/.test(w))){const s=document.createElement('small');s.textContent='Stiffness-based shape suggestion (SIMP topology optimisation on voxels). The result is a mesh for 3D printing, not an editable CAD solid; peak stress can rise where material was removed. Check it before use.';box.append(s)}}
  function runTopo(){if(running||topo.running)return;const L=loadSetup();if(!L)return;if(L.error){clearTopo();controls();tStatus(L.error,true);return}const {mesh,mat,vertices,triangles}=L,keep=Number($('topoKeep').value)||50,total=40,maxVoxels=Number($('topoDetail').value)||15000;
   clearTopo();mode=null;showHint('');const id=++topo.job,t0=performance.now();topo.running=true;topo.total=total;topo.keep=keep;topo.history=[];ghostOn();topo.shown='optimized';$('topoCancel').hidden=false;controls();tStatus('Voxelizing and starting the optimisation…');
-  try{topo.worker=new Worker(new URL('./topo-worker-100.mjs',import.meta.url),{type:'module'})}catch(e){topo.running=false;ghostOff();controls();tStatus('Optimisation worker unavailable: '+e.message,true);return}
+  topo.worker=startSolver(new URL('./topo-worker-100.mjs',import.meta.url));
   const fail=t=>{if(id!==topo.job)return;showHint('');stopTopo();dropShape();ghostOff();topo.shown=null;$('topoCancel').hidden=true;controls();tStatus(t,true)};
-  topo.worker.onerror=e=>{e.preventDefault?.();fail('Optimisation worker crashed: '+(e.message||'unknown error'))};
+  topo.worker.onerror=e=>fail(e.message?'Optimisation stopped: '+e.message:NO_FILE);
   topo.worker.onmessage=e=>{const d=e.data;if(d?.id!==id||id!==topo.job)return;if(meshOf(body)!==mesh){fail('The model changed; optimisation stopped.');return}
    if(d.progress&&d.ok===undefined){const p=d.progress;topo.iteration=p.iteration;if(p.total)topo.total=p.total;if(Number.isFinite(p.compliance))topo.history.push(p.compliance);
     tStatus('Iteration '+p.iteration+' / '+topo.total+' · stiffness: compliance '+fmt(p.compliance,3)+' N·mm (lower = stiffer) · material '+(Number.isFinite(p.volume)?Math.round(p.volume*(p.volume<=1.0001?100:1))+' %':'—'));chart(topo.history);showHint(offscreen($('topoStatus'))?'Strengthen: iteration '+p.iteration+' / '+topo.total+'…':'');if(p.preview)setShape(p.preview,false);return}
@@ -133,7 +135,7 @@ export function setupStress({THREE,view,message=()=>{}}){
    setShape(r.mesh,true);show('optimized');if(r.history?.length)chart(r.history);topoReport(r,mat,ms);$('topoView').hidden=$('topoSTL').hidden=false;controls();const S=topo.summary;
    tStatus('Done: '+fmt(S.keptPct,1)+' % material kept, deflection '+pct(S.deflBefore,S.deflAfter)+', safety factor '+fmt(S.sfAfter)+' ('+verdict(S.sfAfter)+').');
    message('Optimized shape: '+fmt(S.keptPct,1)+' % of the material, max deflection '+arrow(S.deflBefore,S.deflAfter,3,' mm')+'. Mesh for 3D printing, shape suggestion.');view.invalidate()};
-  topo.worker.postMessage({id,vertices,triangles,material:L.material,fixed:L.fixed,load:L.load,maxVoxels,volumeFraction:keep/100,iterations:total},[vertices.buffer,triangles.buffer])}
+  topo.worker.postMessage({id,vertices,triangles,material:L.material,fixed:L.fixed,load:L.load,maxVoxels,volumeFraction:keep/100,iterations:total})}
  function topoSTL(){const m=topo.result?.mesh,g=view.parts[body];if(!m||!g)return;g.updateMatrixWorld(true);const V=m.vertices,T=m.triangles,P=new Float32Array(T.length*3),v=new THREE.Vector3();
   for(let i=0;i<T.length;i++){v.set(V[3*T[i]],V[3*T[i]+1],V[3*T[i]+2]).applyMatrix4(g.matrixWorld);P[3*i]=v.x;P[3*i+1]=v.y;P[3*i+2]=v.z}
   const url=URL.createObjectURL(new Blob([writeSTL(P,'AI CAD Studio optimized shape '+topo.keep+'pct')],{type:'model/stl'})),a=document.createElement('a');a.href=url;a.download='optimized-'+topo.keep+'pct.stl';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);message('Optimized shape exported as STL (mm, world position). Mesh only, not an editable CAD solid.')}

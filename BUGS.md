@@ -31,6 +31,7 @@ Severitate: Critical / High / Medium / Low. Stare: Deschis / Rezolvat (versiune)
 | BUG-011 | High | Rezolvat (RC6, PR #21) | Testul scannerului RC6 eșua; a scos la iveală puncte rămase la intersecțiile liniilor subțiri |
 | BUG-012 | Medium | Rezolvat (RC37) | „arbore cu canal de pană și filet” dădea eroare de program (expresie regulată fără flag g în matchAll); acum aplicația cere treptele |
 | BUG-013 | Medium | Rezolvat (RC37) | Tăierile cu unelte suprapuse într-un singur pas (crucea șurubelniței PH, piramida, racordul rapid) dădeau „Cut did not remove material” sau „memory access out of bounds” în OpenCascade; acum se taie pe rând |
+| BUG-028 | High | Rezolvat (RC48) | „Nu a mers: worker”: calculul nu pornea când browserul nu putea încărca fișierul worker |
 
 ## BUG-011 — testul RC6 eșuat
 - **Cauza:** testul verifica pixelul (110,92), aflat la 1 px în afara inelului gros al cercului, exact unde axa
@@ -85,3 +86,9 @@ Imaginea a fost primită de la autor; provine de pe un site public, deci NU este
 - **Corecție:** trei mărimi scrise împreună pot fi ale unei părți; într-o cerere detaliată se reclamă doar un plan în care nicio mărime nu se regăsește sau a cărui scară este mult diferită; un spațiu cerut este permis până la 3 mm. Cererile scurte („gramofon 900x900x900”) se verifică la fel de strict ca înainte.
 - **Măsurat după corecție:** 0 alarme false din 18; 0 din 74 pe cerințele laboratorului, care nu au fost folosite la scrierea regulii inițiale (două piese au dus la o ajustare). Aceleași 24 de planuri mărite de 10 ori: toate 24 reclamate; mărite de 2 ori: 11; micșorate la jumătate: 14.
 - **Deschis:** nu recunoaște greșelile reale de proiectare (gaură acoperită, joc greșit, perete subțire). Lipsa unei reclamații nu înseamnă că piesa este corectă.
+
+## BUG-028 — „Nu a mers: worker” la „Încearcă”
+- **Simptom:** raportat de autor pe site (RC47, „raft de perete 400x200 care ține 20 kg”). Piesa apare, calculul nu pornește.
+- **Cauza:** evenimentul de eroare al worker-ului nu avea mesaj, ceea ce înseamnă că fișierul `fea-worker-100.mjs` (sau modulul lui) nu s-a încărcat. Aplicația se oprea la prima încercare. De ce nu s-a încărcat pe acel calculator nu se știe; într-un browser curat aceeași cerere mergea.
+- **Corecție:** `solver-100.mjs`: a doua încercare cu altă adresă, apoi calculul în pagină. Efectul a fost reprodus prin blocarea fișierului în `try-smoke-100.mjs`.
+- **Deschis:** la Strengthen și la detaliul „Fine” nu există calcul în pagină (ar îngheța prea mult), doar a doua încercare și un mesaj clar.
