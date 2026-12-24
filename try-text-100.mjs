@@ -1,0 +1,47 @@
+// Texts of “Make a part and try it” (RC46), Romanian and English. No logic here.
+const n=(v,d=1)=>(v>=100?v.toFixed(0):v>=10?v.toFixed(Math.min(d,1)):v.toFixed(Math.max(d,v<1?2:1))).replace(/\.0+$/,'');
+export const num=(lang,v,d=1)=>!Number.isFinite(v)?'—':lang==='ro'?n(v,d).replace('.',','):n(v,d);
+const make=(L,x)=>({...x,f:(v,d)=>num(L,v,d)});
+export const TRY_TEXT={
+ro:make('ro',{
+ title:'Fă o piesă și încearc-o',back:'Înapoi',brief:'Ce vrei să faci?',hint:'de ex. cârlig de perete care ține 5 kg',make:'Fă piesa',
+ examples:[['Cârlig','cârlig de perete care ține 5 kg'],['Raft','raft de perete 400x200 care ține 20 kg'],['Consolă','consolă pentru raft, 15 kg'],['Ghiveci','suport de perete pentru ghiveci, 3 kg']],
+ types:{hook:'Cârlig de perete',shelf:'Raft de perete',bracket:'Consolă',pot:'Suport de ghiveci',plan:'Piesă de la AI'},
+ knobs:{d:'Grosimea brațului',t:'Grosimea',L:'Lungimea brațului',D:'Adâncimea',W:'Lățimea',b:'Lățimea brațului',T:'Diametrul tăvii',r:'Nervură sub braț'},none:'fără',
+ material:'Material',weight:'Greutatea (kg)',opening:'Se pregătește…',building:'Se construiește piesa…',solving:p=>'Se calculează… '+p+' %',
+ made:'Piesa e gata. Oare ține?',usual:'Mărimile pe care nu le-ai spus sunt cele obișnuite. Nu sunt calculate pentru greutatea ta: tocmai asta afli acum.',limited:l=>'În afara limitelor exercițiului, ajustat: '+l+'.',defaultKg:k=>'Nu ai spus greutatea, așa că am pus '+k+' kg.',
+ run:'Încearcă',again:'Încearcă din nou',stop:'Oprește',replay:'Arată iar',changed:'Ai schimbat piesa. Încearcă din nou ca să vezi dacă ține.',
+ verdict:{breaks:'Nu ține',risky:'Ține la limită',bends:'Ține, dar se îndoaie prea mult',holds:'Ține'},
+ why:'De ce?',zone:{root:a=>'Locul cel mai solicitat este brațul, chiar lângă perete. Greutatea trage de el ca de o pârghie de '+a+' mm.',arm:()=>'Locul cel mai solicitat este pe braț, între perete și capăt.',ribEnd:()=>'Nervura întărește brațul lângă perete. Locul slab s-a mutat acolo unde se termină ea.',rib:()=>'Locul cel mai solicitat este nervura de sub braț.',plate:()=>'Locul cel mai solicitat este placa prinsă de perete.',plan:p=>'Locul cel mai solicitat este la „'+p+'”.'},
+ stress:(s,y,m)=>'Tensiunea ajunge la '+s+' MPa. Materialul, '+m+', rezistă până la '+y+' MPa.',over:x=>'E de '+x+' ori peste limită.',under:x=>'Rezerva este de '+x+' ori.',need:'Pentru siguranță vrem măcar de 2 ori.',
+ sag:(s,r,l)=>'Capătul coboară '+s+' mm la o lungime de '+r+' mm. Vrem cel mult '+l+' mm.',
+ fixTitle:'Repar-o',fix:'Schimbă ceva, apoi încearcă din nou.',light:'Acum încearcă s-o faci mai ușoară, dar să țină în continuare.',
+ tip:{flat:'De reținut: o placă de două ori mai groasă are tensiunea de 4 ori mai mică și se îndoaie de 8 ori mai puțin.',round:'De reținut: un braț rotund de două ori mai gros are tensiunea de 8 ori mai mică și se îndoaie de 16 ori mai puțin.',rib:'Încearcă și o nervură mai lungă sau un braț mai gros.'},
+ before:'Înainte',now:'Acum',compare:'Înainte și acum',rows:{verdict:'Rezultat',stress:'Tensiune maximă',safety:'Ține cam până la',sag:'Coboară',mass:'Masă'},
+ drawn:k=>'Îndoirea e desenată de '+k+' ori mai mare, ca să se vadă.',drawnLess:'Îndoirea calculată e și mai mare decât în desen.',scale:y=>['0','limita: '+y+' MPa'],here:'aici',
+ formula:'Verifică cu formula din manual',formulaText:(a)=>'Braț simplu, încărcat la '+a+' mm de perete:',diff:(a,b)=>'Formula dă '+a+' MPa, aplicația '+b+' MPa.',
+ note:'Este o estimare simplificată, nu o garanție. Nu verifică șuruburile, peretele și lipirea dintre straturile printate.',rough:'Calculul nu s-a stabilizat complet; ia cifrele ca orientative.',
+ unknown:'Aici știu patru piese: cârlig, raft, consolă și suport de ghiveci. Pentru altceva, cere piesa unui AI, mai jos.',empty:'Scrie întâi ce vrei să faci.',badKg:'Scrie o greutate între 0,1 și 200 kg.',failed:e=>'Nu a mers: '+e,apart:'Piesa are părți care nu se ating sau sunt prea subțiri pentru calcul.',
+ rules:'Piesele de aici sunt făcute cu reguli scrise, nu de un AI.',ai:'Adu piesa de la un AI',aiSteps:'Copiază cererea, trimite-o unui chat AI gratuit, apoi lipește aici tot răspunsul.',copy:'1. Copiază cererea',copied:'Copiat',copyFail:'Copiază textul de mai jos.',open:'2. Deschide',answer:'3. Răspunsul AI-ului',load:'Fă piesa din răspuns',aiMade:'Piesa de la AI e gata. Oare ține?',aiHeld:'O consider prinsă pe spate și încărcată la capătul din față.',aiFix:'Cere AI-ului s-o repare: copiază cererea de mai jos și trimite-i-o.',copyFix:'Copiază cererea de reparare',
+ editor:'Deschide piesa în editor',wall:'perete'}),
+en:make('en',{
+ title:'Make a part and try it',back:'Back',brief:'What do you want to make?',hint:'e.g. wall hook that holds 5 kg',make:'Make the part',
+ examples:[['Hook','wall hook that holds 5 kg'],['Shelf','wall shelf 400x200 that holds 20 kg'],['Bracket','shelf bracket, 15 kg'],['Plant pot','wall support for a flower pot, 3 kg']],
+ types:{hook:'Wall hook',shelf:'Wall shelf',bracket:'Shelf bracket',pot:'Flower pot support',plan:'Part from an AI'},
+ knobs:{d:'Arm thickness',t:'Thickness',L:'Arm length',D:'Depth',W:'Width',b:'Arm width',T:'Tray diameter',r:'Rib under the arm'},none:'none',
+ material:'Material',weight:'Weight (kg)',opening:'Getting ready…',building:'Building the part…',solving:p=>'Calculating… '+p+' %',
+ made:'The part is ready. Will it hold?',usual:'Sizes you did not give are usual ones. They are not calculated for your weight: that is what you find out now.',limited:l=>'Outside the range of this exercise, adjusted: '+l+'.',defaultKg:k=>'You gave no weight, so I used '+k+' kg.',
+ run:'Try it',again:'Try again',stop:'Stop',replay:'Show again',changed:'You changed the part. Try again to see if it holds.',
+ verdict:{breaks:'It does not hold',risky:'It barely holds',bends:'It holds, but bends too much',holds:'It holds'},
+ why:'Why?',zone:{root:a=>'The highest load is in the arm, right at the wall. The weight pulls on it like a lever of '+a+' mm.',arm:()=>'The highest load is in the arm, between the wall and the end.',ribEnd:()=>'The rib strengthens the arm near the wall. The weak place moved to where the rib ends.',rib:()=>'The highest load is in the rib under the arm.',plate:()=>'The highest load is in the plate on the wall.',plan:p=>'The highest load is at “'+p+'”.'},
+ stress:(s,y,m)=>'The stress reaches '+s+' MPa. The material, '+m+', takes up to '+y+' MPa.',over:x=>'That is '+x+' times over the limit.',under:x=>'The reserve is '+x+' times.',need:'To be safe we want at least 2 times.',
+ sag:(s,r,l)=>'The end drops '+s+' mm over a length of '+r+' mm. We want at most '+l+' mm.',
+ fixTitle:'Repair it',fix:'Change something, then try again.',light:'Now try to make it lighter while it still holds.',
+ tip:{flat:'Remember: a plate twice as thick has 4 times less stress and bends 8 times less.',round:'Remember: a round arm twice as thick has 8 times less stress and bends 16 times less.',rib:'Also try a longer rib or a thicker arm.'},
+ before:'Before',now:'Now',compare:'Before and now',rows:{verdict:'Result',stress:'Highest stress',safety:'Holds up to about',sag:'Drops',mass:'Mass'},
+ drawn:k=>'The bending is drawn '+k+' times larger, to make it visible.',drawnLess:'The calculated bending is even larger than drawn.',scale:y=>['0','limit: '+y+' MPa'],here:'here',
+ formula:'Check with the textbook formula',formulaText:(a)=>'Plain arm, loaded '+a+' mm from the wall:',diff:(a,b)=>'The formula gives '+a+' MPa, the app '+b+' MPa.',
+ note:'This is a simplified estimate, not a guarantee. It does not check the screws, the wall or the bond between printed layers.',rough:'The calculation did not settle completely; take the numbers as a rough guide.',
+ unknown:'Here I know four parts: hook, shelf, bracket and flower pot support. For anything else, ask an AI for the part, below.',empty:'First write what you want to make.',badKg:'Enter a weight between 0.1 and 200 kg.',failed:e=>'It did not work: '+e,apart:'The part has pieces that do not touch or are too thin for the calculation.',
+ rules:'The parts here are made with written rules, not by an AI.',ai:'Bring a part from an AI',aiSteps:'Copy the request, send it to a free AI chat, then paste the whole answer here.',copy:'1. Copy the request',copied:'Copied',copyFail:'Copy the text below.',open:'2. Open',answer:'3. The AI’s answer',load:'Make the part from the answer',aiMade:'The part from the AI is ready. Will it hold?',aiHeld:'I take it as held at its back and loaded at its front end.',aiFix:'Ask the AI to repair it: copy the request below and send it.',copyFix:'Copy the repair request',
+ editor:'Open the part in the editor',wall:'wall'})};

@@ -26,6 +26,8 @@ Biblioteca de obiecte (RC43): `spec-095.mjs` → `objects-100.mjs` (potrivirea n
 
 Laborator studenți (RC44): `app-100.mjs` (`labStage`, `openLab`) → `hunt-ui-100.mjs` (ecrane) → `hunt-text-100.mjs` (texte RO/EN), `hunt-cases-100.mjs` (piese și adevărul lor), `hunt-100.mjs` (sesiuni, notare, raport). `inspect-ui-100.mjs` (Measure / Section) se creează o singură dată, la pornire. Verificări: `hunt-check-100.mjs` (cu `hunt-solid-100.mjs`), `hunt-smoke-100.mjs`, `hunt-answers-100.mjs`. O piesă cu `origin:'ai'` trebuie să rămână identică cu răspunsul din `hunt-ai-raw-100.json`; o greșeală scrisă de noi este `authored`. După schimbarea pieselor din teste se schimbă și `CASE_SET`. RC45: `hunt-reasons-100.mjs` are cele trei motive ale fiecărei piese (unul adevărat pentru fiecare greșeală, toate false la piesele corecte); un motiv fals trebuie să contrazică o cerință pe care `hunt-check-100.mjs` o măsoară ca respectată. Parcursul test → exersare → test este în `pathNext`.
 
+„Fă o piesă și încearc-o” (RC46): `app-100.mjs` (`openTry`, aceeași scenă `labStage` și același panou ca laboratorul) → `try-ui-100.mjs` (ecran) → `try-parts-100.mjs` (piese, citirea textului, prindere, sarcină, verdict, formulă), `try-text-100.mjs` (texte RO/EN), `stress-view-100.mjs` (culori și deplasări, comun cu `stress-ui-100.mjs`), `fea-worker-100.mjs`. Verificare în browser: `try-smoke-100.mjs`. Un voxel nu are voie să fie mai mare decât `fine` (cel mai subțire perete al piesei).
+
 ## Versiunea
 Se schimbă DOAR în `version-100.mjs` (RELEASE, LABEL), plus `package.json` și eticheta din `index.html`.
 Testul „one release identifier everywhere” pică dacă cele trei nu concordă sau dacă reapare o versiune
